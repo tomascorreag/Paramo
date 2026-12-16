@@ -542,6 +542,18 @@ func snap_to_start() -> void:
 	_snap_to_starting_cell()
 
 
+## Put the player on `cell` facing `f` with the shadow and the follow camera
+## already settled there, as if they had been standing on it all along. For
+## scripted staging (the cinematic director); play only ever walks.
+func teleport(cell: Vector2i, f: int) -> void:
+	_started = true
+	place_at(cell)
+	face(f)
+	_push_shadow_cell_state()
+	_shadow_cutoff_current = _shadow_cutoff_target
+	_camera.reset_smoothing()
+
+
 ## Point the opening camera pan's START at a grid cell (the summit lake). Called
 ## by the world generator (ProceduralWorld) before snap_to_start. The camera
 ## centers here and then pans straight down to the player.

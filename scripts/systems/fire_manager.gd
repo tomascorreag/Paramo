@@ -166,6 +166,9 @@ var spawn_vfx: bool = true
 # see an ignition and its burnout landing in the same tick). Monotonic;
 # readers snapshot and diff. The game never resets or reads them.
 var stats_ignitions: int = 0
+## The part of stats_ignitions that came from a neighbour (_roll_spread). The
+## rest is spontaneous, scripted or debug. Read by the balance sim's trace.
+var stats_spread_ignitions: int = 0
 var stats_rain_extinguished: int = 0
 
 var _water_dist_cache: Dictionary[Vector2i, int] = {}
@@ -586,7 +589,9 @@ func _roll_spread(from_cell: Vector2i, intensity: float, delta: float, rain_mult
 		if not _same_flat_level(from_cd, nb):
 			continue
 		if rng.randf() < p_per_neighbour:
+			var before: int = stats_ignitions
 			_ignite(nb)
+			stats_spread_ignitions += stats_ignitions - before
 
 
 func _roll_ignitions() -> void:

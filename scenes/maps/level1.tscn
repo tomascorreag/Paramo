@@ -76,14 +76,17 @@ tile_map_data = PackedByteArray("AAAAAAAABAAAAAQAAAAAAAEABAAAAAIAAAAAAAIABAAAAAQ
 [node name="TileDebugOverlay" parent="." index="9" unique_id=1330998519]
 editor_show_tile_altitudes = false
 
-[node name="TitleIntro" parent="." index="18" unique_id=924306497]
-start_delay = 2.5
-
 [node name="FireShaderPreview" type="Node2D" parent="." index="19" unique_id=1622658602]
 position = Vector2(-128, 400)
 script = ExtResource("3_fpv")
 
-[node name="ProceduralWorld" parent="." index="20"]
+[node name="LayerConfigurator" parent="." index="22" unique_id=1961331091]
+altitudes = Array[int]([0, 2, 4, 6, 8, 10, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+[node name="TitleIntro" parent="." index="28" unique_id=924306497]
+start_delay = 2.5
+
+[node name="ProceduralWorld" parent="." index="32"]
 generation_params = ExtResource("2_b7bw0")
 seed_override = 26
 ecosystem_override = &"chingaza"

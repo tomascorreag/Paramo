@@ -189,6 +189,8 @@ func bind(pathfinder: Pathfinder, sprite: Sprite2D, shadow: Sprite2D = null) -> 
 				host.add_child.call_deferred(_shadow)
 		_shadow.add_to_group(&"shadow")
 		_shadow.set_meta(&"shadow_scale", 1.0)
+		# The altitude lift is in the shader, so the engine's cull rect is not.
+		ShadowCull.cover_walker(_shadow, _base_visual_y_offset)
 
 
 ## `immediate` frees the shadow NOW instead of queueing it. The queue is right
@@ -286,6 +288,13 @@ func current_altitude() -> float:
 
 func facing() -> int:
 	return _facing
+
+
+## Turn on the spot to FACING_* `f`, showing that facing's planted-foot frame.
+## For scripted staging (the cinematic director); walking sets facing itself.
+func face(f: int) -> void:
+	_facing = clampi(f, FACING_SW, FACING_NW)
+	_rewind_anim()
 
 
 ## The walk cycle's frame count since the walker last went idle — MONOTONIC, not

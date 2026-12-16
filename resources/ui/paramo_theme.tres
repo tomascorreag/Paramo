@@ -1,11 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://dwg1b0tio8ymu"]
 
-[ext_resource type="FontFile" path="res://assets/fonts/bitmap/tiny5_8.res" id="1_tiny5"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_panel.tres" id="2_panel"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_surface.tres" id="3_surface"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_hover.tres" id="4_hover"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_accent_soft.tres" id="5_accsoft"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_progress.tres" id="6_progress"]
+[ext_resource type="FontFile" uid="uid://irshmab5opei" path="res://assets/fonts/bitmap/tiny5_8.res" id="1_tiny5"]
+[ext_resource type="StyleBox" uid="uid://cku66blssyxlg" path="res://resources/ui/styleboxes/solid_panel.tres" id="2_panel"]
+[ext_resource type="StyleBox" uid="uid://c0jnuq8a11a8i" path="res://resources/ui/styleboxes/solid_surface.tres" id="3_surface"]
+[ext_resource type="StyleBox" uid="uid://cq7e44nu7iwkj" path="res://resources/ui/styleboxes/solid_hover.tres" id="4_hover"]
+[ext_resource type="StyleBox" uid="uid://7h7iou0et3mf" path="res://resources/ui/styleboxes/solid_accent_soft.tres" id="5_accsoft"]
+[ext_resource type="StyleBox" uid="uid://j8njfhs3upt" path="res://resources/ui/styleboxes/solid_progress.tres" id="6_progress"]
 [ext_resource type="Texture2D" path="res://resources/ui/styleboxes/grabber.tres" id="7_grabber"]
 
 [resource]

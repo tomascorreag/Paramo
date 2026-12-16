@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://bf766piwd581l"]
+
+[ext_resource type="PackedScene" uid="uid://cw67jb5hj0job" path="res://scenes/templates/procedural_base.tscn" id="1_base"]
+[ext_resource type="Script" uid="uid://o578u4fvfa6o" path="res://scripts/cinematics/cinematic_director.gd" id="2_dir"]
+[ext_resource type="Resource" path="res://resources/cinematics/shots/day_frailejon.tres" id="3_shot"]
+
+[node name="Cinematic" unique_id=1542461529 instance=ExtResource("1_base")]
+
+[node name="LayerConfigurator" parent="." index="21" unique_id=1961331091]
+altitudes = Array[int]([0, 2, 4, 6, 8, 10, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+[node name="TitleIntro" parent="." index="27" unique_id=924306497]
+play_intro = false
+
+[node name="Tutorial" parent="." index="30"]
+enabled = false
+
+[node name="RunController" parent="." index="32"]
+debug_controls = false
+
+[node name="CinematicDirector" type="Node" parent="." index="33" unique_id=1489593313]
+script = ExtResource("2_dir")
+shot = ExtResource("3_shot")

@@ -1,12 +1,12 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://c8xt06y3bq4k"]
 
-[ext_resource type="Script" path="res://scripts/ui/debug_overlay.gd" id="1_dbg"]
+[ext_resource type="Script" uid="uid://3p7xlvuyps22" path="res://scripts/ui/debug_overlay.gd" id="1_dbg"]
 
-[node name="DebugOverlay" type="CanvasLayer"]
+[node name="DebugOverlay" type="CanvasLayer" unique_id=1495120686]
 layer = 250
 script = ExtResource("1_dbg")
 
-[node name="Panel" type="PanelContainer" parent="."]
+[node name="Panel" type="PanelContainer" parent="." unique_id=925950917]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
@@ -16,36 +16,36 @@ offset_right = -4.0
 offset_bottom = 4.0
 grow_horizontal = 0
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
+[node name="VBox" type="VBoxContainer" parent="Panel" unique_id=314213211]
 layout_mode = 2
 theme_override_constants/separation = 1
 
-[node name="Header" type="Label" parent="Panel/VBox"]
+[node name="Header" type="Label" parent="Panel/VBox" unique_id=2053411111]
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 text = "DEBUG"
 
-[node name="PassageRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="PassageRow" type="HBoxContainer" parent="Panel/VBox" unique_id=992439280]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/PassageRow"]
+[node name="Label" type="Label" parent="Panel/VBox/PassageRow" unique_id=180503802]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 8
 text = "Time"
 
-[node name="PassageToggle" type="CheckButton" parent="Panel/VBox/PassageRow"]
+[node name="PassageToggle" type="CheckButton" parent="Panel/VBox/PassageRow" unique_id=1643892019]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 button_pressed = true
 
-[node name="TimeRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="TimeRow" type="HBoxContainer" parent="Panel/VBox" unique_id=495452803]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="TimeSlider" type="HSlider" parent="Panel/VBox/TimeRow"]
+[node name="TimeSlider" type="HSlider" parent="Panel/VBox/TimeRow" unique_id=786833867]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
@@ -55,23 +55,23 @@ max_value = 0.999
 step = 0.001
 value = 0.5
 
-[node name="TimeLabel" type="Label" parent="Panel/VBox/TimeRow"]
+[node name="TimeLabel" type="Label" parent="Panel/VBox/TimeRow" unique_id=1987478775]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 text = "12:00"
 
-[node name="RainRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="RainRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1739913022]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/RainRow"]
+[node name="Label" type="Label" parent="Panel/VBox/RainRow" unique_id=1215666463]
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 text = "Rain"
 
-[node name="RainSlider" type="HSlider" parent="Panel/VBox/RainRow"]
+[node name="RainSlider" type="HSlider" parent="Panel/VBox/RainRow" unique_id=1119929435]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
@@ -81,69 +81,69 @@ max_value = 1.0
 step = 0.01
 value = 0.5
 
-[node name="RainLabel" type="Label" parent="Panel/VBox/RainRow"]
+[node name="RainLabel" type="Label" parent="Panel/VBox/RainRow" unique_id=677587594]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(22, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 text = "0.50"
 
-[node name="IndicesRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="IndicesRow" type="HBoxContainer" parent="Panel/VBox" unique_id=527602994]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/IndicesRow"]
+[node name="Label" type="Label" parent="Panel/VBox/IndicesRow" unique_id=898058992]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 8
 text = "Indices"
 
-[node name="IndicesToggle" type="CheckButton" parent="Panel/VBox/IndicesRow"]
+[node name="IndicesToggle" type="CheckButton" parent="Panel/VBox/IndicesRow" unique_id=964892971]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 
-[node name="AltitudesRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="AltitudesRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1701678483]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/AltitudesRow"]
+[node name="Label" type="Label" parent="Panel/VBox/AltitudesRow" unique_id=2125219090]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 8
 text = "Altitude"
 
-[node name="AltitudesToggle" type="CheckButton" parent="Panel/VBox/AltitudesRow"]
+[node name="AltitudesToggle" type="CheckButton" parent="Panel/VBox/AltitudesRow" unique_id=1833282715]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 
-[node name="FreeMoveRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="FreeMoveRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1810735272]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/FreeMoveRow"]
+[node name="Label" type="Label" parent="Panel/VBox/FreeMoveRow" unique_id=750293966]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 8
 text = "Free Move (WASD)"
 
-[node name="FreeMoveToggle" type="CheckButton" parent="Panel/VBox/FreeMoveRow"]
+[node name="FreeMoveToggle" type="CheckButton" parent="Panel/VBox/FreeMoveRow" unique_id=1967890688]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 
-[node name="BlobFireRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="BlobFireRow" type="HBoxContainer" parent="Panel/VBox" unique_id=947416432]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="Label" type="Label" parent="Panel/VBox/BlobFireRow"]
+[node name="Label" type="Label" parent="Panel/VBox/BlobFireRow" unique_id=1961256902]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 8
 text = "Blob Fire"
 
-[node name="BlobFireToggle" type="CheckButton" parent="Panel/VBox/BlobFireRow"]
+[node name="BlobFireToggle" type="CheckButton" parent="Panel/VBox/BlobFireRow" unique_id=1721179232]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 8

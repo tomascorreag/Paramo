@@ -34,3 +34,11 @@
 - [x] ignore hotkeys (like space key for journal) when paused — pausing the tree does not silence a `PROCESS_MODE_ALWAYS` node, and two of them were listening: Space opened the journal over the pause menu, any key burned an FTUE line. Both now check a `PauseMenu.is_blocking()` static flag (not `get_tree().paused` — the journal pauses too, and its own Space must still close it). New `test_pause_hotkeys.gd`. See [ui](dev-notes/ui.md).
 - [x] fix fps stutter spike when fire comes on screen.
 - [x] For the FTUE, wait for the initial camera pan to complete before showing the first tutorial message and the hold to skip message (slight delay compared to current timing) — `TutorialController` gained a third start gate, `Player.is_opening_pan_active()`; the pan outlives the cinematic by `pan_additional_duration` (4 s), which is the new delay. Skipping the title card snaps the pan, so the strip still appears at once there.
+- [ ] Add mumble speak to the dialogue
+
+## Luck as risk, not verdict (from the XMILE model work, 2026-12-02)
+
+Fire luck alone moves one run's grass ±0.08; the bot's whole effect is +0.046 ([sim-model](dev-notes/sim-model.md)). These two make luck something the player can see coming and act on.
+
+- [ ] **Monitoring stations** (in the GDD, not built). Tokens buy earlier detection of fires: a wider `FireAuraOverlay.REACH` around a station, or an alert when a fire starts in its range. Loop: tokens → stations → earlier response → less burning → appeal → visitors → tokens. Pairs with the kindling window: detection is worth most while a new fire cannot spread yet. Check: bot with and without stations, paired seeds, grass gain against one run's fire-luck spread.
+- [ ] **Fire-danger forecast.** Show the coming risk (dryness, days since rain, the season's outlook) in the journal or HUD, so a dry spell reads as a warning before it reads as a fire. Turns luck into risk the player can plan around (pre-positioning, saving water). Check: whatever the bot can do with the forecast (pre-position before dry spells) should show as a grass gain over the same bot without it.
