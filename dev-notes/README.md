@@ -25,7 +25,9 @@ Every command assumes the project root as cwd and this executable:
 | [flora.md](flora.md) | Eight plant species, three ecosystems: placement rules, calibration, budget |
 | [performance.md](performance.md) | Every profiler and benchmark, and what they found |
 | [balance-sim.md](balance-sim.md) | Monte Carlo balance simulator |
+| [sim-model.md](sim-model.md) | XMILE stock-and-flow model of the run: constants, fit, what it gets wrong; design proposals scored on loss (skill ÷ luck); the derived diagram and the reviewer's loop map |
 | [voice.md](voice.md) | The coordinator's live mumble voice: voice_lab, the GDScript port, web playback |
+| [cinematics.md](cinematics.md) | Offline socials/demo renders: dressed mountain, scripted shots, looping MP4 |
 | [web-engine.md](web-engine.md) | The size-stripped web export template: what is compiled out, rebuilding it |
 | [interviews/](interviews/) | Conversaciones con habitantes de páramo: fuentes crudas y lecciones de diseño |
 

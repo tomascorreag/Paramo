@@ -1,0 +1,955 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Paramo: aggregate stock-and-flow model of the run's simulation (XMILE 1.0).
+
+  One number per stock, mean-field over the mountain. It is a reading of the
+  GDScript, not a replacement for it: scripts/tools/sim/balance_sim.gd runs the
+  real per-cell rules and is the ground truth this file is checked against.
+
+  Weather is an INPUT, not a model: the game's rain is a seeded state machine
+  that nothing in the run feeds back into (weather_model.gd, sim_weather_host.gd).
+  `rain` and `day_rain` default to balance_sim seed 1000's series so the file
+  runs on its own; scripts/tools/sim/run_xmile.py replaces them (and the
+  terrain constants) per seed from a balance_sim trace.
+
+  Constants come from four places, named in each <doc>:
+    CODE      copied from the GDScript default (file named in the doc)
+    DERIVED   integrated from code by scripts/tools/sim/fire_constants.py
+    MEASURED  measured on the balance sim's terrain or runs; re-measure with
+              scripts/tools/sim/measure_xmile_params.gd and balance_sim.gd
+    FIT       a free number fitted so this model tracks balance_sim
+
+  Link polarity is not part of XMILE 1.0; it is implied by the equations and
+  derived by scripts/tools/sim/render_xmile.py. Groups tag player and designer
+  levers. Player levers default to 0 (the no_bot balance scenario).
+-->
+<xmile version="1.0" xmlns="http://docs.oasis-open.org/xmile/ns/XMILE/v1.0">
+  <header>
+    <vendor>Paramo</vendor>
+    <product version="2.0">hand-authored</product>
+    <name>Paramo run simulation</name>
+    <options>
+      <has_model_view/>
+    </options>
+  </header>
+
+  <sim_specs method="euler" time_units="days">
+    <start>0</start>
+    <stop>24</stop>
+    <dt>0.004166666666666667</dt>
+  </sim_specs>
+
+  <model_units>
+    <unit name="cells"><eqn>cells</eqn></unit>
+    <unit name="water"><eqn>water</eqn></unit>
+    <unit name="tokens"><eqn>tokens</eqn></unit>
+    <unit name="visitors"><eqn>visitors</eqn></unit>
+    <unit name="plants"><eqn>plants</eqn></unit>
+    <unit name="steps"><eqn>steps</eqn></unit>
+    <unit name="seconds"><eqn>seconds</eqn></unit>
+  </model_units>
+
+  <model>
+    <variables>
+
+      <!-- ================= Clock and weather (exogenous) ================= -->
+
+      <aux name="season_index">
+        <eqn>MIN(INT(TIME / days_per_season), season_count - 1)</eqn>
+        <units>dmnl</units>
+        <doc>0..5. Seasons alternate wet, dry, wet, ... (season_manager.gd). TIME is day_count + time_of_day; a day is 240 real seconds.</doc>
+      </aux>
+      <aux name="is_wet_season">
+        <eqn>1 - (season_index - 2 * INT(season_index / 2))</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="days_per_season">
+        <eqn>4</eqn><units>days</units>
+        <doc>CODE: days_per_year 24 / season_count 6 (season_manager.gd).</doc>
+      </aux>
+      <aux name="season_count">
+        <eqn>6</eqn><units>dmnl</units>
+        <doc>CODE: season_manager.gd.</doc>
+      </aux>
+      <aux name="time_of_day">
+        <eqn>TIME - INT(TIME)</eqn>
+        <units>days</units>
+        <doc>TimeManager.time_of_day. 0.5 is noon.</doc>
+      </aux>
+
+      <aux name="rain">
+        <eqn>TIME</eqn>
+        <gf>
+          <xscale min="0" max="24"/>
+          <ypts>0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.017,0.301,0.636,0.848,0.814,0.741,0.857,0.784,0.785,0.806,0.838,0.743,0.829,0.837,0.746,0.849,0.809,0.789,0.792,0.863,0.753,0.81,0.848,0.744,0.821,0.817,0.795,0.764,0.864,0.76,0.789,0.861,0.766,0.805,0.824,0.817,0.753,0.872,0.784,0.769,0.852,0.781,0.787,0.814,0.832,0.731,0.847,0.665,0.451,0.236,0.032,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.014,0.26,0.549,0.737,0.703,0.631,0.747,0.673,0.675,0.695,0.727,0.632,0.718,0.727,0.635,0.738,0.698,0.678,0.681,0.752,0.642,0.699,0.737,0.633,0.71,0.706,0.684,0.653,0.753,0.649,0.678,0.75,0.655,0.695,0.713,0.707,0.643,0.762,0.673,0.658,0.741,0.67,0.676,0.703,0.721,0.62,0.743,0.692,0.651,0.734,0.695,0.581,0.42,0.258,0.097,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.08,0.347,0.621,0.655,0.635,0.594,0.701,0.6,0.62,0.696,0.608,0.636,0.659,0.659,0.585,0.707,0.625,0.602,0.685,0.624,0.62,0.646,0.673,0.565,0.626,0.457,0.288,0.118,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.075,0.327,0.586,0.618,0.598,0.557,0.664,0.563,0.583,0.659,0.571,0.599,0.622,0.622,0.548,0.67,0.588,0.565,0.648,0.587,0.583,0.609,0.636,0.528,0.65,0.607,0.561,0.638,0.61,0.582,0.597,0.665,0.499,0.332,0.166,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.08,0.346,0.62,0.655,0.634,0.594,0.701,0.6,0.62,0.696,0.607,0.636,0.659,0.659,0.585,0.707,0.625,0.602,0.684,0.623,0.62,0.646,0.673,0.565,0.686,0.644,0.597,0.675,0.647,0.618,0.634,0.701,0.575,0.674,0.662,0.597,0.652,0.66,0.622,0.606,0.702,0.548,0.371,0.194,0.026,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.013,0.23,0.485,0.657,0.622,0.55,0.666,0.593,0.594,0.615,0.647,0.551,0.638,0.646,0.554,0.657,0.618,0.598,0.601,0.671,0.562,0.619,0.657,0.553,0.63,0.626,0.603,0.573,0.672,0.569,0.597,0.67,0.575,0.614,0.633,0.626,0.562,0.681,0.593,0.578,0.661,0.59,0.596,0.622,0.64,0.54,0.663,0.612,0.571,0.654,0.614,0.509,0.367,0.226,0.085,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.015,0.272,0.574,0.769,0.734,0.662,0.778,0.705,0.706,0.727,0.759,0.663,0.75,0.758,0.667,0.769,0.73,0.71,0.713,0.784,0.674,0.731,0.759,0.603,0.409,0.214,0.029,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.011,0.197,0.416,0.569,0.535,0.462,0.578,0.505,0.506,0.527,0.559,0.464,0.55,0.558,0.467,0.57,0.53,0.51,0.513,0.584,0.474,0.531,0.569,0.465,0.542,0.538,0.516,0.485,0.585,0.481,0.51,0.582,0.499,0.352,0.205,0.059,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.01,0.182,0.383,0.528,0.494,0.422,0.538,0.465,0.466,0.486,0.518,0.423,0.509,0.518,0.426,0.529,0.489,0.469,0.472,0.543,0.433,0.49,0.528,0.425,0.501,0.498,0.475,0.444,0.544,0.44,0.469,0.541,0.464,0.328,0.191,0.055,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.008,0.141,0.298,0.42,0.386,0.314,0.43,0.356,0.358,0.378,0.41,0.315,0.401,0.41,0.318,0.421,0.381,0.361,0.364,0.435,0.325,0.382,0.42,0.316,0.393,0.389,0.367,0.336,0.436,0.332,0.361,0.433,0.372,0.263,0.153,0.044,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.013,0.225,0.475,0.644,0.61,0.538,0.654,0.581,0.582,0.603,0.635,0.539,0.626,0.634,0.542,0.645,0.605,0.586,0.589,0.659,0.55,0.607,0.645,0.541,0.617,0.614,0.591,0.561,0.66,0.556,0.585,0.657,0.563,0.602,0.621,0.614,0.55,0.669,0.581,0.566,0.648,0.577,0.584,0.61,0.628,0.528,0.651,0.6,0.559,0.641,0.602,0.498,0.359,0.221,0.083,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.104,0.449,0.798,0.844,0.824,0.783,0.89,0.789,0.809,0.885,0.797,0.825,0.849,0.848,0.774,0.896,0.814,0.791,0.874,0.813,0.809,0.836,0.862,0.754,0.876,0.833,0.787,0.864,0.836,0.808,0.823,0.891,0.764,0.864,0.852,0.786,0.841,0.85,0.811,0.796,0.893,0.763,0.837,0.863,0.8,0.822,0.858,0.83,0.718,0.524,0.33,0.136,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.02,0.352,0.743,0.983,0.948,0.876,0.984,0.919,0.92,0.941,0.97,0.877,0.964,0.972,0.881,0.983,0.944,0.924,0.927,0.997,0.888,0.945,0.983,0.879,0.955,0.952,0.929,0.899,0.99,0.895,0.923,0.996,0.85,0.6,0.35,0.1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0</ypts>
+        </gf>
+        <units>dmnl</units>
+        <doc>INPUT: rain intensity 0..1 over the run, balance_sim seed 1000 sampled every 1/96 day. Rolled by WeatherModel from DayNightProfile.rain_* (resources/day_night/{wet,dry}_season.tres), start odds x0.95 per season (climate_controller.gd). run_xmile.py overrides it per seed from trace.csv at 1/240 day.</doc>
+      </aux>
+      <aux name="day_rain">
+        <eqn>INT(TIME)</eqn>
+        <gf>
+          <xscale min="0" max="23"/>
+          <ypts>0.3933,0.2018,0.1680,0.2816,0.0879,0.0000,0.0000,0.0000,0.1225,0.3323,0.1484,0.1736,0.1773,0.1637,0.1276,0.0000,0.1748,0.3041,0.2620,0.2729,0.0425,0.0000,0.0000,0.0000</ypts>
+        </gf>
+        <units>dmnl</units>
+        <doc>INPUT: mean rain of the current day (VisitorFlow integrates it and counts visitors at day end). Seed 1000 by default; run_xmile.py overrides it.</doc>
+      </aux>
+      <aux name="prev_day_rain">
+        <eqn>INT(TIME)</eqn>
+        <gf>
+          <xscale min="0" max="23"/>
+          <ypts>0,0.3933,0.2018,0.1680,0.2816,0.0879,0.0000,0.0000,0.0000,0.1225,0.3323,0.1484,0.1736,0.1773,0.1637,0.1276,0.0000,0.1748,0.3041,0.2620,0.2729,0.0425,0.0000,0.0000</ypts>
+        </gf>
+        <units>dmnl</units>
+        <doc>INPUT: day_rain one day earlier. The crowd counted at the end of a day walks the next one. Seed 1000 by default; run_xmile.py overrides it.</doc>
+      </aux>
+
+      <!-- ================= Dryness ================= -->
+
+      <stock name="Dryness">
+        <eqn>0.5</eqn>
+        <inflow>dryness_change</inflow>
+        <non_negative/>
+        <units>dmnl</units>
+        <doc>0..1. ClimateController.dryness (climate_controller.gd:42).</doc>
+      </stock>
+      <flow name="dryness_change">
+        <eqn>dry_rate_per_day * (dryness_equilibrium - Dryness) * (1 - rain) - MIN(wet_rate_per_day * rain, Dryness / one_game_second)</eqn>
+        <units>1/days</units>
+        <doc>Biflow. Continuous form of ClimateController.dryness_step (climate_controller.gd:60-66), including its clamp at 0. Rain -, equilibrium +.</doc>
+      </flow>
+      <aux name="dryness_equilibrium">
+        <eqn>MIN(1, (IF is_wet_season = 1 THEN dryness_eq_wet ELSE dryness_eq_dry) + climate_dryness_drift * season_index + cover_dryness_effect * (1 - grass_frac))</eqn>
+        <units>dmnl</units>
+        <doc>Season +. Climate ramp + (climate_controller.gd:118-120). PROPOSAL: bare ground dries the mountain (cover_dryness_effect, 0 = code today): a burnt slope holds less water, so it burns again.</doc>
+      </aux>
+      <aux name="cover_dryness_effect"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL: dryness equilibrium added at zero grass cover. 0 = code today.</doc></aux>
+      <aux name="dryness_eq_wet"><eqn>0.3</eqn><units>dmnl</units><doc>CODE: resources/seasons wet .tres dryness_equilibrium.</doc></aux>
+      <aux name="dryness_eq_dry"><eqn>0.75</eqn><units>dmnl</units><doc>CODE: resources/seasons dry .tres dryness_equilibrium.</doc></aux>
+      <aux name="climate_dryness_drift"><eqn>0.05</eqn><units>dmnl</units><doc>CODE: climate_dryness_drift_per_season.</doc></aux>
+      <aux name="dry_rate_per_day"><eqn>0.35</eqn><units>1/days</units><doc>CODE: climate_controller.gd:28.</doc></aux>
+      <aux name="wet_rate_per_day"><eqn>1.2</eqn><units>1/days</units><doc>CODE: climate_controller.gd:31.</doc></aux>
+
+      <!-- ================= Fire ================= -->
+
+      <!-- A fire's life in two stages, because WHEN it spreads sets how fast a
+           front grows: it does its spreading at a mean age of 6.7 s but lives
+           21 s. One stock would spread offspring over the whole life and grow
+           2.8x too slowly (fire_constants.py, Euler-Lotka). -->
+      <!-- Kindling: a spontaneous fire smoulders, visible, before it can light
+           a neighbour (proposal 1A). Spread-lit fires skip it. At the default
+           0.25 s (one tick) the model behaves as calibrated. -->
+      <stock name="Kindling">
+        <eqn>0</eqn>
+        <inflow>ignition</inflow>
+        <outflow>catches</outflow>
+        <outflow>rain_out_kindling</outflow>
+        <outflow>douse_kindling</outflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>New spontaneous fires that cannot spread yet: the window in which a player who gets there puts a fire out before it has children.</doc>
+      </stock>
+      <flow name="catches">
+        <eqn>Kindling * seconds_per_day / MAX(kindling_seconds, 1)</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+      </flow>
+      <flow name="rain_out_kindling"><eqn>Kindling * rain_extinguish_rate</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="douse_kindling">
+        <eqn>IF douse_new_fires_first &gt; 0.5 THEN MIN(player_douse, Kindling * seconds_per_day / player_response_seconds) ELSE player_douse * Kindling / MAX(Burning, 0.001)</eqn>
+        <non_negative/><units>cells/days</units>
+        <doc>PROPOSAL 1A: with douse_new_fires_first the player goes to smouldering new fires first (they are visible and cannot spread yet), reaching each within player_response_seconds; the rest of the douse goes to older fires. 0 = douse spread over all fires in proportion.</doc>
+      </flow>
+      <aux name="douse_new_fires_first"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL 1A switch. 0 = no priority (today's behaviour in the model).</doc></aux>
+
+      <stock name="Flaming">
+        <eqn>0</eqn>
+        <inflow>catches</inflow>
+        <inflow>spread</inflow>
+        <outflow>dies_down</outflow>
+        <outflow>rain_out_flaming</outflow>
+        <outflow>douse_flaming</outflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>Young, hot fires: the stage that lights neighbours.</doc>
+      </stock>
+      <stock name="Smouldering">
+        <eqn>0</eqn>
+        <inflow>dies_down</inflow>
+        <outflow>burnout</outflow>
+        <outflow>rain_out_smouldering</outflow>
+        <outflow>douse_smouldering</outflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>Fires past their spreading stage, eating the rest of their fuel.</doc>
+      </stock>
+      <aux name="Burning">
+        <eqn>Kindling + Flaming + Smouldering</eqn>
+        <units>cells</units>
+        <doc>Cells on fire. FireManager._burning.</doc>
+      </aux>
+      <flow name="dies_down">
+        <eqn>Flaming * seconds_per_day / flaming_seconds</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+      </flow>
+
+      <!-- Charred: a burnt cell regrows linearly at its own rate (1 +/- 0.45)
+           and repaints at regrow_threshold, so its time as dirt is a near-fixed
+           delay (coefficient of variation 0.28), not a first-order drain (1.0).
+           Six stages: within 6% of the exact per-cell delay on the sim's own
+           burnouts (dev-notes/sim-model.md). Each stage drains at
+           6 * regrowth_rate / (regrow_threshold * E[1 / multiplier]): a mean
+           delay of regrow_threshold / regrowth_rate that follows the rain. -->
+      <stock name="Charred_1"><eqn>0</eqn><inflow>burnout</inflow><outflow>scar_age_1</outflow><non_negative/><units>cells</units>
+        <doc>Burnt-out cells painted dirt, first sixth of their regrowth. Not fuel. (fire_manager.gd:745-765, regrowth_manager.gd:784-797.)</doc></stock>
+      <stock name="Charred_2"><eqn>0</eqn><inflow>scar_age_1</inflow><outflow>scar_age_2</outflow><non_negative/><units>cells</units></stock>
+      <stock name="Charred_3"><eqn>0</eqn><inflow>scar_age_2</inflow><outflow>scar_age_3</outflow><non_negative/><units>cells</units></stock>
+      <stock name="Charred_4"><eqn>0</eqn><inflow>scar_age_3</inflow><outflow>scar_age_4</outflow><non_negative/><units>cells</units></stock>
+      <stock name="Charred_5"><eqn>0</eqn><inflow>scar_age_4</inflow><outflow>scar_age_5</outflow><non_negative/><units>cells</units></stock>
+      <stock name="Charred_6"><eqn>0</eqn><inflow>scar_age_5</inflow><outflow>repaint</outflow><non_negative/><units>cells</units></stock>
+      <flow name="scar_age_1"><eqn>Charred_1 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="scar_age_2"><eqn>Charred_2 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="scar_age_3"><eqn>Charred_3 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="scar_age_4"><eqn>Charred_4 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="scar_age_5"><eqn>Charred_5 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn><non_negative/><units>cells/days</units></flow>
+      <aux name="Charred">
+        <eqn>Charred_1 + Charred_2 + Charred_3 + Charred_4 + Charred_5 + Charred_6</eqn>
+        <units>cells</units>
+        <doc>All burn scars not yet repainted.</doc>
+      </aux>
+
+      <!-- Trails: feet bare cells too (no_fire runs end with ~40). Bare cells
+           are dirt-painted, so they are not fuel either. -->
+      <stock name="Trail">
+        <eqn>0</eqn>
+        <inflow>trail_wear</inflow>
+        <outflow>trail_regrow</outflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>Cells worn bare by feet, not yet repainted.</doc>
+      </stock>
+      <flow name="trail_wear">
+        <eqn>trample_damage * trail_bare_share</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>The share of trampling that lands on cells already worn near bare: routes overlap, so wear concentrates.</doc>
+      </flow>
+      <flow name="trail_regrow">
+        <eqn>Trail * regrowth_rate / regrow_threshold</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+      </flow>
+      <aux name="bare_cells">
+        <eqn>Charred + Trail</eqn>
+        <units>cells</units>
+        <doc>Reporting: the sim's charred column (RegrowthManager.bare_count), which counts trail-bared cells too.</doc>
+      </aux>
+
+      <aux name="fuel">
+        <eqn>MAX(0, grass_cells - Charred - Trail - Burning - fence_clears_flora * Fences)</eqn>
+        <units>cells</units>
+        <doc>Painted grass that can still burn. Fire reads the paint, not the vegetation amount: partial cover burns like full cover. PROPOSAL: a fence clears its cell, which stops being grass.</doc>
+      </aux>
+      <aux name="fuel_fraction">
+        <eqn>fuel / grass_cells</eqn>
+        <units>dmnl</units>
+      </aux>
+
+      <flow name="ignition">
+        <eqn>ignition_gate * ignition_attempts</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>Spontaneous fires. Rain does not gate ignition in the code; it stops spread and puts fires out (rain_out). Dryness + (via ignition_multiplier), fuel +, noon +. fire_manager.gd:592-621.</doc>
+      </flow>
+      <aux name="ignition_gate">
+        <eqn>IF TIME &gt;= first_ignition_day THEN (IF Burning &lt; max_concurrent_burning THEN 1 ELSE 0) ELSE 0</eqn>
+        <units>dmnl</units>
+        <doc>Nested IF rather than AND: PySD 3.14's XMILE parser fails on AND.</doc>
+      </aux>
+      <aux name="ignition_attempts">
+        <eqn>ignition_samples_per_day * base_ignition_p * day_curve * ignition_share * fuel_fraction * ignition_multiplier</eqn>
+        <units>cells/days</units>
+      </aux>
+      <aux name="ignition_multiplier">
+        <eqn>ignition_mult_at_zero + (ignition_mult_at_one - ignition_mult_at_zero) * Dryness</eqn>
+        <units>dmnl</units>
+        <doc>climate_controller.gd:80-81.</doc>
+      </aux>
+      <aux name="ignition_samples_per_day">
+        <eqn>k_ignition_samples / ignition_tick_seconds * seconds_per_day</eqn>
+        <units>1/days</units>
+      </aux>
+      <aux name="day_curve">
+        <eqn>EXP(-((time_of_day - 0.5) / day_sigma) ^ 2)</eqn>
+        <units>dmnl</units>
+        <doc>FireManager._day_curve (fire_manager.gd:787-792): ignition peaks at noon, near zero at night.</doc>
+      </aux>
+
+      <flow name="spread">
+        <eqn>Flaming * seconds_per_day / flaming_seconds * offspring_per_fire</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>R1 (Burning +). FireManager._roll_spread (fire_manager.gd:569-589) and FireDynamics.spread_probability.</doc>
+      </flow>
+      <aux name="offspring_per_fire">
+        <eqn>spread_locality * (spread_neighbours - 1) * p_neighbour_catches * fuel_fraction ^ spread_fuel_exponent / (1 + Burning / fire_crowding_cells) * dryness_spread_factor * (1 - firebreak_share) * flora_spread_factor</eqn>
+        <units>dmnl</units>
+        <doc>New fires one burning cell lights over its life at the current rain. (neighbours - 1): the cell it caught from is already alight or burnt. Above 1 the fire grows. fuel_fraction ^ exponent below 1: fires survive where fuel survives, so the fuel around a burning cell runs above the mountain's average late in an outbreak (measured 1.33x at 35-45% fuel). 1 / (1 + Burning / fire_crowding_cells): fires crowd each other, so a burning cell's neighbours are more often already alight or burnt the more fires there are (measured: 1.33x mean-field at 0-5 fires, 0.94x at 60-100). Burning -.</doc>
+      </aux>
+      <aux name="p_neighbour_catches">
+        <eqn>MAX(0, 1 - rain / rain_spread_zero_at) * spread_rate / spread_rate_table_basis</eqn>
+        <gf>
+          <xscale min="0" max="2"/>
+          <ypts>0.0000,0.1110,0.2047,0.2844,0.3523,0.4105,0.4607,0.5042,0.5421,0.5752,0.6044,0.6301,0.6530,0.6734,0.6916,0.7080,0.7229,0.7363,0.7485,0.7597,0.7700</ypts>
+        </gf>
+        <units>dmnl</units>
+        <doc>DERIVED (fire_constants.py, 20000 fires): chance a fire lights one given grass neighbour over its life, as a function of rain spread multiplier x spread rate (the code multiplies them: FireDynamics.spread_probability, fire_manager.gd:495). Integrates FireDynamics' ramp, ember tail, per-fire max intensity and fuel jitter at the 0.25 s spread tick. Rain -, spread rate +.</doc>
+      </aux>
+      <aux name="spread_rate"><eqn>0.35</eqn><units>1/seconds</units><doc>CODE: FireDynamics.SPREAD_RATE. Lever for proposal 1D (fewer, smaller outbreaks: lower this, raise base_ignition_p).</doc></aux>
+      <aux name="spread_rate_table_basis"><eqn>0.35</eqn><units>1/seconds</units><doc>The SPREAD_RATE p_neighbour_catches was integrated at. Not a lever.</doc></aux>
+      <aux name="dryness_spread_factor">
+        <eqn>MAX(0, 1 + dryness_spread_slope * (Dryness - dryness_spread_pivot))</eqn>
+        <units>dmnl</units>
+        <doc>PROPOSAL (not in the code): dryness scales spread, not only ignition, so a dry spell makes every fire worse. 1 at dryness_spread_pivot; slope 0 is today's game. Dryness +.</doc>
+      </aux>
+      <aux name="dryness_spread_slope"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL: 0 = code today. Swept in dev-notes/sim-model.md.</doc></aux>
+      <aux name="dryness_spread_pivot"><eqn>0.4</eqn><units>dmnl</units><doc>PROPOSAL: dryness at which the factor is 1, near the mean dryness of fire seasons, so a slope reshapes when fire happens more than how much.</doc></aux>
+
+      <!-- Fences as firebreaks (proposal): fire does not cross a fence. -->
+      <stock name="Fences">
+        <eqn>0</eqn>
+        <inflow>fence_building</inflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>Fence tiles built by the player.</doc>
+      </stock>
+      <flow name="fence_building">
+        <eqn>MIN(player_fence_per_day, Tokens / (fence_token_cost * token_spend_days))</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>The player builds what they want, up to what the purse allows: at most the current tokens spread over token_spend_days. A player_fence_per_day above income (a player who puts every token into fences) makes fence building follow visitor income, which closes the loops through appeal.</doc>
+      </flow>
+      <aux name="token_spend_days"><eqn>1</eqn><units>days</units><doc>PLAYER: how fast the player spends down tokens on fences when they want more than they can afford. 1 = spends the purse over a day.</doc></aux>
+      <aux name="firebreak_share">
+        <eqn>MIN(0.9, Fences * fence_firebreak_reach / grass_cells)</eqn>
+        <units>dmnl</units>
+        <doc>PROPOSAL: share of spread attempts a fence line stops. A fence tile blocks spread across its edges, which shields more than its own cell; fence_firebreak_reach is how many cells of spread one tile stops on average. Spatial: the true value depends on where lines are drawn, so it is a design assumption to sweep, not a measurement.</doc>
+      </aux>
+      <aux name="fence_firebreak_reach"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL, DESIGN ASSUMPTION: cells of spread one fence tile stops. 0 = code today (fences do not stop fire). Spike-gated: measure in balance_sim once fences block spread in FireManager.</doc></aux>
+      <aux name="fence_token_cost"><eqn>1</eqn><units>tokens/cells</units><doc>CODE: placement_cost_per_tile, unlock_state.gd:69 (PROPOSAL lever: a per-type fence price makes tokens bind). The 30-token fence unlock is a one-off, left to player_unlock_tokens_per_day.</doc></aux>
+      <flow name="burnout">
+        <eqn>Smouldering * seconds_per_day / (burn_seconds - flaming_seconds)</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>Each burnout paints the cell dirt and zeroes its vegetation.</doc>
+      </flow>
+      <aux name="rain_extinguish_rate">
+        <eqn>rain_extinguish_per_second * seconds_per_day * MIN(1, MAX(0, (rain - rain_extinguish_threshold) / (1 - rain_extinguish_threshold)))</eqn>
+        <units>1/days</units>
+        <doc>Rain puts a fire out with its grass intact (fire_manager.gd:497-501, 712-742). Zero below intensity 0.33. Rain +.</doc>
+      </aux>
+      <flow name="rain_out_flaming"><eqn>Flaming * rain_extinguish_rate</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="rain_out_smouldering"><eqn>Smouldering * rain_extinguish_rate</eqn><non_negative/><units>cells/days</units></flow>
+      <aux name="rain_out">
+        <eqn>rain_out_kindling + rain_out_flaming + rain_out_smouldering</eqn>
+        <units>cells/days</units>
+        <doc>Reporting: the sim's fires_doused_rain.</doc>
+      </aux>
+      <flow name="repaint">
+        <eqn>Charred_6 * 6 * regrowth_rate / (regrow_threshold * mean_inverse_rate_multiplier)</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>The scar reaches regrow_threshold and repaints as grass, so it is fuel again.</doc>
+      </flow>
+
+      <!-- ================= Grass cover and appeal ================= -->
+
+      <stock name="Deficit">
+        <eqn>0</eqn>
+        <inflow>burn_damage</inflow>
+        <inflow>trample_damage</inflow>
+        <outflow>recovery</outflow>
+        <non_negative/>
+        <units>cells</units>
+        <doc>Missing vegetation in cell-equivalents, natural cells only. RegrowthManager._deficit (regrowth_manager.gd:239,356).</doc>
+      </stock>
+      <flow name="burn_damage">
+        <eqn>burnout * fuel_cover</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>A burnout removes whatever cover the cell had.</doc>
+      </flow>
+      <aux name="fuel_cover">
+        <eqn>MAX(0, 1 - MAX(0, Deficit - Charred) / MAX(1, fuel))</eqn>
+        <units>dmnl</units>
+        <doc>Mean vegetation on painted grass: deficit not held by charred cells sits on fuel cells.</doc>
+      </aux>
+      <flow name="trample_damage">
+        <eqn>(walkers_per_day * steps_per_visitor_per_day * fence_trample_factor + player_walk_steps_per_day * player_trample_fraction) * trample_per_step * fuel_cover</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>Walkers +, fences re-route (+/-). regrowth_manager.gd:418-439.</doc>
+      </flow>
+      <aux name="walkers_per_day">
+        <eqn>IF TIME &lt; 1 THEN 0 ELSE INT(base_visitors_per_day * (1 - prev_day_rain) * appeal + 0.5)</eqn>
+        <units>visitors/days</units>
+        <doc>Yesterday's visitors, on the mountain today: VisitorFlow counts them at day end and VisitorSpawner lets them in from then (visitor_flow.gd:108-125). Nobody walks day 0. Appeal is today's, not yesterday's.</doc>
+      </aux>
+      <flow name="recovery">
+        <eqn>regrowth_rate * Deficit / mean_damage_depth</eqn>
+        <non_negative/>
+        <units>cells/days</units>
+        <doc>Every damaged cell regrows at regrowth_rate until full (regrowth_manager.gd:571-586). Damaged cells = Deficit / mean depth.</doc>
+      </flow>
+      <aux name="regrowth_rate">
+        <eqn>base_recovery_per_day + rain_recovery_bonus * rain</eqn>
+        <units>1/days</units>
+        <doc>Rain +, linear, so the instantaneous rain integrates to the code's per-interval mean (regrowth_manager.gd:540-573). Per-cell multiplier 1 +/- 0.45 averages to 1.</doc>
+      </aux>
+      <aux name="mean_damage_depth">
+        <eqn>0.5</eqn><units>dmnl</units>
+        <doc>A cell burned to 0 and regrowing linearly averages half a cell missing over its recovery.</doc>
+      </aux>
+      <aux name="appeal">
+        <eqn>MAX(0, 1 - (Deficit + fence_appeal_cells * Fences) / grid_cells) * flora_appeal_factor</eqn>
+        <units>dmnl</units>
+        <doc>Deficit -. regrowth_manager.gd:309-312. Denominator counts water, stone and cliff cells too. PROPOSAL: times flora_appeal_factor (1 today). The code clamps appeal to 1 when counting visitors; the proposal lets a richer flora go above it. PROPOSAL: each fence tile costs appeal like fence_appeal_cells cells of lost vegetation.</doc>
+      </aux>
+      <aux name="grass_frac">
+        <eqn>MAX(0, 1 - (Deficit + Burning + fence_clears_flora * Fences) / grass_cells)</eqn>
+        <units>dmnl</units>
+        <doc>Reporting: the sim's grass_frac column (sim_runner.gd _grass_fraction). PROPOSAL: a cleared fence cell counts as lost grass.</doc>
+      </aux>
+
+      <!-- ================= Economy ================= -->
+
+      <aux name="visitors_per_day">
+        <eqn>INT(base_visitors_per_day * (1 - day_rain) * appeal + 0.5)</eqn>
+        <units>visitors/days</units>
+        <doc>Appeal +, rain -. visitor_flow.gd:70-72, counted from the day's mean rain.</doc>
+      </aux>
+      <stock name="Tokens">
+        <eqn>starting_tokens</eqn>
+        <inflow>visitor_income</inflow>
+        <outflow>player_spending</outflow>
+        <non_negative/>
+        <units>tokens</units>
+        <doc>ResourceLedger tokens. Paid as a lump at midnight in the game; spread over the day here.</doc>
+      </stock>
+      <flow name="visitor_income">
+        <eqn>IF TIME &lt; days_per_season * season_count - 1 THEN visitors_per_day * tokens_per_visitor ELSE 0</eqn>
+        <non_negative/>
+        <units>tokens/days</units>
+        <doc>visitor_flow.gd:119-125. The run ends at the last midnight before that day's visitors are paid (balance_sim: tokens on day 24 equal day 23).</doc>
+      </flow>
+      <flow name="player_spending">
+        <eqn>MIN(Tokens / one_game_second, player_unlock_tokens_per_day + player_plant_per_day * plant_token_cost + fence_building * fence_token_cost)</eqn>
+        <non_negative/>
+        <units>tokens/days</units>
+        <doc>Unlocks (8-30) and placement (1 per tile), unlock_state.gd:54-77. Unlocks and the codex are discrete gates; this model only carries their token cost.</doc>
+      </flow>
+
+      <stock name="Water">
+        <eqn>starting_water</eqn>
+        <inflow>water_income</inflow>
+        <outflow>water_spending</outflow>
+        <non_negative/>
+        <units>water</units>
+        <doc>ResourceLedger water.</doc>
+      </stock>
+      <flow name="water_income">
+        <eqn>fog_water_per_day + flora_fog_water + rain_water_per_day_at_full * rain</eqn>
+        <non_negative/>
+        <units>water/days</units>
+        <doc>Rain +. water_cycle.gd:63-65. PROPOSAL: plus fog the flora combs out (flora_fog_water, 0 today).</doc>
+      </flow>
+      <flow name="water_spending">
+        <eqn>MIN(Water / one_game_second, player_douse * water_per_douse + player_plant_per_day * plant_water_cost)</eqn>
+        <non_negative/>
+        <units>water/days</units>
+      </flow>
+      <aux name="player_douse">
+        <eqn>MIN(player_douse_per_day, MIN(Burning * one_game_second * seconds_per_day / player_response_seconds, Water / water_per_douse) / one_game_second)</eqn>
+        <units>cells/days</units>
+        <doc>Douse puts a fire out with the grass intact: no burnout, no damage (fire_manager.gd:712-742). action_extinguish_fire.gd. Taken from both fire stages in proportion.</doc>
+      </aux>
+      <flow name="douse_flaming"><eqn>(player_douse - douse_kindling) * Flaming / MAX(Flaming + Smouldering, 0.001)</eqn><non_negative/><units>cells/days</units></flow>
+      <flow name="douse_smouldering"><eqn>(player_douse - douse_kindling) * Smouldering / MAX(Flaming + Smouldering, 0.001)</eqn><non_negative/><units>cells/days</units></flow>
+
+      <!-- ================= Flora: six species (proposal) =================
+           One stock per species on the mountain (the three Espeletia are one:
+           a run has only one of them). Each species carries research-based
+           scores for water, fire and appeal (dev-notes/sim-model.md, Species
+           effects), turned into model terms by three scale constants that
+           default to 0: at the defaults the game behaves as the code does
+           today, where plants affect nothing but walk cost and every plant
+           on a cell that burns out dies. -->
+      <stock name="Flora_espeletia"><eqn>flora_start_espeletia</eqn><inflow>planting_espeletia</inflow><outflow>burnt_espeletia</outflow><outflow>cleared_espeletia</outflow><non_negative/><units>plants</units><doc>Frailejones (Espeletia grandiflora / barclayana / hartwegiana, whichever this mountain has). Sold.</doc></stock>
+      <stock name="Flora_calamagrostis"><eqn>flora_start_calamagrostis</eqn><outflow>burnt_calamagrostis</outflow><outflow>cleared_calamagrostis</outflow><non_negative/><units>plants</units><doc>Calamagrostis effusa, paja. Colonises, not sold.</doc></stock>
+      <stock name="Flora_chusquea"><eqn>flora_start_chusquea</eqn><outflow>burnt_chusquea</outflow><outflow>cleared_chusquea</outflow><non_negative/><units>plants</units><doc>Chusquea tessellata, chusque. Colonises, not sold.</doc></stock>
+      <stock name="Flora_cortaderia"><eqn>flora_start_cortaderia</eqn><outflow>burnt_cortaderia</outflow><outflow>cleared_cortaderia</outflow><non_negative/><units>plants</units><doc>Cortaderia nitida, cortadera. Colonises, not sold.</doc></stock>
+      <stock name="Flora_hypericum"><eqn>flora_start_hypericum</eqn><inflow>planting_hypericum</inflow><outflow>burnt_hypericum</outflow><outflow>cleared_hypericum</outflow><non_negative/><units>plants</units><doc>Hypericum juniperinum, chite. Sold.</doc></stock>
+      <stock name="Flora_arcytophyllum"><eqn>flora_start_arcytophyllum</eqn><inflow>planting_arcytophyllum</inflow><outflow>burnt_arcytophyllum</outflow><outflow>cleared_arcytophyllum</outflow><non_negative/><units>plants</units><doc>Arcytophyllum nitidum. Sold.</doc></stock>
+
+      <aux name="plant_affordable"><eqn>IF Tokens &gt; plant_token_cost THEN (IF Water &gt; plant_water_cost THEN 1 ELSE 0) ELSE 0</eqn><units>dmnl</units></aux>
+      <flow name="planting_espeletia"><eqn>plant_affordable * player_plant_per_day * plant_share_espeletia</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="planting_hypericum"><eqn>plant_affordable * player_plant_per_day * plant_share_hypericum</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="planting_arcytophyllum"><eqn>plant_affordable * player_plant_per_day * MAX(0, 1 - plant_share_espeletia - plant_share_hypericum)</eqn><non_negative/><units>plants/days</units></flow>
+
+      <!-- A plant dies when its cell burns out, unless it survives the burn:
+           burn_survival_on = 0 is today's code (every plant dies). -->
+      <flow name="burnt_espeletia"><eqn>Flora_espeletia * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_espeletia)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="burnt_calamagrostis"><eqn>Flora_calamagrostis * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_calamagrostis)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="burnt_chusquea"><eqn>Flora_chusquea * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_chusquea)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="burnt_cortaderia"><eqn>Flora_cortaderia * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_cortaderia)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="burnt_hypericum"><eqn>Flora_hypericum * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_hypericum)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="burnt_arcytophyllum"><eqn>Flora_arcytophyllum * burnout / MAX(1, grass_cells) *(1 - burn_survival_on * survival_arcytophyllum)</eqn><non_negative/><units>plants/days</units></flow>
+
+      <!-- PROPOSAL: a fence clears whatever grows on its cell. Fences go on
+           grass cells at random, so each tile removes the mean plants per
+           grass cell. fence_clears_flora = 0 is today's code (a fence cannot
+           be placed on an occupied cell). -->
+      <flow name="cleared_espeletia"><eqn>fence_clears_flora * fence_building * Flora_espeletia / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="cleared_calamagrostis"><eqn>fence_clears_flora * fence_building * Flora_calamagrostis / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="cleared_chusquea"><eqn>fence_clears_flora * fence_building * Flora_chusquea / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="cleared_cortaderia"><eqn>fence_clears_flora * fence_building * Flora_cortaderia / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="cleared_hypericum"><eqn>fence_clears_flora * fence_building * Flora_hypericum / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+      <flow name="cleared_arcytophyllum"><eqn>fence_clears_flora * fence_building * Flora_arcytophyllum / MAX(1, grass_cells)</eqn><non_negative/><units>plants/days</units></flow>
+
+      <!-- ================= Outcome: loss =================
+           What the run is judged on: how much of the mountain is lost, in four
+           measures, each 0 at the run's start and 1 when all of it is gone.
+           Planting restores what was lost but never scores below 0: a loss, not a gain. Equal weights in loss_index. -->
+      <aux name="grass_loss">
+        <eqn>1 - grass_frac</eqn>
+        <units>dmnl</units>
+        <doc>Vegetation missing on the run's starting grass, cleared fence cells included.</doc>
+      </aux>
+      <aux name="flora_species_present">
+        <eqn>(IF flora_start_espeletia &gt; 0 THEN 1 ELSE 0) + (IF flora_start_calamagrostis &gt; 0 THEN 1 ELSE 0) + (IF flora_start_chusquea &gt; 0 THEN 1 ELSE 0) + (IF flora_start_cortaderia &gt; 0 THEN 1 ELSE 0) + (IF flora_start_hypericum &gt; 0 THEN 1 ELSE 0) + (IF flora_start_arcytophyllum &gt; 0 THEN 1 ELSE 0)</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="flora_loss">
+        <eqn>(MAX(0, flora_start_espeletia - Flora_espeletia) / MAX(1, flora_start_espeletia) + MAX(0, flora_start_calamagrostis - Flora_calamagrostis) / MAX(1, flora_start_calamagrostis) + MAX(0, flora_start_chusquea - Flora_chusquea) / MAX(1, flora_start_chusquea) + MAX(0, flora_start_cortaderia - Flora_cortaderia) / MAX(1, flora_start_cortaderia) + MAX(0, flora_start_hypericum - Flora_hypericum) / MAX(1, flora_start_hypericum) + MAX(0, flora_start_arcytophyllum - Flora_arcytophyllum) / MAX(1, flora_start_arcytophyllum)) / MAX(1, flora_species_present)</eqn>
+        <units>dmnl</units>
+        <doc>Biodiversity: each species' share of its starting plants lost, averaged over the species this mountain has, so a rare species weighs as much as paja.</doc>
+      </aux>
+      <aux name="flora_water_points_start">
+        <eqn>water_espeletia * flora_start_espeletia + water_calamagrostis * flora_start_calamagrostis + water_chusquea * flora_start_chusquea + water_cortaderia * flora_start_cortaderia + water_hypericum * flora_start_hypericum + water_arcytophyllum * flora_start_arcytophyllum</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="water_loss">
+        <eqn>MAX(0, 1 - flora_water_points / MAX(1, flora_water_points_start))</eqn>
+        <units>dmnl</units>
+        <doc>The mountain's water regulation, not the player's purse: fog and rain capture of the living plants, weighted by the research water scores (frailejones 2). DESIGN ASSUMPTION: soil retention is left to fertile_loss.</doc>
+      </aux>
+      <aux name="fertile_loss">
+        <eqn>MIN(1, (bare_cells + fence_clears_flora * Fences) / grass_cells)</eqn>
+        <units>dmnl</units>
+        <doc>Land that cannot grow right now: burn scars, trail-bared cells, cleared fence cells. Scars and trails recover; fenced cells do not.</doc>
+      </aux>
+      <aux name="loss_index">
+        <eqn>(grass_loss + flora_loss + water_loss + fertile_loss) / 4</eqn>
+        <units>dmnl</units>
+        <doc>The run's outcome: mean of the four losses. Lower is better.</doc>
+      </aux>
+
+      <aux name="Flora">
+        <eqn>Flora_espeletia + Flora_calamagrostis + Flora_chusquea + Flora_cortaderia + Flora_hypericum + Flora_arcytophyllum</eqn>
+        <units>plants</units>
+        <doc>All plants. The renderer draws the six species as one box.</doc>
+      </aux>
+      <aux name="flora_water_points">
+        <eqn>water_espeletia * Flora_espeletia + water_calamagrostis * Flora_calamagrostis + water_chusquea * Flora_chusquea + water_cortaderia * Flora_cortaderia + water_hypericum * Flora_hypericum + water_arcytophyllum * Flora_arcytophyllum</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="flora_fog_water">
+        <eqn>flora_fog_water_per_point * flora_water_points</eqn>
+        <units>water/days</units>
+        <doc>PROPOSAL: fog the plants comb out of the cloud, by species (Espeletia most). 0 per point is today's code, where fog capture is a flat fog_water_per_day.</doc>
+      </aux>
+      <aux name="flora_fire_points">
+        <eqn>fire_espeletia * Flora_espeletia + fire_calamagrostis * Flora_calamagrostis + fire_chusquea * Flora_chusquea + fire_cortaderia * Flora_cortaderia + fire_hypericum * Flora_hypericum + fire_arcytophyllum * Flora_arcytophyllum</eqn>
+        <units>dmnl</units>
+        <doc>Positive slows fire, negative is fuel.</doc>
+      </aux>
+      <aux name="flora_spread_factor">
+        <eqn>MAX(0.2, 1 - flora_fire_per_point * flora_fire_points / grass_cells)</eqn>
+        <units>dmnl</units>
+        <doc>PROPOSAL: a species changes how fire spreads through the cell it stands on. flora_fire_per_point is the spread change per score point per occupied cell; 0 is today's code. Fuel species -, frailejones +.</doc>
+      </aux>
+      <aux name="flora_appeal_points">
+        <eqn>appeal_espeletia * Flora_espeletia + appeal_calamagrostis * Flora_calamagrostis + appeal_chusquea * Flora_chusquea + appeal_cortaderia * Flora_cortaderia + appeal_hypericum * Flora_hypericum + appeal_arcytophyllum * Flora_arcytophyllum</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="flora_appeal_points_start">
+        <eqn>appeal_espeletia * flora_start_espeletia + appeal_calamagrostis * flora_start_calamagrostis + appeal_chusquea * flora_start_chusquea + appeal_cortaderia * flora_start_cortaderia + appeal_hypericum * flora_start_hypericum + appeal_arcytophyllum * flora_start_arcytophyllum</eqn>
+        <units>dmnl</units>
+      </aux>
+      <aux name="flora_appeal_factor">
+        <eqn>MAX(0, 1 + flora_appeal_weight * (flora_appeal_points - flora_appeal_points_start) / MAX(1, flora_appeal_points_start))</eqn>
+        <units>dmnl</units>
+        <doc>PROPOSAL: visitors come for the flora, frailejones most. 1 at the run's starting flora; losing plants lowers appeal, planting raises it. flora_appeal_weight 0 is today's code.</doc>
+      </aux>
+
+      <!-- Per-species scores. RESEARCH = condensed from the sources in
+           dev-notes/sim-model.md (Species effects); confidence there. -->
+      <aux name="water_espeletia"><eqn>2</eqn><units>dmnl</units><doc>RESEARCH: highest fog capture per biomass (16.8% vs 14.5% pasture, Tobon and Gil 2007). Medium.</doc></aux>
+      <aux name="water_calamagrostis"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: lowest rain interception, so more rain reaches soil (Valencia-Leguizamon and Tobon 2017). Medium.</doc></aux>
+      <aux name="water_chusquea"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: rain interception near frailejonal; fog gain unmeasured. Low.</doc></aux>
+      <aux name="water_cortaderia"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: no source; tussock growth form. Low.</doc></aux>
+      <aux name="water_hypericum"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: grows where soil is wet, qualitative fog harvesting (Ayarza-Paez et al. 2022). Low.</doc></aux>
+      <aux name="water_arcytophyllum"><eqn>0.5</eqn><units>dmnl</units><doc>RESEARCH: no source found. Low.</doc></aux>
+      <aux name="fire_espeletia"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: tightly packed dead leaves do not sustain burning (Zomer and Ramsay preprint); genus. Medium.</doc></aux>
+      <aux name="fire_calamagrostis"><eqn>-2</eqn><units>dmnl</units><doc>RESEARCH: the main fuel, two thirds dead mass (Hofstede et al. 1995). High.</doc></aux>
+      <aux name="fire_chusquea"><eqn>-1</eqn><units>dmnl</units><doc>RESEARCH: dry-season dieback is fuel (Horn 1990, congener); grows wet. Low.</doc></aux>
+      <aux name="fire_cortaderia"><eqn>-1</eqn><units>dmnl</units><doc>RESEARCH: no source; large tussock. Low.</doc></aux>
+      <aux name="fire_hypericum"><eqn>-1</eqn><units>dmnl</units><doc>RESEARCH: oil and resin cavities, used for kindling (Mejia-Agudelo et al. 2019); unmeasured. Low.</doc></aux>
+      <aux name="fire_arcytophyllum"><eqn>0</eqn><units>dmnl</units><doc>RESEARCH: no source found. Low.</doc></aux>
+      <aux name="survival_espeletia"><eqn>0.7</eqn><units>dmnl</units><doc>RESEARCH: adult mortality 8% (low intensity) to 56% (very high) after fire, E. pycnophylla (Ramsay 2014). Medium.</doc></aux>
+      <aux name="survival_calamagrostis"><eqn>0.95</eqn><units>dmnl</units><doc>RESEARCH: resprouts from leaf bases; only very intense fire kills it (Hofstede 1995; Ramsay and Oxley 1996). High.</doc></aux>
+      <aux name="survival_chusquea"><eqn>0.99</eqn><units>dmnl</units><doc>RESEARCH: 99% of clumps resprouted (Horn 1990, congener). Medium.</doc></aux>
+      <aux name="survival_cortaderia"><eqn>0.9</eqn><units>dmnl</units><doc>RESEARCH: no source; tussock growth form resprouts. Low.</doc></aux>
+      <aux name="survival_hypericum"><eqn>0.06</eqn><units>dmnl</units><doc>RESEARCH: 80 of 85 plants died, 6% resprouted (Horn 1990, H. irazuense). Medium.</doc></aux>
+      <aux name="survival_arcytophyllum"><eqn>0.5</eqn><units>dmnl</units><doc>RESEARCH: no source; shrubs increased after intense fire in Ecuador plots (Zomer and Ramsay), growth form. Low.</doc></aux>
+      <aux name="appeal_espeletia"><eqn>3</eqn><units>dmnl</units><doc>RESEARCH: "especie emblematica" (Minambiente); named attractions (Valle de los Frailejones). High for the genus.</doc></aux>
+      <aux name="appeal_calamagrostis"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: named only as backdrop in tourism copy. Low.</doc></aux>
+      <aux name="appeal_chusquea"><eqn>0.5</eqn><units>dmnl</units><doc>RESEARCH: dense, hard to cross; backdrop. Low.</doc></aux>
+      <aux name="appeal_cortaderia"><eqn>1</eqn><units>dmnl</units><doc>RESEARCH: no source; plumes (inference). Low.</doc></aux>
+      <aux name="appeal_hypericum"><eqn>1.5</eqn><units>dmnl</units><doc>RESEARCH: no source; yellow flowers (inference). Low.</doc></aux>
+      <aux name="appeal_arcytophyllum"><eqn>0.5</eqn><units>dmnl</units><doc>RESEARCH: no source; small flowers (inference). Low.</doc></aux>
+
+      <aux name="flora_fog_water_per_point"><eqn>0</eqn><units>water/days</units><doc>PROPOSAL scale: water per day per plant per water point. 0 = code today.</doc></aux>
+      <aux name="flora_fire_per_point"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL scale: spread change per score point on an occupied cell. 0 = code today.</doc></aux>
+      <aux name="flora_appeal_weight"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL scale: appeal change per unit relative change in flora appeal points. 0 = code today.</doc></aux>
+      <aux name="burn_survival_on"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL switch: 1 = plants survive a burn at their species' rate. 0 = code today (all die).</doc></aux>
+      <aux name="fence_clears_flora"><eqn>0</eqn><units>dmnl</units><doc>PROPOSAL switch: 1 = building a fence removes the plant and grass on its cell, which stops being grass (no fuel, no regrowth). 0 = code today (fences only go on unoccupied cells and leave the grass value alone).</doc></aux>
+      <aux name="fence_appeal_cells"><eqn>0</eqn><units>cells/cells</units><doc>PROPOSAL, DESIGN ASSUMPTION: appeal lost per fence tile, in cells of lost vegetation. 1 = a fence looks like one bare cell; above 1 = an eyesore beyond its cell. 0 = code today.</doc></aux>
+
+      <aux name="flora_start_espeletia"><eqn>38</eqn><units>plants</units><doc>MEASURED per seed (measure_xmile_params.gd); seed 1000 default.</doc></aux>
+      <aux name="flora_start_calamagrostis"><eqn>71</eqn><units>plants</units><doc>MEASURED per seed; seed 1000 default. Occupied cells.</doc></aux>
+      <aux name="flora_start_chusquea"><eqn>6</eqn><units>plants</units><doc>MEASURED per seed; seed 1000 default.</doc></aux>
+      <aux name="flora_start_cortaderia"><eqn>3</eqn><units>plants</units><doc>MEASURED per seed; seed 1000 default.</doc></aux>
+      <aux name="flora_start_hypericum"><eqn>93</eqn><units>plants</units><doc>MEASURED per seed; seed 1000 default.</doc></aux>
+      <aux name="flora_start_arcytophyllum"><eqn>49</eqn><units>plants</units><doc>MEASURED per seed; seed 1000 default.</doc></aux>
+
+      <!-- ================= Run setup (designer) ================= -->
+      <aux name="starting_water"><eqn>10</eqn><units>water</units><doc>CODE: season_manager.gd.</doc></aux>
+      <aux name="starting_tokens"><eqn>25</eqn><units>tokens</units><doc>CODE: season_manager.gd.</doc></aux>
+      <aux name="seconds_per_day"><eqn>240</eqn><units>seconds/days</units><doc>CODE: time_manager.gd:43.</doc></aux>
+      <aux name="one_game_second">
+        <eqn>1 / seconds_per_day</eqn>
+        <units>days</units>
+        <doc>Stands in for DT in the spend caps (PySD 3.14 has no DT in equations). Equal to the model dt.</doc>
+      </aux>
+      <aux name="fog_water_per_day"><eqn>2</eqn><units>water/days</units><doc>CODE: water_cycle.gd:47.</doc></aux>
+      <aux name="rain_water_per_day_at_full"><eqn>30</eqn><units>water/days</units><doc>CODE: water_cycle.gd:52.</doc></aux>
+      <aux name="ignition_mult_at_zero"><eqn>0.3</eqn><units>dmnl</units><doc>CODE: climate_controller.gd:38.</doc></aux>
+      <aux name="ignition_mult_at_one"><eqn>2.0</eqn><units>dmnl</units><doc>CODE: climate_controller.gd:40.</doc></aux>
+      <aux name="base_ignition_p"><eqn>0.01</eqn><units>dmnl</units><doc>CODE: BASE_IGNITION_RATE_PER_SAMPLE, fire_manager.gd:37.</doc></aux>
+      <aux name="k_ignition_samples"><eqn>4</eqn><units>dmnl</units><doc>CODE: fire_manager.gd:38.</doc></aux>
+      <aux name="ignition_tick_seconds"><eqn>0.25</eqn><units>seconds</units><doc>CODE: fire_manager.gd:39.</doc></aux>
+      <aux name="day_sigma"><eqn>0.18</eqn><units>dmnl</units><doc>CODE: DAY_SIGMA, fire_manager.gd:61.</doc></aux>
+      <aux name="max_concurrent_burning"><eqn>64</eqn><units>cells</units><doc>CODE: gates spontaneous ignition only; spread bypasses it.</doc></aux>
+      <aux name="first_ignition_day"><eqn>1</eqn><units>days</units><doc>CODE: fire_manager.gd:83.</doc></aux>
+      <aux name="kindling_seconds"><eqn>1</eqn><units>seconds</units><doc>PROPOSAL 1A: how long a spontaneous fire smoulders before it can spread. The code today has no window; 1 s is the model's time step and the shortest window it can hold (a shorter one made Euler overshoot and invent fires: +9% ignitions).</doc></aux>
+      <aux name="flaming_seconds"><eqn>16</eqn><units>seconds</units><doc>FIT 2026-12-01 (see dev-notes/sim-model.md): mean time in the spreading stage. An isolated fire in open fuel would need 7.55 s (fire_constants.py, Euler-Lotka at R = 1.44); on the grid a front grows slower than that, and this, crowding, locality and the fuel exponent trade off against each other in the fit.</doc></aux>
+      <aux name="mean_inverse_rate_multiplier"><eqn>1.0771</eqn><units>dmnl</units><doc>DERIVED: E[1 / m] for the per-cell regrowth multiplier m uniform in 1 +/- 0.45 (regrowth_manager.gd:140): ln(1.45 / 0.55) / 0.9.</doc></aux>
+      <aux name="burn_seconds"><eqn>21.05</eqn><units>seconds</units><doc>DERIVED (fire_constants.py): mean life of a fire with no rain or douse, from FireDynamics (ramp 3 s, burn 0.11 fuel/s at intensity, ember tail, max intensity U[0.25,1], fuel 1 +/- 0.35). Re-derive after touching FireDynamics.</doc></aux>
+      <aux name="rain_spread_zero_at"><eqn>0.2</eqn><units>dmnl</units><doc>CODE: RAIN_SPREAD_ZERO_AT, fire_manager.gd:88.</doc></aux>
+      <aux name="rain_extinguish_threshold"><eqn>0.33</eqn><units>dmnl</units><doc>CODE: RAIN_EXTINGUISH_THRESHOLD, fire_manager.gd:90.</doc></aux>
+      <aux name="rain_extinguish_per_second"><eqn>0.8</eqn><units>1/seconds</units><doc>CODE: RAIN_EXTINGUISH_RATE_PER_SECOND, fire_manager.gd:93.</doc></aux>
+      <aux name="water_per_douse"><eqn>1</eqn><units>water/cells</units><doc>CODE: WATER_PER_CELL, action_extinguish_fire.gd:31.</doc></aux>
+      <aux name="base_recovery_per_day"><eqn>0.15</eqn><units>1/days</units><doc>CODE: regrowth_manager.gd:135.</doc></aux>
+      <aux name="rain_recovery_bonus"><eqn>0.5</eqn><units>1/days</units><doc>CODE: regrowth_manager.gd:137.</doc></aux>
+      <aux name="regrow_threshold"><eqn>0.55</eqn><units>dmnl</units><doc>CODE: regrowth_manager.gd:205.</doc></aux>
+      <aux name="trample_per_step"><eqn>0.18</eqn><units>cells/steps</units><doc>CODE: regrowth_manager.gd:154.</doc></aux>
+      <aux name="player_trample_fraction"><eqn>0.1</eqn><units>dmnl</units><doc>CODE: regrowth_manager.gd:161.</doc></aux>
+      <aux name="base_visitors_per_day"><eqn>3</eqn><units>visitors/days</units><doc>CODE: visitor_flow.gd:41.</doc></aux>
+      <aux name="tokens_per_visitor"><eqn>4</eqn><units>tokens/visitors</units><doc>CODE: visitor_flow.gd:42.</doc></aux>
+      <aux name="plant_token_cost"><eqn>1</eqn><units>tokens/plants</units><doc>CODE: placement_cost_per_tile, unlock_state.gd:69.</doc></aux>
+      <aux name="plant_water_cost"><eqn>1</eqn><units>water/plants</units><doc>CODE: placement_water_cost_per_tile, unlock_state.gd:71.</doc></aux>
+
+      <!-- ================= Terrain (measured, seed 1000 default) and fit ================= -->
+      <aux name="grid_cells"><eqn>1733</eqn><units>cells</units><doc>MEASURED: FireManager.grid_cell_count(), seed 1000 (measure_xmile_params.gd). run_xmile.py sets it per seed.</doc></aux>
+      <aux name="grass_cells"><eqn>1227</eqn><units>cells</units><doc>MEASURED: painted grass at run start, seed 1000. Per seed in run_xmile.py.</doc></aux>
+      <aux name="ignition_share"><eqn>0.4238</eqn><units>dmnl</units><doc>MEASURED: E[is_grass * altitude falloff * water falloff] over the uniform sample rect, seed 1000. Per seed in run_xmile.py.</doc></aux>
+      <aux name="spread_neighbours"><eqn>3.3888</eqn><units>dmnl</units><doc>MEASURED: mean same-flat grass neighbours of a grass cell, seed 1000 (all grass is flat). Per seed in run_xmile.py.</doc></aux>
+      <aux name="spread_locality"><eqn>1.1</eqn><units>dmnl</units><doc>FIT 2026-12-01: scales spread for small, uncrowded fires. 1 = mean-field. See dev-notes/sim-model.md.</doc></aux>
+      <aux name="steps_per_visitor_per_day"><eqn>55</eqn><units>steps/visitors</units><doc>FIT: effective steps on grass per visitor, after trails saturate. See dev-notes/sim-model.md.</doc></aux>
+      <aux name="fire_crowding_cells"><eqn>80</eqn><units>cells</units><doc>FIT 2026-12-01: fires burning at once at which crowding halves per-fire spread. See dev-notes/sim-model.md.</doc></aux>
+      <aux name="spread_fuel_exponent"><eqn>0.7</eqn><units>dmnl</units><doc>FIT 2026-12-01: local fuel around fires = fuel_fraction ^ this. 1 = mean-field. See dev-notes/sim-model.md.</doc></aux>
+      <aux name="trail_bare_share"><eqn>0.5</eqn><units>dmnl</units><doc>FIT: share of trample damage that bares a cell. See dev-notes/sim-model.md.</doc></aux>
+
+      <!-- ================= Player levers (default 0 = no_bot) ================= -->
+      <aux name="player_douse_per_day"><eqn>0</eqn><units>cells/days</units><doc>PLAYER: Douse. Costs water_per_douse each.</doc></aux>
+      <aux name="player_fence_per_day"><eqn>0</eqn><units>cells/days</units><doc>PLAYER: fence tiles built per day, 1 token each. With the firebreak proposal they also stop fire.</doc></aux>
+      <aux name="player_response_seconds"><eqn>60</eqn><units>seconds</units><doc>PLAYER: how long a fire burns, on average, before the player reaches it. Walking time, mostly: the player douses at most Burning / this. FIT on the balance sim's bot (dev-notes/sim-model.md).</doc></aux>
+      <aux name="player_plant_per_day"><eqn>0</eqn><units>plants/days</units><doc>PLAYER: plants per day, 1 token + 1 water each, split by the shares below.</doc></aux>
+      <aux name="plant_share_espeletia"><eqn>1</eqn><units>dmnl</units><doc>PLAYER: share of planting that is frailejones.</doc></aux>
+      <aux name="plant_share_hypericum"><eqn>0</eqn><units>dmnl</units><doc>PLAYER: share that is chite. Arcytophyllum gets the rest.</doc></aux>
+      <aux name="player_unlock_tokens_per_day"><eqn>0</eqn><units>tokens/days</units><doc>PLAYER: Buy unlock (8-30 each).</doc></aux>
+      <aux name="player_walk_steps_per_day"><eqn>0</eqn><units>steps/days</units><doc>PLAYER: Walk. Tramples at player_trample_fraction of a visitor step.</doc></aux>
+      <aux name="fence_trample_factor"><eqn>1</eqn><units>dmnl</units><doc>PLAYER: Fence / ladder / bridge / remove rock. Scales visitor wear on grass; 1 = no structures. Below 1 if fences push routes onto rock or dirt, above 1 if new reach opens grass. Not derived from code: routing is per-path.</doc></aux>
+
+      <group name="Player levers">
+        <doc>Inputs the player controls. Defaults reproduce balance_sim's no_bot scenario.</doc>
+        <entity name="player_douse_per_day"/>
+        <entity name="player_response_seconds"/>
+        <entity name="player_plant_per_day"/>
+        <entity name="plant_share_espeletia"/>
+        <entity name="plant_share_hypericum"/>
+        <entity name="player_fence_per_day"/><entity name="token_spend_days"/>
+        <entity name="player_unlock_tokens_per_day"/>
+        <entity name="player_walk_steps_per_day"/>
+        <entity name="fence_trample_factor"/>
+      </group>
+      <group name="Designer levers">
+        <doc>Constants copied from the GDScript and .tres defaults. Change them in the game, then here. burn_seconds and p_neighbour_catches stand for the FireDynamics constants: re-derive them with fire_constants.py.</doc>
+        <entity name="starting_water"/><entity name="starting_tokens"/><entity name="days_per_season"/>
+        <entity name="dryness_eq_wet"/><entity name="dryness_eq_dry"/><entity name="climate_dryness_drift"/>
+        <entity name="dry_rate_per_day"/><entity name="wet_rate_per_day"/>
+        <entity name="fog_water_per_day"/><entity name="rain_water_per_day_at_full"/>
+        <entity name="ignition_mult_at_zero"/><entity name="ignition_mult_at_one"/><entity name="base_ignition_p"/>
+        <entity name="k_ignition_samples"/><entity name="day_sigma"/><entity name="max_concurrent_burning"/><entity name="first_ignition_day"/>
+        <entity name="burn_seconds"/><entity name="p_neighbour_catches"/>
+        <entity name="mean_inverse_rate_multiplier"/>
+        <entity name="rain_spread_zero_at"/><entity name="rain_extinguish_threshold"/><entity name="rain_extinguish_per_second"/>
+        <entity name="water_per_douse"/>
+        <entity name="base_recovery_per_day"/><entity name="rain_recovery_bonus"/><entity name="regrow_threshold"/>
+        <entity name="trample_per_step"/><entity name="player_trample_fraction"/>
+        <entity name="base_visitors_per_day"/><entity name="tokens_per_visitor"/>
+        <entity name="plant_token_cost"/><entity name="plant_water_cost"/>
+      </group>
+      <group name="Proposal levers">
+        <doc>Design changes under test (dev-notes/sim-model.md, Proposals). Every default reproduces today's code.</doc>
+        <entity name="kindling_seconds"/><entity name="douse_new_fires_first"/><entity name="spread_rate"/>
+        <entity name="dryness_spread_slope"/><entity name="dryness_spread_pivot"/><entity name="cover_dryness_effect"/>
+        <entity name="fence_firebreak_reach"/>
+        <entity name="flora_fog_water_per_point"/><entity name="flora_fire_per_point"/><entity name="flora_appeal_weight"/><entity name="burn_survival_on"/>
+        <entity name="fence_clears_flora"/><entity name="fence_appeal_cells"/><entity name="fence_token_cost"/>
+      </group>
+      <group name="Species scores">
+        <doc>Research-based per-species scores (dev-notes/sim-model.md, Species effects).</doc>
+        <entity name="water_espeletia"/><entity name="water_calamagrostis"/><entity name="water_chusquea"/><entity name="water_cortaderia"/><entity name="water_hypericum"/><entity name="water_arcytophyllum"/>
+        <entity name="fire_espeletia"/><entity name="fire_calamagrostis"/><entity name="fire_chusquea"/><entity name="fire_cortaderia"/><entity name="fire_hypericum"/><entity name="fire_arcytophyllum"/>
+        <entity name="survival_espeletia"/><entity name="survival_calamagrostis"/><entity name="survival_chusquea"/><entity name="survival_cortaderia"/><entity name="survival_hypericum"/><entity name="survival_arcytophyllum"/>
+        <entity name="appeal_espeletia"/><entity name="appeal_calamagrostis"/><entity name="appeal_chusquea"/><entity name="appeal_cortaderia"/><entity name="appeal_hypericum"/><entity name="appeal_arcytophyllum"/>
+      </group>
+      <group name="Drawn as one: Flora">
+        <doc>The renderer draws these as one stock box (six species); flows among them are hidden.</doc>
+        <entity name="Flora_espeletia"/><entity name="Flora_calamagrostis"/><entity name="Flora_chusquea"/><entity name="Flora_cortaderia"/><entity name="Flora_hypericum"/><entity name="Flora_arcytophyllum"/>
+        <entity name="planting_espeletia"/><entity name="planting_hypericum"/><entity name="planting_arcytophyllum"/>
+        <entity name="burnt_espeletia"/><entity name="burnt_calamagrostis"/><entity name="burnt_chusquea"/><entity name="burnt_cortaderia"/><entity name="burnt_hypericum"/><entity name="burnt_arcytophyllum"/>
+        <entity name="cleared_espeletia"/><entity name="cleared_calamagrostis"/><entity name="cleared_chusquea"/><entity name="cleared_cortaderia"/><entity name="cleared_hypericum"/><entity name="cleared_arcytophyllum"/>
+        <entity name="Flora"/><entity name="flora_water_points"/><entity name="flora_fire_points"/>
+        <entity name="flora_appeal_points"/>
+      </group>
+      <group name="Measured and fitted">
+        <doc>Not designer intent: the weather input, properties of the generated terrain, and the fits. Re-measure after terrain, weather or fire-rule changes.</doc>
+        <entity name="rain"/><entity name="day_rain"/>
+        <entity name="grid_cells"/><entity name="grass_cells"/><entity name="ignition_share"/><entity name="spread_neighbours"/>
+        <entity name="flora_start_espeletia"/><entity name="flora_start_calamagrostis"/><entity name="flora_start_chusquea"/>
+        <entity name="flora_start_cortaderia"/><entity name="flora_start_hypericum"/><entity name="flora_start_arcytophyllum"/>
+        <entity name="spread_locality"/><entity name="steps_per_visitor_per_day"/><entity name="trail_bare_share"/>
+        <entity name="spread_fuel_exponent"/><entity name="flaming_seconds"/><entity name="fire_crowding_cells"/>
+      </group>
+    </variables>
+
+    <!-- Layout of the published diagram. x/y are object centres; only the
+         variables on the causal path are placed, constants are left off. -->
+    <views>
+      <!-- Sectors: climate top left, fire centre left (two stages side by
+           side, extinguish flows up and down), grass centre right, economy
+           right. Charred_1 stands for the six-stage chain: the renderer draws
+           one box for Charred_1..6 and the Charred total. -->
+      <view type="stock_flow" page_width="1480" page_height="900">
+        <stock name="Dryness" x="150" y="200"/>
+        <stock name="Water" x="520" y="200"/>
+        <stock name="Kindling" x="395" y="290" width="110" height="44"/>
+        <stock name="Fences" x="1400" y="760" width="110" height="44"/>
+        <stock name="Flaming" x="430" y="420" width="140" height="90"/>
+        <stock name="Smouldering" x="700" y="420" width="140" height="90"/>
+        <stock name="Charred_1" x="740" y="660"/>
+        <stock name="Deficit" x="1000" y="560"/>
+        <stock name="Trail" x="1150" y="740"/>
+        <stock name="Tokens" x="1300" y="250"/>
+        <stock name="Flora_espeletia" x="1300" y="560"/>
+
+        <flow name="dryness_change" x="150" y="130"><pts><pt x="150" y="80"/><pt x="150" y="174"/></pts></flow>
+        <flow name="water_income" x="520" y="130"><pts><pt x="520" y="80"/><pt x="520" y="174"/></pts></flow>
+        <flow name="water_spending" x="645" y="200" label_side="bottom"><pts><pt x="590" y="200"/><pt x="700" y="200"/></pts></flow>
+        <flow name="ignition" x="285" y="290" label_side="bottom"><pts><pt x="230" y="290"/><pt x="340" y="290"/></pts></flow>
+        <flow name="catches" x="395" y="343" label_side="left"><pts><pt x="395" y="312"/><pt x="395" y="375"/></pts></flow>
+        <flow name="rain_out_kindling" x="350" y="240" label_side="left"><pts><pt x="350" y="268"/><pt x="350" y="215"/></pts></flow>
+        <flow name="douse_kindling" x="440" y="240" label_side="left"><pts><pt x="440" y="268"/><pt x="440" y="215"/></pts></flow>
+        <flow name="fence_building" x="1400" y="695" label_side="left"><pts><pt x="1400" y="655"/><pt x="1400" y="738"/></pts></flow>
+        <flow name="spread" x="305" y="445" label_side="top"><pts><pt x="250" y="445"/><pt x="360" y="445"/></pts></flow>
+        <flow name="dies_down" x="565" y="420" label_side="bottom"><pts><pt x="500" y="420"/><pt x="630" y="420"/></pts></flow>
+        <flow name="douse_flaming" x="470" y="335" label_side="right"><pts><pt x="470" y="375"/><pt x="470" y="295"/></pts></flow>
+        <flow name="rain_out_flaming" x="390" y="505" label_side="left"><pts><pt x="390" y="465"/><pt x="390" y="545"/></pts></flow>
+        <flow name="douse_smouldering" x="660" y="335"><pts><pt x="660" y="375"/><pt x="660" y="295"/></pts></flow>
+        <flow name="rain_out_smouldering" x="650" y="505" label_side="left"><pts><pt x="650" y="465"/><pt x="650" y="545"/></pts></flow>
+        <flow name="burnout" x="740" y="600" label_side="left"><pts><pt x="740" y="465"/><pt x="740" y="634"/></pts></flow>
+        <flow name="repaint" x="740" y="730" label_side="left"><pts><pt x="740" y="686"/><pt x="740" y="780"/></pts></flow>
+        <flow name="burn_damage" x="865" y="556" label_side="top"><pts><pt x="800" y="556"/><pt x="930" y="556"/></pts></flow>
+        <flow name="trample_damage" x="1105" y="560" label_side="top"><pts><pt x="1140" y="560"/><pt x="1070" y="560"/></pts></flow>
+        <flow name="recovery" x="1040" y="630"><pts><pt x="1040" y="586"/><pt x="1040" y="675"/></pts></flow>
+        <flow name="trail_wear" x="1190" y="680"><pts><pt x="1190" y="640"/><pt x="1190" y="714"/></pts></flow>
+        <flow name="trail_regrow" x="1150" y="805"><pts><pt x="1150" y="766"/><pt x="1150" y="845"/></pts></flow>
+        <flow name="visitor_income" x="1205" y="250" label_side="top"><pts><pt x="1180" y="250"/><pt x="1230" y="250"/></pts></flow>
+        <flow name="player_spending" x="1300" y="318"><pts><pt x="1300" y="276"/><pt x="1300" y="360"/></pts></flow>
+
+        <aux name="season_index" x="60" y="40" label_side="top"/>
+        <aux name="rain" x="330" y="40" label_side="top"/>
+        <aux name="dryness_equilibrium" x="60" y="130"/>
+        <aux name="grass_frac" x="30" y="270" label_side="right"/>
+        <aux name="ignition_multiplier" x="150" y="290" label_side="left"/>
+        <aux name="ignition_attempts" x="220" y="340" label_side="right"/>
+        <aux name="day_curve" x="200" y="230" label_side="left"/>
+        <aux name="offspring_per_fire" x="265" y="525" label_side="left"/>
+        <aux name="dryness_spread_factor" x="200" y="475" label_side="bottom"/>
+        <aux name="flora_spread_factor" x="330" y="680" label_side="right"/>
+        <aux name="p_neighbour_catches" x="200" y="650" label_side="left"/>
+        <aux name="firebreak_share" x="1300" y="820" label_side="bottom"/>
+        <aux name="player_fence_per_day" x="1460" y="690" label_side="top"/>
+        <aux name="flora_fog_water" x="640" y="110" label_side="right"/>
+        <aux name="flora_appeal_factor" x="1000" y="370" label_side="left"/>
+        <aux name="fuel_fraction" x="90" y="600" label_side="left"/>
+        <aux name="fuel" x="90" y="690" label_side="left"/>
+        <aux name="Burning" x="595" y="355" label_side="right"/>
+        <aux name="player_douse" x="600" y="270" label_side="right"/>
+        <aux name="player_douse_per_day" x="720" y="235" label_side="right"/>
+        <aux name="rain_extinguish_rate" x="520" y="600" label_side="bottom"/>
+        <aux name="fuel_cover" x="865" y="650" label_side="right"/>
+        <aux name="regrowth_rate" x="880" y="800" label_side="left"/>
+        <aux name="appeal" x="1000" y="440" label_side="left"/>
+        <aux name="walkers_per_day" x="1105" y="440" label_side="right"/>
+        <aux name="prev_day_rain" x="1190" y="390" label_side="top"/>
+        <aux name="visitors_per_day" x="1205" y="330" label_side="left"/>
+        <aux name="day_rain" x="1275" y="420" label_side="right"/>
+        <aux name="player_plant_per_day" x="1405" y="450" label_side="left"/>
+
+        <alias uid="100" x="880" y="860" label_side="right"><of>rain</of></alias>
+        <alias uid="102" x="200" y="720"><of>rain</of></alias>
+        <alias uid="103" x="760" y="140" label_side="right"><of>player_plant_per_day</of></alias>
+        <alias uid="104" x="1220" y="625"><of>burnout</of></alias>
+        <alias uid="105" x="865" y="720" label_side="right"><of>fuel</of></alias>
+        <alias uid="106" x="1160" y="615" label_side="right"><of>fuel_cover</of></alias>
+        <alias uid="107" x="430" y="600" label_side="left"><of>rain</of></alias>
+        <alias uid="108" x="30" y="760"><of>Burning</of></alias>
+        <alias uid="109" x="90" y="780"><of>Charred</of></alias>
+        <alias uid="110" x="150" y="760"><of>Trail</of></alias>
+        <alias uid="111" x="330" y="540"><of>Burning</of></alias>
+        <alias uid="112" x="15" y="370"><of>Deficit</of></alias>
+        <alias uid="113" x="60" y="380"><of>Burning</of></alias>
+        <alias uid="114" x="220" y="410" label_side="right"><of>Dryness</of></alias>
+        <alias uid="122" x="530" y="310" label_side="bottom"><of>Kindling</of></alias>
+        <alias uid="123" x="505" y="250" label_side="right"><of>Burning</of></alias>
+        <alias uid="115" x="330" y="610" label_side="right"><of>firebreak_share</of></alias>
+        <alias uid="117" x="760" y="80" label_side="right"><of>Flora</of></alias>
+        <alias uid="118" x="930" y="320" label_side="left"><of>Flora</of></alias>
+        <alias uid="119" x="430" y="720" label_side="right"><of>Flora</of></alias>
+        <alias uid="120" x="300" y="200" label_side="left"><of>rain_extinguish_rate</of></alias>
+        <alias uid="121" x="1400" y="400" label_side="bottom"><of>fence_building</of></alias>
+        <connector uid="73"><from><alias uid="111"/></from><to>offspring_per_fire</to></connector>
+        <connector uid="74"><from>Kindling</from><to>catches</to></connector>
+        <connector uid="75"><from>Kindling</from><to>rain_out_kindling</to></connector>
+        <connector uid="76"><from>Kindling</from><to>douse_kindling</to></connector>
+        <connector uid="77"><from><alias uid="120"/></from><to>rain_out_kindling</to></connector>
+        <connector uid="78"><from>player_douse</from><to>douse_kindling</to></connector>
+        <connector uid="79"><from><alias uid="123"/></from><to>douse_kindling</to></connector>
+        <connector uid="80"><from><alias uid="122"/></from><to>Burning</to></connector>
+        <connector uid="81"><from><alias uid="114"/></from><to>dryness_spread_factor</to></connector>
+        <connector uid="82"><from>dryness_spread_factor</from><to>offspring_per_fire</to></connector>
+        <connector uid="83"><from><alias uid="115"/></from><to>offspring_per_fire</to></connector>
+        <connector uid="84"><from>flora_spread_factor</from><to>offspring_per_fire</to></connector>
+        <connector uid="85"><from><alias uid="119"/></from><to>flora_spread_factor</to></connector>
+        <connector uid="86"><from><alias uid="117"/></from><to>flora_fog_water</to></connector>
+        <connector uid="87"><from>flora_fog_water</from><to>water_income</to></connector>
+        <connector uid="88"><from><alias uid="118"/></from><to>flora_appeal_factor</to></connector>
+        <connector uid="89"><from>flora_appeal_factor</from><to>appeal</to></connector>
+        <connector uid="90"><from>grass_frac</from><to>dryness_equilibrium</to></connector>
+        <connector uid="91"><from><alias uid="112"/></from><to>grass_frac</to></connector>
+        <connector uid="92"><from><alias uid="113"/></from><to>grass_frac</to></connector>
+        <connector uid="93"><from>player_fence_per_day</from><to>fence_building</to></connector>
+        <connector uid="94"><from>Fences</from><to>firebreak_share</to></connector>
+        <connector uid="95"><from><alias uid="121"/></from><to>player_spending</to></connector>
+        <alias uid="124" x="30" y="840" label_side="right"><of>Fences</of></alias>
+        <alias uid="125" x="15" y="200" label_side="right"><of>Fences</of></alias>
+        <alias uid="126" x="900" y="520" label_side="left"><of>Fences</of></alias>
+        <connector uid="96"><from><alias uid="124"/></from><to>fuel</to></connector>
+        <connector uid="97"><from><alias uid="125"/></from><to>grass_frac</to></connector>
+        <connector uid="98"><from><alias uid="126"/></from><to>appeal</to></connector>
+        <connector uid="99"><from>fence_building</from><to>Flora</to></connector>
+        <alias uid="127" x="1450" y="740" label_side="right"><of>Tokens</of></alias>
+        <connector uid="100"><from><alias uid="127"/></from><to>fence_building</to></connector>
+
+        <connector uid="2"><from>season_index</from><to>dryness_equilibrium</to></connector>
+        <connector uid="4"><from>rain</from><to>dryness_change</to></connector>
+        <connector uid="5"><from>rain</from><to>water_income</to></connector>
+        <connector uid="10"><from>dryness_equilibrium</from><to>dryness_change</to></connector>
+        <connector uid="11"><from>Dryness</from><to>dryness_change</to></connector>
+        <connector uid="12"><from>Dryness</from><to>ignition_multiplier</to></connector>
+        <connector uid="13"><from>ignition_multiplier</from><to>ignition_attempts</to></connector>
+        <connector uid="8"><from>day_curve</from><to>ignition_attempts</to></connector>
+        <connector uid="14"><from>ignition_attempts</from><to>ignition</to></connector>
+        <connector uid="15"><from>fuel_fraction</from><to>ignition_attempts</to></connector>
+        <connector uid="16"><from>fuel_fraction</from><to>offspring_per_fire</to></connector>
+        <connector uid="9"><from>p_neighbour_catches</from><to>offspring_per_fire</to></connector>
+        <connector uid="46"><from><alias uid="102"/></from><to>p_neighbour_catches</to></connector>
+        <connector uid="17"><from>offspring_per_fire</from><to>spread</to></connector>
+        <connector uid="18"><from>Flaming</from><to>spread</to></connector>
+        <connector uid="50"><from>Flaming</from><to>dies_down</to></connector>
+        <connector uid="51"><from>Flaming</from><to>rain_out_flaming</to></connector>
+        <connector uid="52"><from>Smouldering</from><to>rain_out_smouldering</to></connector>
+        <connector uid="53"><from>rain_extinguish_rate</from><to>rain_out_flaming</to></connector>
+        <connector uid="54"><from>rain_extinguish_rate</from><to>rain_out_smouldering</to></connector>
+        <connector uid="47"><from><alias uid="107"/></from><to>rain_extinguish_rate</to></connector>
+        <connector uid="55"><from>Flaming</from><to>douse_flaming</to></connector>
+        <connector uid="56"><from>Smouldering</from><to>douse_smouldering</to></connector>
+        <connector uid="57"><from>player_douse</from><to>douse_flaming</to></connector>
+        <connector uid="58"><from>player_douse</from><to>douse_smouldering</to></connector>
+        <connector uid="59"><from>Flaming</from><to>Burning</to></connector>
+        <connector uid="60"><from>Smouldering</from><to>Burning</to></connector>
+        <connector uid="37"><from>Burning</from><to>player_douse</to></connector>
+        <connector uid="35"><from>player_douse_per_day</from><to>player_douse</to></connector>
+        <connector uid="36"><from>Water</from><to>player_douse</to></connector>
+        <connector uid="38"><from>player_douse</from><to>water_spending</to></connector>
+        <connector uid="72"><from>Water</from><to>water_spending</to></connector>
+        <connector uid="19"><from>Smouldering</from><to>burnout</to></connector>
+        <connector uid="20"><from><alias uid="108"/></from><to>fuel</to></connector>
+        <connector uid="21"><from><alias uid="109"/></from><to>fuel</to></connector>
+        <connector uid="64"><from><alias uid="110"/></from><to>fuel</to></connector>
+        <connector uid="22"><from>fuel</from><to>fuel_fraction</to></connector>
+        <connector uid="23"><from>Charred</from><to>repaint</to></connector>
+        <connector uid="24"><from>regrowth_rate</from><to>repaint</to></connector>
+        <connector uid="6"><from><alias uid="100"/></from><to>regrowth_rate</to></connector>
+        <connector uid="25"><from>regrowth_rate</from><to>recovery</to></connector>
+        <connector uid="69"><from>regrowth_rate</from><to>trail_regrow</to></connector>
+        <connector uid="68"><from>Trail</from><to>trail_regrow</to></connector>
+        <connector uid="67"><from>trample_damage</from><to>trail_wear</to></connector>
+        <connector uid="26"><from>Deficit</from><to>recovery</to></connector>
+        <connector uid="27"><from>Deficit</from><to>appeal</to></connector>
+        <connector uid="28"><from>appeal</from><to>visitors_per_day</to></connector>
+        <connector uid="65"><from>appeal</from><to>walkers_per_day</to></connector>
+        <connector uid="66"><from>prev_day_rain</from><to>walkers_per_day</to></connector>
+        <connector uid="7"><from>day_rain</from><to>visitors_per_day</to></connector>
+        <connector uid="29"><from>visitors_per_day</from><to>visitor_income</to></connector>
+        <connector uid="30"><from>walkers_per_day</from><to>trample_damage</to></connector>
+        <connector uid="31"><from>burnout</from><to>burn_damage</to></connector>
+        <connector uid="32"><from>fuel_cover</from><to>burn_damage</to></connector>
+        <connector uid="33"><from><alias uid="106"/></from><to>trample_damage</to></connector>
+        <connector uid="34"><from>Deficit</from><to>fuel_cover</to></connector>
+        <connector uid="42"><from>Charred</from><to>fuel_cover</to></connector>
+        <connector uid="43"><from><alias uid="105"/></from><to>fuel_cover</to></connector>
+        <connector uid="39"><from>player_plant_per_day</from><to>Flora</to></connector>
+        <connector uid="44"><from>player_plant_per_day</from><to>player_spending</to></connector>
+        <connector uid="45"><from><alias uid="103"/></from><to>water_spending</to></connector>
+        <connector uid="40"><from><alias uid="104"/></from><to>Flora</to></connector>
+      </view>
+    </views>
+  </model>
+</xmile>

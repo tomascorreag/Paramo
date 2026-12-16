@@ -17,11 +17,11 @@
 [ext_resource type="Material" uid="uid://1amo6icgmdhh" path="res://resources/materials/wind_light.tres" id="15_wind1"]
 [ext_resource type="Material" uid="uid://cgvibl4w5t4r6" path="res://resources/materials/wind_medium.tres" id="16_wind2"]
 [ext_resource type="Material" uid="uid://d1tikc2puqx6j" path="res://resources/materials/wind_heavy.tres" id="17_wind3"]
-[ext_resource type="Material" uid="uid://bwp1hartweg000" path="res://resources/materials/wind_hartwegiana.tres" id="17_wp0"]
-[ext_resource type="Material" uid="uid://bwp1chusquea00" path="res://resources/materials/wind_chusquea.tres" id="17_wp1"]
-[ext_resource type="Material" uid="uid://bwp1cortader00" path="res://resources/materials/wind_cortaderia.tres" id="17_wp2"]
-[ext_resource type="Material" uid="uid://bwp1hyperic000" path="res://resources/materials/wind_hypericum.tres" id="17_wp3"]
-[ext_resource type="Material" uid="uid://bwp1arcyto0000" path="res://resources/materials/wind_arcytophyllum.tres" id="17_wp4"]
+[ext_resource type="Material" uid="uid://cmca0yyehmrfb" path="res://resources/materials/wind_hartwegiana.tres" id="17_wp0"]
+[ext_resource type="Material" uid="uid://cmb472w7xj1fb" path="res://resources/materials/wind_chusquea.tres" id="17_wp1"]
+[ext_resource type="Material" uid="uid://cmb5fyxqgkjfb" path="res://resources/materials/wind_cortaderia.tres" id="17_wp2"]
+[ext_resource type="Material" uid="uid://cmcbpwi8lirfb" path="res://resources/materials/wind_hypericum.tres" id="17_wp3"]
+[ext_resource type="Material" uid="uid://cmb3ij4br6rfb" path="res://resources/materials/wind_arcytophyllum.tres" id="17_wp4"]
 [ext_resource type="Material" uid="uid://cngyo1chub5q8" path="res://resources/materials/water_still.tres" id="18_ws"]
 [ext_resource type="Material" uid="uid://c6mn6pv77d64n" path="res://resources/materials/water_flow_ne.tres" id="19_wne"]
 [ext_resource type="Material" uid="uid://dwhxjpbo62im4" path="res://resources/materials/water_flow_se.tres" id="20_wse"]
@@ -37,19 +37,19 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/title_intro.tscn" id="30_titleintro"]
 [ext_resource type="PackedScene" uid="uid://b0r4inv1xpara" path="res://scenes/vfx/rain.tscn" id="31_rain"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="32_hud"]
-[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="33_pause"]
-[ext_resource type="Script" path="res://scripts/vfx/fire_aura_overlay.gd" id="34_aura_scr"]
-[ext_resource type="Material" path="res://resources/materials/fire_aura.tres" id="35_aura_mat"]
-[ext_resource type="PackedScene" path="res://scenes/ui/field_journal.tscn" id="36_journal"]
-[ext_resource type="Script" path="res://scripts/systems/water_cycle.gd" id="37_water"]
-[ext_resource type="Script" path="res://scripts/systems/climate_controller.gd" id="38_climate"]
-[ext_resource type="Script" path="res://scripts/systems/regrowth_manager.gd" id="39_regrowth"]
-[ext_resource type="Script" path="res://scripts/systems/visitor_flow.gd" id="40_visitors"]
-[ext_resource type="Script" path="res://scripts/systems/unlock_state.gd" id="41_unlocks"]
-[ext_resource type="Script" path="res://scripts/systems/flora_codex.gd" id="42_codex"]
+[ext_resource type="PackedScene" uid="uid://bpr62cb8hqunk" path="res://scenes/ui/pause_menu.tscn" id="33_pause"]
+[ext_resource type="Script" uid="uid://dfaaoqpm0lrwd" path="res://scripts/vfx/fire_aura_overlay.gd" id="34_aura_scr"]
+[ext_resource type="Material" uid="uid://b7poufbrdrajf" path="res://resources/materials/fire_aura.tres" id="35_aura_mat"]
+[ext_resource type="PackedScene" uid="uid://d3b5rp4i6iybc" path="res://scenes/ui/field_journal.tscn" id="36_journal"]
+[ext_resource type="Script" uid="uid://c1qm2dn5j20vv" path="res://scripts/systems/water_cycle.gd" id="37_water"]
+[ext_resource type="Script" uid="uid://dbeggcusqg2mo" path="res://scripts/systems/climate_controller.gd" id="38_climate"]
+[ext_resource type="Script" uid="uid://b3qm85jx32ou2" path="res://scripts/systems/regrowth_manager.gd" id="39_regrowth"]
+[ext_resource type="Script" uid="uid://35lhvoqa4app" path="res://scripts/systems/visitor_flow.gd" id="40_visitors"]
+[ext_resource type="Script" uid="uid://dmshmwpcj31ro" path="res://scripts/systems/unlock_state.gd" id="41_unlocks"]
+[ext_resource type="Script" uid="uid://23l2efryxnwu" path="res://scripts/systems/flora_codex.gd" id="42_codex"]
 [ext_resource type="Script" uid="uid://bt42lm88iefif" path="res://scripts/systems/visitor_spawner.gd" id="42_vspawn"]
-[ext_resource type="Script" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
-[ext_resource type="Script" path="res://scripts/systems/voice/coordinator_voice.gd" id="44_voice"]
+[ext_resource type="Script" uid="uid://eog6i2xvsh3i" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
+[ext_resource type="Script" uid="uid://cagmd7ssbcvfw" path="res://scripts/systems/voice/coordinator_voice.gd" id="44_voice"]
 
 [sub_resource type="ShaderMaterial" id="SubResource_pp_mat"]
 shader = ExtResource("13_ppshd")
@@ -248,12 +248,10 @@ script = ExtResource("40_visitors")
 [node name="UnlockState" type="Node" parent="." unique_id=480862936]
 script = ExtResource("41_unlocks")
 
-[node name="FloraCodex" type="Node" parent="."]
+[node name="FloraCodex" type="Node" parent="." unique_id=340698501]
 script = ExtResource("42_codex")
 
-; The coordinator's mumble voice (scripts/systems/voice/). Reached by group, so
-; nothing references this node; removing it on a map silences the coordinator.
-[node name="CoordinatorVoice" type="Node" parent="."]
+[node name="CoordinatorVoice" type="Node" parent="." unique_id=1245089764]
 script = ExtResource("44_voice")
 
 [node name="VisitorSpawner" type="Node" parent="." unique_id=480862937 node_paths=PackedStringArray("entity_parent")]
@@ -287,7 +285,7 @@ player = NodePath("../World/Player")
 max_darkness = 0.15
 falloff = 0.1
 
-[node name="RainLayer" parent="." instance=ExtResource("31_rain")]
+[node name="RainLayer" parent="." unique_id=290422834 instance=ExtResource("31_rain")]
 
 [node name="FireAuraLayer" type="CanvasLayer" parent="." unique_id=1055501001]
 layer = 105
@@ -303,12 +301,11 @@ mouse_filter = 2
 color = Color(0, 0, 0, 0)
 script = ExtResource("34_aura_scr")
 
-[node name="HUD" parent="." node_paths=PackedStringArray("pause_menu", "field_journal") instance=ExtResource("32_hud")]
+[node name="HUD" parent="." unique_id=529855714 node_paths=PackedStringArray("pause_menu", "field_journal") instance=ExtResource("32_hud")]
 pause_menu = NodePath("../PauseMenu")
 field_journal = NodePath("../FieldJournal")
 
 [node name="TitleIntro" parent="." unique_id=924306497 instance=ExtResource("30_titleintro")]
-color_a = Color(0.078431375, 0.13725491, 0.22745098, 1)
 color_b = Color(0.5882353, 0.6627451, 0.75686276, 1)
 static_hold = 0.33
 flash_duration = 0.1
@@ -320,13 +317,9 @@ curtain_fade_in = 4.0
 title_fade_in_delay = 3.5
 hold_duration = 3.0
 
-[node name="PauseMenu" parent="." instance=ExtResource("33_pause")]
+[node name="PauseMenu" parent="." unique_id=362185887 instance=ExtResource("33_pause")]
 
-[node name="FieldJournal" parent="." instance=ExtResource("36_journal")]
+[node name="FieldJournal" parent="." unique_id=744481239 instance=ExtResource("36_journal")]
 
-; FTUE hint strip. Empty node — the whole UI is built in code from the step
-; table in tutorial_controller.gd. Its `layer` is set in _ready (UILayers.TUTORIAL),
-; not authored, because nothing here is scene-authored. Uncheck `enabled` on a
-; map to ship it without the tutorial.
-[node name="Tutorial" type="CanvasLayer" parent="."]
+[node name="Tutorial" type="CanvasLayer" parent="." unique_id=1463693502]
 script = ExtResource("43_tutorial")

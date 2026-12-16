@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene format=3 uid="uid://bheyeeaao5f8k"]
 
 [ext_resource type="Script" uid="uid://6b228nm58dd7" path="res://scripts/entities/visitor.gd" id="1_visitor"]
 [ext_resource type="Texture2D" uid="uid://defvn510sfulv" path="res://assets/sprites/characters/base.png" id="2_shadow_tex"]
@@ -26,19 +26,20 @@ shader_parameter/tile_size_px = Vector2(32, 16)
 [sub_resource type="ShaderMaterial" id="SubResource_recolor_mat"]
 resource_local_to_scene = true
 shader = ExtResource("5_recolor")
+shader_parameter/slot_colors = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
-[node name="Visitor" type="Node2D"]
+[node name="Visitor" type="Node2D" unique_id=1503466164]
 y_sort_enabled = true
 script = ExtResource("1_visitor")
 
-[node name="Shadow" type="Sprite2D" parent="."]
+[node name="Shadow" type="Sprite2D" parent="." unique_id=401918514]
 y_sort_enabled = true
 material = SubResource("SubResource_shadow_mat")
 texture = ExtResource("2_shadow_tex")
 offset = Vector2(0, -15)
 hframes = 4
 
-[node name="Sprite2D" type="Sprite2D" parent="."]
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1633533337]
 texture_filter = 1
 material = SubResource("SubResource_recolor_mat")
 texture = ExtResource("4_sheet")

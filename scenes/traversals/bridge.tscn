@@ -1,7 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://dq8bridge000"]
+[gd_scene format=3 uid="uid://dq8bridge000"]
 
-[ext_resource type="Script" path="res://scripts/traversals/bridge.gd" id="1"]
+[ext_resource type="Script" uid="uid://cybxp0iqfsyya" path="res://scripts/traversals/bridge.gd" id="1"]
 
-[node name="Bridge" type="Node2D"]
+[node name="Bridge" type="Node2D" unique_id=1633302390]
 y_sort_enabled = true
 script = ExtResource("1")

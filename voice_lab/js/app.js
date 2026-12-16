@@ -59,9 +59,21 @@
     liteSegs: 11, liteDamping: 0.996, liteRate: 16000,
   };
   const PRESETS = {
-    // The coordinator's voice as shipped (resources/voices/coordinator.tres): the exported
-    // voice_visitor-1.json, played by tract-lite at 16 kHz with lo-fi off, as in the game.
-    "coordinator (exported)": {
+    // The coordinator's voice as shipped (resources/voices/coordinator.tres, voices/coordinator.json).
+    // Softer than "previous": breathier, laxer pulse (tense 0 - breath), narrower pitch moves, no
+    // semitone steps, consonants almost never close, quiet clicks and hiss, warmth low-passing at
+    // ~5 kHz, slower tract. Runs at 12 kHz / 6 sections: same tube length as 16 kHz / 8, ~60% of the work.
+    "coordinator (soft)": {
+      basePitch: 190, formantScale: 1.1, speed: 1.2, tense: 0, breath: 0.2, accentSt: 2, riseSt: 4, fallSt: 2,
+      declination: 1.2, wander: 0.6, wordGap: 10, coartic: 35, scramble: 0.05, jitter: 0.6, shimmer: 1.5,
+      vibRate: 5, vibDepth: 0.5, creak: 0, ringHz: 60, ringMix: 0, miiDrive: 0.3, lofiRate: 16000, lofiBits: 16,
+      klattFricDb: 1, ptSpeed: 30, ptLead: 15, ptFricBoost: 1.6, miiFx: false, lofi: false, cheapSource: "saw",
+      flatPitch: 0.6, evenRhythm: 0.75, chop: 0, quantize: "off", ptNatural: true, softness: 0.9,
+      finalCons: "soften", ptClick: 0.25, ptSource: "lf", ptPureVoice: true, warmth: 0.55, chorusMix: 0,
+      chorusDetune: 10, reverbMix: 0.08, liteSegs: 11, liteDamping: 0.994, liteRate: 12000,
+    },
+    // The coordinator before the softening pass (shipped until Nov 2026), for A/B.
+    "coordinator (previous)": {
       basePitch: 200, formantScale: 1.1, speed: 1.35, tense: 0, breath: 0, accentSt: 3, riseSt: 6, fallSt: 3,
       declination: 1.5, wander: 1.25, wordGap: 5, coartic: 25, scramble: 0.05, jitter: 1.5, shimmer: 3,
       vibRate: 5.5, vibDepth: 1, creak: 0.05, ringHz: 60, ringMix: 0, miiDrive: 0.3, lofiRate: 16000, lofiBits: 16,
@@ -470,8 +482,8 @@
   buildControls();
   buildCards();
   buildExamples();
-  // Open on the exported coordinator voice.
-  Object.assign(v, BASE, PRESETS["coordinator (exported)"]);
+  // Open on the shipped coordinator voice.
+  Object.assign(v, BASE, PRESETS["coordinator (soft)"]);
   syncControls();
   $("playAll").addEventListener("click", playAll);
   $("stop").addEventListener("click", stop);

@@ -14,14 +14,14 @@ This codebase is read with a Unity/C# background. Explain Godot concepts where t
 
 ## Engine & commands
 
-Godot 4.6.1 Standard (not .NET), GDScript only. Executable lives beside the project:
+Godot 4.6.1 Standard (not .NET), GDScript only. Point `GODOT` at your Godot 4.6.1 executable (on Windows, the `_console.exe` build so stdout reaches the shell); the fallback is the Windows build unzipped beside the project folder:
 
 ```bash
-G="../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe"
+G="${GODOT:-../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe}"
 
 $G --path .                                              # run the project
 $G --path . --scene res://path/to/scene.tscn             # run one scene
-"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64.exe" --path . --editor
+$G --path . --editor                                     # open the editor
 
 $G --path . -s addons/gut/gut_cmdln.gd                                   # all GUT tests
 $G --path . -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_x.gd      # one file
@@ -55,9 +55,18 @@ New `class_name` scripts need `$G --path . --headless --import` once before a he
 | `profile_scene.gd` / `profile_systems.gd` / `profile_day_boundary.gd` | Frame time, per-system ranking on a loaded map, the one frame that stutters | [perf](dev-notes/performance.md) |
 | `profile_web.gd` (in `scripts/debug/`, it ships) + `run_web_profile.py` | Where the web frame goes. Needs the `"Web Profile"` preset | [perf](dev-notes/performance.md) |
 | `benchmark_pathfinder.gd` / `benchmark_visitors.gd` | Price routing / the visitor system | [perf](dev-notes/performance.md) |
-| `sim/balance_sim.gd` | Monte Carlo balance runs. **Run after any balance change.** | [sim](dev-notes/balance-sim.md) |
+| `sim/balance_sim.gd` | Monte Carlo balance runs. **Run after any balance change.** `--set Node.prop=v` / `--bot prop=v` try a knob without a scenario; `--fire-salt N` replays a seed with different fire luck; `--trace 4` writes the model's input | [sim](dev-notes/balance-sim.md) |
+| `design/paramo_sim.xmile` + `sim/run_xmile.py` / `sim/fire_constants.py` / `sim/measure_xmile_params.gd` / `sim/render_xmile.py` / `sim/review_map.py` | Aggregate stock-and-flow model of the run (XMILE, PySD/Stella), driven by each seed's real rain; score/fit per seed against the sim, sweep levers in seconds, draw it with derived signs and loops (`review_map` groups them into a player-level loop map). Fit to the expected run, not one run's luck; check any insight in `balance_sim` before using it | [sim-model](dev-notes/sim-model.md) |
+| `sim/stochastic_xmile.py` / `sim/proposal_sweep.py` | The model with Poisson fire flows (one run's luck; 65% of the sim's, no spatial luck); score design proposals on skill ÷ luck. Proposal constants default to today's code | [sim-model](dev-notes/sim-model.md) |
+| `render_cinematic.py` + `scenes/cinematics/cinematic.tscn` (`-- --scout`) | Socials/demo footage: a dressed seed, scripted shot, looping MP4 via Movie Maker + ffmpeg. Excluded from export | [cinematics](dev-notes/cinematics.md) |
 | `sync_music.gd` | Copy `music/*.strudel.js` into `docs/music/` before a web export | see Music |
 | `voice_lab/index.html` + `voice_lab/tools/make_fixture.mjs` / `bench_voice.gd` | Tune the coordinator's voice (open from disk); rewrite the parity fixture **after touching the lab front end, the voice JSON or the inspect/narrative copy**; price the synth | [voice](dev-notes/voice.md) |
+
+## What counts as proof
+
+- A claim about the game is settled by a tool above, GUT, or a measurement on the web build. A model reading the code, or a subagent reviewing it, is a second opinion, not a check.
+- The sim and the XMILE model say what the system does, not what a player understands. Whether the game teaches its thesis (trails are firebreaks, a burnt plant never comes back) is a hypothesis until a person plays it and is watched or asked.
+- Species and ecology facts come from the primary sources behind `design/flora.md` and `dev-notes/flora.md` (GBIF occurrence data, the source book, Bernal et al. 2020), not memory. A new fact carries its source.
 
 ## Standing findings
 
@@ -79,6 +88,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - Verify that a shader's pixels actually move; the first sway shipped static and passed every other check. Drive `WorldClock`, not the uniform, and count texels redrawn, not edge travel. Framebuffer read-back is in physical pixels.
 - `SpawnFlash`: a planted/built thing arrives by 4×4 Bayer dither, flashes white by fade, a first-identified plant fades to gold. Plants flash in a per-plant duplicate of their sway material. A structure overlay must add the layer's origin plus the tile's `y_sort_origin` to its own y or it draws behind the tile. A fence run flashes after the whole run is down.
 - `MAX_CONCURRENT_BURNING` is not a ceiling; spread bypasses `can_ignite`.
+- A shader that moves its quad away from the node (the shadow's `visual_y_offset` altitude lift) needs a custom cull rect, or Godot culls it by the unmoved rect: high-terrace shadows vanished. `ShadowCull` sets it for plants, rocks and walkers; anything new drawn with `shadow_oval.gdshader` must call it too ([cinematics](dev-notes/cinematics.md)).
 
 **Flora and vegetation** ([flora](dev-notes/flora.md), [vegetation](dev-notes/vegetation.md))
 - A run is one real páramo, not a blend: `ObjectPainter` draws an `EcosystemProfile` (`chingaza` / `guerrero` / `nevados`) as the first object-rng draw; the three *Espeletia* never share a mountain and the shop sells only what grows here. level1 pins `chingaza`. The draw reshuffles rock layouts, so before/after sim pairs are not paired.
@@ -111,12 +121,14 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - A Container resets a child's `rotation` and `scale` every layout pass; wrap a rotated glyph in a plain `Control`.
 
 **Voice** ([voice](dev-notes/voice.md))
-- The coordinator speaks live: `CoordinatorVoice` (group `coordinator_voice`, `say(text)`) synthesizes tract-lite (Pink Trombone's glottis + tract shaper over an 8-section waveguide at 16 kHz) into an `AudioStreamGenerator`, ~63 ms of GDScript per second of speech on desktop. Full Pink Trombone is ~490 ms and cannot.
+- The coordinator speaks live: `CoordinatorVoice` (group `coordinator_voice`, `say(text)`) synthesizes tract-lite (Pink Trombone's glottis + tract shaper over a 6-section waveguide at 12 kHz, same tube length as the old 8 at 16 kHz) into an `AudioStreamGenerator`. 17.3 ms of GDScript per second of speech on the reference desktop (RTX 3080), 2.4× faster than the old 16 kHz synth on the same machine (41.3), same signal to −146 dB. Full Pink Trombone is ~490 ms and cannot.
 - `scripts/systems/voice/` is a port of `voice_lab/js`; `test_voice.gd` holds it to the lab's plan for every voiced line. Tune in the lab, copy into `resources/voices/coordinator.tres`, re-run `make_fixture.mjs`.
 - The generator plays as STREAM on web (sample mode can't play one); clean playback on the threadless web build is SPIKE-GATED. Never render lines into runtime `AudioStreamWAV`s: they leak on web.
 
 **Balance** ([sim](dev-notes/balance-sim.md))
 - Compare arms seed by seed, 12+ paired seeds for anything downstream of fire. Never price code changes off the sim's wall clock (12% arm drift).
+- Fire luck alone moves one run's daily grass fraction ±0.08 around its seed's expectation (`--fire-salt` replicates); a single run per arm cannot resolve effects smaller than that. Sim-checked levers: trails are firebreaks (no trampling: +9% burnt), faster regrowth burns more (+8%), a faster player saves more than more water ([sim-model](dev-notes/sim-model.md)).
+- Design proposals are scored in the XMILE model on `loss_index` (grass, flora, water, fertile land), not grass alone: skill ÷ luck is 0.84 there vs 0.41 on grass, because a burnt plant never comes back. Every proposal number is model-only until checked in `balance_sim` ([sim-model](dev-notes/sim-model.md)).
 
 ## Architecture
 
@@ -184,13 +196,12 @@ Live at https://tomascorreag.github.io/Paramo/. Single-threaded, Compatibility (
 - Do not audit the pck with `strings`; `uid_cache.bin` names every path in the project. The authoritative list is `--export-release ... | grep 'Storing File:'`.
 - Test shaders on web after changes; WebGL2 renders noise differently.
 
+Deploying is a push to `main` or `staging`: `.github/workflows/deploy.yml` imports, runs GUT, syncs music, exports, patches the service worker and pushes the build to the `gh-pages` branch (main → root, staging → `/staging/`). A local export is only for previewing:
+
 ```bash
 $G --path . --headless --script res://scripts/tools/sync_music.gd   # if music/*.strudel.js changed
-$G --path . --headless --export-release "Web"
-git add docs/ && git commit -m "update web export" && git push
-```
-
-Pages serves the `gh-pages` branch pushed by `.github/workflows/deploy.yml` (main → root, staging → `/staging/`). `docs/` is local preview output only. If the site breaks after a re-export, clear caches and service workers in the console:
+$G --path . --headless --export-release "Web"                       # -> docs/, local preview only
+``` If the site breaks after a re-export, clear caches and service workers in the console:
 
 ```js
 caches.keys().then(keys => keys.forEach(k => caches.delete(k))).then(() => navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()))).then(() => location.reload())

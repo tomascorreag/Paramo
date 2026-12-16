@@ -29,7 +29,6 @@ const GROUP: StringName = &"coordinator_voice"
 var _player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
 var _synth := VoiceSynth.new()
-var _mono := PackedFloat32Array()
 var _stereo := PackedVector2Array()
 var _drain_left: float = 0.0
 
@@ -93,9 +92,7 @@ func _process(delta: float) -> void:
 	var want := mini(_playback.get_frames_available(), ceili(delta * rate * 1.5) + 256)
 	if want <= 0:
 		return
-	_mono.clear()
-	_synth.fill(_mono, want)
-	_stereo.resize(_mono.size())
-	for i in _mono.size():
-		_stereo[i] = Vector2(_mono[i], _mono[i])
-	_playback.push_buffer(_stereo)
+	# The synth writes stereo frames itself: no per-sample mono -> stereo pass here.
+	_stereo.clear()
+	if _synth.fill_stereo(_stereo, want) > 0:
+		_playback.push_buffer(_stereo)

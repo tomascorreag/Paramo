@@ -25,7 +25,7 @@ The voice was designed in **`voice_lab/`** (open `voice_lab/index.html` from dis
 `.gdignore`'d, never shipped). The lab has five engines and every control; the game
 ships one engine (tract-lite) and the subset of controls it reads. **Tune in the
 lab, then copy the values into `coordinator.tres`** (the lab's "coordinator
-(exported)" preset holds the shipped values).
+(soft)" preset holds the shipped values).
 
 ## The port is checked against the lab
 
@@ -55,9 +55,29 @@ MEASURED, M1, Godot 4.6.1 desktop, GDScript time per second of speech:
 |---|---|
 | Pink Trombone (44 sections, 2 steps/sample, 22 kHz) | ~490 for the tract loop alone: not real time once the rest is added |
 | tract-lite benchmark loop (11 sections, 22 kHz) | 45 |
-| **shipped tract-lite, 16 kHz, 8 sections, reverb 0.05** | **~63** (`voice_lab/tools/bench_voice.gd`) |
+| tract-lite before the Nov 2026 pass, 16 kHz, 8 sections, reverb 0.05 | ~63 (`voice_lab/tools/bench_voice.gd`) |
 | same, reverb off | ~50 |
 | plan + frames for a 3.3 s line | 2.6 ms once per line |
+
+MEASURED, reference desktop (Windows, RTX 3080), Godot 4.6.1, best of 5, the welcome line, each synth including its own route to stereo frames (old: `fill` + CoordinatorVoice's mono → stereo loop; new: `fill_stereo`). Stable to ±0.3 ms across two runs:
+
+| | old synth | new synth |
+|---|---|---|
+| previous profile (16 kHz, 8 sections, reverb 0.05) | 41.3 | 23.5 |
+| **soft profile (12 kHz, 6 sections, reverb 0.08)** | 31.4 | **17.3** |
+
+So the shipped voice costs 42% of what it did on the same machine (2.4×): the code alone is 1.76×, the profile's rate drop 1.33×. Reverb is ~1.4 ms of the 17.5 (`bench_voice.gd`: 16.1 with it off). The M1's ~63 and this desktop's 41.3 are the same code, so compare rows only within one machine.
+
+The rewrite is the same signal: rendering two lines with the global RNG seeded alike, old and new synth give the same sample count and differ by 146 dB under the signal (max 2e-9, float32 rounding).
+
+The Nov 2026 pass cut the per-sample work without changing the algorithm:
+
+- 12 kHz / 6 sections instead of 16 kHz / 8: same tube length (rate / sections is 2000 either way), so the same formants; waveguide work is rate × sections, 56% of before, everything else per sample 75%. Nyquist drops to 6.6 kHz (at formant scale 1.1), where the voice has almost no energy (−52 dB above 6 kHz in the lab).
+- Five per-sample passes (synth, frame gain, post, `fill`, mono → stereo) became two: synth with the gain ramp folded in, then post writing the stereo frames `push_buffer` takes; `fill_stereo` hands whole blocks over with one `append_array`.
+- No per-sample function call on the common path: the glottis is inlined, the LF pulse advances by recurrence (exp and sin/cos rotated by a constant per sample, seeded exactly each period; max error 2e-14 against the direct form, checked in node), and the waveguide scatters in one pass with no junction arrays (bit-identical in node).
+- Per block: the 44-point rest shape is cached per tongue position, `_move_towards` and the slow-return table are inlined, reverb state lives in locals and its six lines are unrolled.
+
+Web/wasm remains unmeasured; at the old note's 1.5–3× guess, ~26–52 ms per second of speech, i.e. 3–5% of the main thread while the coordinator talks.
 
 Web/wasm is expected 1.5–3× slower (UNVERIFIED): roughly 10–20% of the main
 thread while the coordinator talks.
@@ -98,6 +118,14 @@ export, inspect plants while walking, listen for crackle, compare
 Why not render the line to an `AudioStreamWAV` and play that: on web every runtime
 `AudioStreamWAV` is registered as a sample and never released, and rewriting one's
 `data` keeps playing the old audio (`audio_stream_wav.cpp:518-525`).
+
+## The soft voice (Nov 2026)
+
+"coordinator (soft)" replaced the first tuning ("coordinator (previous)" in the lab, for A/B). Changes, all settings, no new code: narrower pitch (accent 3 → 2 st, rise 6 → 4, fall 3 → 2, wander 1.25 → 0.6), pitch only partly stepped and not snapped to semitones (stepped 1 → 0.6, grid off), less jitter/shimmer/vibrato, no creak, a little slower (1.35 → 1.2), more coarticulation (25 → 35 ms) and a slower tract (35 → 30), consonants softer (0.75 → 0.9), release click 1 → 0.25, frication boost 2.5 → 1.6, laxer pulse (breath 0.2: voiced tenseness 0.35 → 0.29, still above the 0.2 where breath noise turns on), damping 0.996 → 0.994, warmth 0.1 → 0.55.
+
+MEASURED in the lab on four long lines: the tone levers barely move the spectrum (band energy 1–3 kHz within 1.5 dB for breath 0.45, damping 0.99 or warmth 0.8). The voice is dark already: 1–3 kHz sits ~18 dB under the total and 3–6 kHz ~33 dB. The softening is in the prosody, the consonants and the crest factor (peaks −42% at −10% RMS), not in the EQ.
+
+The lab applies tract-lite's warmth at the tract rate now, as the game does; before, it low-passed at 44.1 kHz after resampling, so the lab heard less low-pass than the game played.
 
 ## Output level
 

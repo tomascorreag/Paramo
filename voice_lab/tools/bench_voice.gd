@@ -17,11 +17,11 @@ func _initialize() -> void:
 		var best := INF
 		for run in 3:
 			var synth := VoiceSynth.new()
-			var out := PackedFloat32Array()
+			var out := PackedVector2Array()       # the shipped path (CoordinatorVoice)
 			var s0 := Time.get_ticks_usec()
 			synth.start(plan, v)
 			while not synth.is_finished():
-				synth.fill(out, 4096)
+				synth.fill_stereo(out, 4096)
 			best = minf(best, (Time.get_ticks_usec() - s0) / 1000.0 / (out.size() / v.tract_rate()))
 		print("synth, reverb %.2f: %.1f ms per s of speech" % [reverb, best])
 	quit()

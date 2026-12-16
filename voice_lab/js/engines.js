@@ -595,6 +595,16 @@
         buf[i] *= (cur.p ? g : 1) * shim;
       }
     }
+    // Tract-lite takes warmth here, at the tract rate, as VoiceSynth does in the game (a
+    // bilinear low-pass near a 6 kHz Nyquist is darker than the same cutoff at 44.1 kHz);
+    // renderLine then skips it in the post chain. Skipped where the game skips it.
+    if (lite && v.warmth > 0) {
+      const cutoff = 12000 * Math.pow(2500 / 12000, v.warmth);
+      if (cutoff < 0.45 * R) {
+        const lp = biquad("lp", cutoff, 0.6, 0, R);
+        for (let i = 0; i < raw.length; i++) raw[i] = lp(raw[i]);
+      }
+    }
     return resample(raw, R / OUT_SR);
   }
 
@@ -761,7 +771,7 @@
       buf = ENGINES[engine].render(plan, fr, v);
     }
     const synthMs = performance.now() - t0;
-    buf = postProcess(buf, v);
+    buf = postProcess(buf, engine === "lite" ? Object.assign({}, v, { warmth: 0 }) : v);
     return { buf, synthMs, bankStats, sr: OUT_SR };
   }
 

@@ -55,7 +55,7 @@ Listen for formant shift on the large pitch moves, and for seams between syllabl
 
 ## The game's copy
 
-The game ships tract-lite only, ported to GDScript in `scripts/systems/voice/`. Its settings are in `resources/voices/coordinator.tres`, the "coordinator (exported)" preset here, from `voices/coordinator.json`.
+The game ships tract-lite only, ported to GDScript in `scripts/systems/voice/`. Its settings are in `resources/voices/coordinator.tres`, the "coordinator (soft)" preset here, from `voices/coordinator.json`, played at 12 kHz / 6 sections. "coordinator (previous)" is the first tuning, kept for A/B. Serve the folder over http for the in-app browser pane (`.claude/launch.json`, `voice-lab`); `file://` also works in a normal browser.
 
 After changing `js/phonemes.js`, `js/g2p.js`, `js/plan.js`, the voice JSON, or the spoken copy, run `node voice_lab/tools/make_fixture.mjs`. `tests/test_voice.gd` then checks that the port still says exactly what the lab says.
 

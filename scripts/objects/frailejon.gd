@@ -123,6 +123,8 @@ func _ready() -> void:
 			if v != null:
 				base_voff = float(v)
 			shadow_mat.set_shader_parameter(&"visual_y_offset", base_voff + lift)
+			# The lift is in the shader, so the engine's cull rect is not.
+			ShadowCull.cover_offset(_shadow, base_voff + lift)
 
 	# Reparent shadow for independent y-sorting (same pattern as Player).
 	if is_instance_valid(_shadow):

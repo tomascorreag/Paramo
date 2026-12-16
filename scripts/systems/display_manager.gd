@@ -62,12 +62,14 @@ func _recompute_scale() -> void:
 	_last_screen = screen_idx
 	_last_win_size = win.size
 
-	# Integer scale from the MONITOR.
+	# Integer scale from the MONITOR, unless a render pinned it.
 	var screen_ratio: float = minf(
 		float(screen_size.x) / float(config.base_width),
 		float(screen_size.y) / float(config.base_height)
 	)
 	var new_scale: int = maxi(1, int(floor(screen_ratio + config.scale_round_bias)))
+	if _forced_scale > 0:
+		new_scale = _forced_scale
 
 	# floor, not round: the window/vp ratio must land in [N, N+1) so the
 	# engine's STRETCH_INTEGER snap picks exactly N. round() could make vp
@@ -94,6 +96,19 @@ func _recompute_scale() -> void:
 		print("DisplayManager: screen %d %s -> scale %dx (viewport %s)"
 				% [screen_idx, screen_size, new_scale, effective_viewport_size])
 		scale_changed.emit(new_scale)
+
+
+var _forced_scale: int = 0
+
+
+## Pin N regardless of the monitor (0 = derive it again). For offline renders,
+## whose framing must not depend on the screen the window happens to open on.
+func force_scale(n: int) -> void:
+	_forced_scale = maxi(0, n)
+	# Callable from a scene's _enter_tree, which can run before this autoload's
+	# _ready; _ready's own recompute then picks the pin up.
+	if config != null:
+		_recompute_scale()
 
 
 ## Change the design reference used to pick N from the monitor.

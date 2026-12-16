@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="CinematicShot" format=3 uid="uid://dmqrxwilwkw6b"]
+
+[ext_resource type="Script" uid="uid://bvay631hvg6ew" path="res://scripts/cinematics/cinematic_shot.gd" id="1_shot"]
+[ext_resource type="Resource" uid="uid://vswde4jt1aag" path="res://resources/cinematics/sets/hero_mountain.tres" id="2_set"]
+[ext_resource type="Script" uid="uid://bhvjedoixpkr5" path="res://scripts/cinematics/cinematic_beat.gd" id="3_beat"]
+
+[sub_resource type="Resource" id="b_hold"]
+script = ExtResource("3_beat")
+kind = 1
+seconds = 1.0
+
+[sub_resource type="Resource" id="b_to_foot"]
+script = ExtResource("3_beat")
+cell = Vector2i(22, 25)
+seconds = 0.3
+
+[sub_resource type="Resource" id="b_climb"]
+script = ExtResource("3_beat")
+cell = Vector2i(21, 25)
+seconds = 0.4
+
+[sub_resource type="Resource" id="b_bank"]
+script = ExtResource("3_beat")
+cell = Vector2i(21, 23)
+
+[sub_resource type="Resource" id="b_water"]
+script = ExtResource("3_beat")
+cell = Vector2i(22, 21)
+seconds = 1.2
+
+[sub_resource type="Resource" id="b_back_top"]
+script = ExtResource("3_beat")
+cell = Vector2i(21, 25)
+seconds = 0.3
+
+[sub_resource type="Resource" id="b_descend"]
+script = ExtResource("3_beat")
+cell = Vector2i(22, 25)
+seconds = 0.3
+
+[sub_resource type="Resource" id="b_home"]
+script = ExtResource("3_beat")
+cell = Vector2i(22, 28)
+
+[resource]
+script = ExtResource("1_shot")
+set_dressing = ExtResource("2_set")
+name = "grass_midday"
+pixel_scale = 8
+time_of_day = 0.48
+ladders = Dictionary[Vector2i, Vector2i]({
+Vector2i(22, 25): Vector2i(21, 25)
+})
+start_cell = Vector2i(22, 28)
+start_facing = 0
+beats = Array[ExtResource("3_beat")]([SubResource("b_hold"), SubResource("b_to_foot"), SubResource("b_climb"), SubResource("b_bank"), SubResource("b_water"), SubResource("b_back_top"), SubResource("b_descend"), SubResource("b_home")])

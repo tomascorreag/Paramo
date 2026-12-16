@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="CinematicShot" format=3 uid="uid://bolp7pvi4nfnm"]
+
+[ext_resource type="Script" uid="uid://bvay631hvg6ew" path="res://scripts/cinematics/cinematic_shot.gd" id="1_shot"]
+[ext_resource type="Resource" uid="uid://d35wv0nfvroc5" path="res://resources/cinematics/sets/summit_lake.tres" id="2_set"]
+[ext_resource type="Script" uid="uid://bhvjedoixpkr5" path="res://scripts/cinematics/cinematic_beat.gd" id="3_beat"]
+
+[sub_resource type="Resource" id="b_hold"]
+script = ExtResource("3_beat")
+kind = 1
+seconds = 1.0
+
+[sub_resource type="Resource" id="b_rim_out"]
+script = ExtResource("3_beat")
+cell = Vector2i(15, 11)
+
+[sub_resource type="Resource" id="b_face_lake"]
+script = ExtResource("3_beat")
+kind = 2
+seconds = 2.0
+facing = 3
+
+[sub_resource type="Resource" id="b_rim_back"]
+script = ExtResource("3_beat")
+cell = Vector2i(12, 15)
+
+[resource]
+script = ExtResource("1_shot")
+set_dressing = ExtResource("2_set")
+name = "lake_night"
+pixel_scale = 8
+time_of_day = 0.92
+wind = 1.6
+ladders = Dictionary[Vector2i, Vector2i]({
+Vector2i(12, 16): Vector2i(12, 15)
+})
+start_cell = Vector2i(12, 15)
+start_facing = 0
+beats = Array[ExtResource("3_beat")]([SubResource("b_hold"), SubResource("b_rim_out"), SubResource("b_face_lake"), SubResource("b_rim_back")])

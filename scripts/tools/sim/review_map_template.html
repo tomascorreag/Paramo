@@ -1,0 +1,154 @@
+<title>Paramo loop map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a review sheet for one designer
+   IDEA a scientific plate: one large figure, numbered loops as its legend
+   PICTURE the concept map of the run model; hovering a loop lights its path
+   COLOUR white, ink, carmine = balancing, prussian = reinforcing, amber = player, green = loss
+   TYPE Literata 600 display + Literata text
+   LAYOUT laptop: title row, map 2/3 with a sticky loop column 1/3; phone: title, map (scrolls sideways), loops, notes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8e9ec);--soft:light-dark(#5b606b,#a3a8b3);--rule:light-dark(#d9dbe0,#2a2f38);--car:light-dark(#c1121f,#f0606a);--pru:light-dark(#0b4f8a,#6aa8e6);--amb:light-dark(#b36b00,#f0b24a);--ambf:light-dark(#fdf0d8,#3a2c10);--grn:light-dark(#2f7d4f,#6cc493);--grnf:light-dark(#e2f2e8,#13301f);--card:light-dark(#ffffff,#151920)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(30px,3.4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-weight:600;font-size:22px;line-height:1.2;margin:0 0 10px}
+.lede{max-width:70ch;margin:0;color:var(--soft)}
+.lede b{color:var(--ink);font-weight:600}
+.tally{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:16px;font-size:15px}
+.tally span b{font-size:26px;font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+.tally .r b{color:var(--pru)}
+.tally .b b{color:var(--car)}
+.plate{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+@media(min-width:1100px){.plate{grid-template-columns:minmax(0,2.3fr) minmax(300px,1fr)}}
+.figwrap{overflow-x:auto;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--rule);padding-block:10px}
+svg.map{display:block;width:100%;min-width:760px;height:auto;font-family:Literata,Georgia,serif}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.e path{fill:none;stroke:var(--soft);stroke-width:1.6;transition:opacity .15s}
+.e.neg path{stroke-dasharray:7 4}
+.e.amb path{stroke-dasharray:2 4}
+.e text{font-size:15px;font-weight:600;fill:var(--soft)}
+.n .box{fill:var(--card);stroke:var(--ink);stroke-width:1.5}
+.n.aux .box{stroke-width:1}
+.n.fire .box{stroke:var(--car);stroke-width:2.2}
+.n .nm{font-size:16px;font-weight:600;fill:var(--ink)}
+.n .rain{font-size:12.5px;fill:var(--pru);font-style:italic}
+.tin{fill:var(--ambf);stroke:var(--amb)}
+.tint{font-size:12.5px;fill:var(--amb);font-weight:600}
+.tout{fill:var(--grnf);stroke:var(--grn)}
+.toutt{font-size:12.5px;fill:var(--grn);font-weight:600}
+.map.on .e,.map.on .n{opacity:.18}
+.map.on .e.hl,.map.on .n.hl{opacity:1}
+.map.on.kR .e.hl path{stroke:var(--pru);stroke-width:3}
+.map.on.kB .e.hl path{stroke:var(--car);stroke-width:3}
+.map.on.kR .e.hl text{fill:var(--pru)}
+.map.on.kB .e.hl text{fill:var(--car)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:var(--soft);margin-top:10px}
+.legend i{display:inline-block;width:30px;height:0;border-top:2px solid var(--soft);vertical-align:middle;margin-right:6px}
+.legend i.neg{border-top-style:dashed}
+.legend i.amb{border-top-style:dotted}
+.legend .sw{display:inline-block;width:14px;height:12px;border:1px solid;vertical-align:-1px;margin-right:6px;border-radius:2px}
+.legend .sw.in{background:var(--ambf);border-color:var(--amb)}
+.legend .sw.out{background:var(--grnf);border-color:var(--grn)}
+.loops{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-content:start}
+@media(min-width:1100px){.loops{grid-template-columns:1fr;max-height:calc(100svh - 40px);overflow-y:auto;position:sticky;top:20px;padding-right:4px}}
+.loopshead{grid-column:1/-1;font-size:14px;color:var(--soft);margin:0}
+.loop{border:1px solid var(--rule);border-left:3px solid var(--soft);padding:10px 12px;background:var(--card);cursor:default;outline:none}
+.loop.kR{border-left-color:var(--pru)}
+.loop.kB{border-left-color:var(--car)}
+.loop:hover,.loop:focus{border-color:var(--ink)}
+.loop header{display:flex;gap:8px;align-items:baseline}
+.loop .id{font-weight:600;font-size:15px;white-space:nowrap;min-width:2.4em}
+.chain{font-size:13.5px;color:var(--ink)}
+.chain .s{font-weight:600;white-space:nowrap}
+.loop.kR .chain .s{color:var(--pru)}
+.loop.kB .chain .s{color:var(--car)}
+.loop.kR .id{color:var(--pru)}
+.loop.kB .id{color:var(--car)}
+.loop h3{font-size:15px;line-height:1.25;margin:0;font-weight:600}
+.loop p{font-size:13.5px;line-height:1.45;margin:6px 0 0}
+.loop .meta{color:var(--soft)}
+.cyc{display:block;width:100%;max-width:240px;margin:4px auto 0;height:auto}
+.cyc path{fill:none;stroke-width:1.6}
+.cyc.lr path{stroke:var(--pru)}
+.cyc.lb path{stroke:var(--car)}
+.cyc .cn{font-size:13px;font-weight:600;fill:var(--ink)}
+.cyc .sg{font-size:14px;font-weight:600;fill:var(--soft)}
+.notes{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;border-top:1.5px solid var(--ink);padding-top:20px}
+@media(min-width:800px){.notes{grid-template-columns:1fr 1fr 1fr}}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin-bottom:8px;font-size:15px}
+.notes h2.in{color:var(--amb)}
+.notes h2.out{color:var(--grn)}
+.notes p{font-size:15px;margin:0 0 10px}
+.small{font-size:13.5px;color:var(--soft)}
+</style>
+
+<div class="band"><div class="wrap">
+  <h1>Paramo loop map</h1>
+  <p class="lede">The run model's causal structure, grouped into the concepts a player sees. <b>Hover or tab to a loop</b> to light its path on the map. Player inputs are the amber tabs on top of a concept, losses the green tabs below it. Every arrow and sign is derived from the XMILE model's equations, not drawn by hand.</p>
+  <div class="tally"><span class="r"><b>{nr}</b>reinforcing</span><span class="b"><b>{nb}</b>balancing</span><span><b>{nloops}</b>loops drawn</span></div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap plate">
+  <div>
+    <div class="figwrap">{map}</div>
+    <div class="legend">
+      <span><i></i>more → more (+)</span><span><i class="neg"></i>more → less (−)</span><span><i class="amb"></i>depends (±)</span>
+      <span><span class="sw in"></span>player input</span><span><span class="sw out"></span>feeds a loss</span>
+      <span>square corners: a stock; round: computed each day</span><span><em style="color:var(--pru)">rain −</em> inside a box: how rain moves it</span>
+    </div>
+  </div>
+  <div class="loops" id="loops">
+    <p class="loopshead">Reinforcing loops amplify a change, balancing loops push back. Loops inside one concept: {inner}.</p>
+    {cards}
+  </div>
+</div></div>
+
+<div class="band"><div class="wrap notes">
+  <div>
+    <h2 class="in">Player inputs</h2>
+    <ul>{ins}</ul>
+  </div>
+  <div>
+    <h2 class="out">Losses</h2>
+    <ul>{outs}</ul>
+    <p class="small">The loss index is the mean of the four, each 0 (as at the start) to 1 (all gone).</p>
+  </div>
+  <div>
+    <h2>How this was made</h2>
+    <p>Signs are partial derivatives of the model, evaluated at this setting: {setting}.</p>
+    <p>Layout check: {check}.</p>
+    <p class="small">Source: design/paramo_sim.xmile, drawn by scripts/tools/sim/review_map.py. Loops that pass a concept twice are left out.</p>
+  </div>
+</div></div>
+
+<script>
+{
+  const map = document.querySelector("svg.map");
+  const cards = document.querySelectorAll(".loop");
+  const on = card => {
+    if (!map) return;
+    const pairs = card.dataset.path.split(" ").map(t => t.replace(/_/g, " "));
+    const names = new Set(pairs.flatMap(p => p.split("|")));
+    map.querySelectorAll(".e").forEach(g => g.classList.toggle("hl", pairs.includes(g.dataset.e)));
+    map.querySelectorAll(".n").forEach(g => g.classList.toggle("hl", names.has(g.dataset.n)));
+    map.classList.add("on");
+    map.classList.toggle("kR", card.classList.contains("kR"));
+    map.classList.toggle("kB", card.classList.contains("kB"));
+  };
+  const off = () => { if (map) map.classList.remove("on", "kR", "kB"); };
+  cards.forEach(c => {
+    c.addEventListener("mouseenter", () => on(c));
+    c.addEventListener("focus", () => on(c));
+    c.addEventListener("mouseleave", off);
+    c.addEventListener("blur", off);
+    c.addEventListener("click", () => on(c));
+  });
+}
+</script>

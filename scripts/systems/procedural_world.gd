@@ -52,6 +52,18 @@ const SHADER_WARM_FRAMES: int = 3
 ## the editor where nothing is connected.
 signal generation_finished
 
+## The scatter has decided what grows where (`grid` cells carry `object_kind`)
+## but nothing is spawned yet. Synchronous: a listener may rewrite
+## `grid.at(x, y).object_kind` and add cells to `spawn_ctx["mature"]` (a
+## Dictionary of Vector2i -> true) before the first spawn step reads them. The
+## game has no listener; the cinematic set dressing (CinematicSet) is one.
+signal objects_planned(grid: TerrainGrid, spawn_ctx: Dictionary)
+
+## The generator is done and nothing is painted yet. Synchronous: a listener
+## may rewrite cells (kind, altitude, shape) and rerun the shore-mask pass. The
+## game has no listener; the cinematic terrain overrides (CinematicSet) are one.
+signal grid_generated(grid: TerrainGrid)
+
 
 @export_group("Generation")
 ## Resource preset driving the generator. Edit the .tres in the inspector
@@ -197,6 +209,7 @@ func regenerate() -> void:
 	_validate_layer_ceiling(params, layers_by_altitude)
 
 	var grid: TerrainGrid = TerrainGenerator.generate(params)
+	grid_generated.emit(grid)
 	TerrainPainter.paint(grid, layers_by_altitude, tile_set, params)
 
 	# Pathfinder is not an @tool script — calling its methods from the editor
@@ -222,6 +235,7 @@ func regenerate() -> void:
 			ecosystem = grid.ecosystem
 			_ensure_flagship(spawn_ctx, grid)
 			if not spawn_ctx.is_empty():
+				objects_planned.emit(grid, spawn_ctx)
 				while not _OBJECT_PAINTER.spawn_step(spawn_ctx, 0x7FFFFFFF):
 					pass
 
@@ -274,6 +288,7 @@ func regenerate_async() -> void:
 		if overlay != null:
 			overlay.queue_free()
 		return
+	grid_generated.emit(grid)
 
 	# Paint the playable grid + south-cliff skirt, a few rows per frame.
 	if overlay != null:
@@ -300,6 +315,7 @@ func regenerate_async() -> void:
 			ecosystem = grid.ecosystem
 			_ensure_flagship(spawn_ctx, grid)
 			if not spawn_ctx.is_empty():
+				objects_planned.emit(grid, spawn_ctx)
 				while not _OBJECT_PAINTER.spawn_step(spawn_ctx, SPAWN_ROWS_PER_FRAME):
 					if overlay != null:
 						overlay.set_progress(0.70 + 0.25 * _OBJECT_PAINTER.spawn_progress(spawn_ctx))

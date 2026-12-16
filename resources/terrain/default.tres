@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="TerrainGenerationParams" format=3 uid="uid://dtaxcdk7qsxnl"]
 
 [ext_resource type="Script" uid="uid://dtutbxcfcguw1" path="res://scripts/data/terrain_generation_params.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/data/terrain_biome_band.gd" id="1_7ieos"]
+[ext_resource type="Script" uid="uid://dpuugofoim7k8" path="res://scripts/data/terrain_biome_band.gd" id="1_7ieos"]
 
 [sub_resource type="Resource" id="Resource_7bfmk"]
 script = ExtResource("1_7ieos")

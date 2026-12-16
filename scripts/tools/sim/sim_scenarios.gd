@@ -50,6 +50,14 @@ const SCENARIOS: Dictionary = {
 	"no_colonise": {
 		"balance": {"RegrowthManager": {"dirt_colonise_factor": 0.0}},
 	},
+	# No fire and no player: weather, tourism and trampling alone. The grass
+	# trajectory here is the crowd's wear against regrowth with nothing else
+	# moving it, which is what design/paramo_sim.xmile calibrates its
+	# steps-per-visitor constant against.
+	"no_fire": {
+		"bot": {"enabled": false},
+		"balance": {"FireManager": {"first_ignition_day": 999}},
+	},
 	# The crowd wears the ground but the player does not — isolates the bot's
 	# own tracks, which are concentrated (it walks to fires, repeatedly, from
 	# wherever it happens to be) rather than spread like tourist routes.

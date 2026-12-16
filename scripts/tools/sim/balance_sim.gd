@@ -14,6 +14,10 @@ extends SceneTree
 #   Godot --path . --headless --script res://scripts/tools/sim/balance_sim.gd -- --runs 100
 #   # a scenario, custom seed range, per-day rows too:
 #   ... -- --runs 500 --seed0 1000 --scenario fast_regrowth --per-day --out sim_out/fast
+#   # one knob without a scenario (any exported var on a system node or autoload):
+#   ... -- --scenario no_bot --set RegrowthManager.base_recovery_per_day=0.2
+#   # trace rows every 4 ticks for design/paramo_sim.xmile (run_xmile.py --sim):
+#   ... -- --scenario no_bot --per-day --trace 4 --out sim_out/xm_fit
 #   # paint parity check (SimWorld vs the game's ProceduralWorld path):
 #   ... -- --verify-paint
 #
@@ -59,6 +63,12 @@ func _run() -> int:
 	var scenario_name: String = "defaults"
 	var out_dir: String = DEFAULT_OUT
 	var per_day: bool = false
+	# --trace N: one row every N ticks (4 = one real second = 1/240 day) into
+	# trace.csv, for the XMILE model's rain driver and fit.
+	var trace_stride: int = 0
+	var sets: Dictionary = {}  # --set Node.prop=value
+	var fire_salt: int = 0
+	var bot_sets: Dictionary = {}  # --bot prop=value
 	var quiet: bool = false
 	var verify_paint: bool = false
 	var args: PackedStringArray = OS.get_cmdline_user_args()
@@ -79,6 +89,35 @@ func _run() -> int:
 				out_dir = args[i]
 			"--per-day":
 				per_day = true
+			"--trace":
+				i += 1
+				trace_stride = maxi(1, int(args[i]))
+			"--bot":
+				# prop=value on the bot's BotPolicy (see bot_policy.gd).
+				i += 1
+				var bkv: PackedStringArray = args[i].split("=", true, 1)
+				if bkv.size() != 2:
+					push_error("balance_sim: --bot wants prop=value, got '%s'" % args[i])
+					return 1
+				bot_sets[bkv[0]] = str_to_var(bkv[1]) if bkv[1].is_valid_float() \
+						or bkv[1] in ["true", "false"] else bkv[1]
+			"--fire-salt":
+				# Same weather/terrain/crowd per seed, different fire RNG.
+				i += 1
+				fire_salt = int(args[i])
+			"--set":
+				# Node.prop=value, merged into the scenario's balance overrides,
+				# so one knob can be tried without writing a scenario.
+				i += 1
+				var kv: PackedStringArray = args[i].split("=", true, 1)
+				var np: PackedStringArray = kv[0].split(".", true, 1)
+				if kv.size() != 2 or np.size() != 2:
+					push_error("balance_sim: --set wants Node.prop=value, got '%s'" % args[i])
+					return 1
+				if not sets.has(np[0]):
+					sets[np[0]] = {}
+				sets[np[0]][np[1]] = str_to_var(kv[1]) if kv[1].is_valid_float() \
+						or kv[1] in ["true", "false"] else kv[1]
 			"--quiet":
 				quiet = true
 			"--verify-paint":
@@ -97,6 +136,22 @@ func _run() -> int:
 				% [scenario_name, SimScenarios.SCENARIOS.keys()])
 		return 1
 	var scenario: Dictionary = SimScenarios.get_scenario(scenario_name)
+	if fire_salt != 0:
+		scenario["fire_seed_salt"] = fire_salt
+	if not bot_sets.is_empty():
+		var bot_cfg: Dictionary = scenario.get("bot", {})
+		bot_cfg.merge(bot_sets, true)
+		scenario["bot"] = bot_cfg
+		print("bot overrides: %s" % bot_cfg)
+	if not sets.is_empty():
+		var balance: Dictionary = scenario.get("balance", {})
+		for node_name: String in sets:
+			if not balance.has(node_name):
+				balance[node_name] = {}
+			for prop: String in sets[node_name]:
+				balance[node_name][prop] = sets[node_name][prop]
+		scenario["balance"] = balance
+		print("balance overrides: %s" % balance)
 
 	var world: SimWorld = SimWorld.new()
 	world.name = "SimWorld"
@@ -111,12 +166,15 @@ func _run() -> int:
 	var day_columns: PackedStringArray = runner.get(&"DAY_COLUMNS")
 	var run_rows: Array = []
 	var day_rows: Array = []
+	var trace_rows: Array = []
 	var t_all: int = Time.get_ticks_usec()
 
 	for r in runs:
 		var run_seed: int = seed0 + r
 		var t0: int = Time.get_ticks_usec()
-		var result: Dictionary = runner.call(&"run_one", run_seed, scenario, per_day)
+		var result: Dictionary = runner.call(&"run_one", run_seed, scenario, per_day,
+				trace_stride)
+		trace_rows.append_array(result.get("trace", []))
 		var ms: float = (Time.get_ticks_usec() - t0) / 1000.0
 		var row: Dictionary = result["run"]
 		row["sim_ms"] = "%.0f" % ms
@@ -140,6 +198,10 @@ func _run() -> int:
 	_write_csv(out_abs.path_join("runs.csv"), columns_with_ms, run_rows)
 	if per_day:
 		_write_csv(out_abs.path_join("days.csv"), day_columns, day_rows)
+	if trace_stride > 0:
+		_write_csv(out_abs.path_join("trace.csv"),
+				runner.get(&"TRACE_COLUMNS"), trace_rows)
+		print("csv: %s" % out_abs.path_join("trace.csv"))
 
 	_print_summary(scenario_name, run_rows, total_s, out_abs, per_day)
 	return 0

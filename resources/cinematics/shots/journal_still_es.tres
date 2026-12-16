@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CinematicShot" format=3 uid="uid://dpdlbvi54p4o0"]
+
+[ext_resource type="Script" uid="uid://bvay631hvg6ew" path="res://scripts/cinematics/cinematic_shot.gd" id="1_shot"]
+[ext_resource type="Resource" uid="uid://vswde4jt1aag" path="res://resources/cinematics/sets/hero_mountain.tres" id="2_set"]
+[ext_resource type="Script" uid="uid://bhvjedoixpkr5" path="res://scripts/cinematics/cinematic_beat.gd" id="3_beat"]
+
+[sub_resource type="Resource" id="b_hold"]
+script = ExtResource("3_beat")
+kind = 1
+seconds = 1.0
+
+[sub_resource type="Resource" id="b_open"]
+script = ExtResource("3_beat")
+kind = 4
+seconds = 1.0
+species = &"frailejon"
+
+[sub_resource type="Resource" id="b_snap"]
+script = ExtResource("3_beat")
+kind = 6
+
+[resource]
+script = ExtResource("1_shot")
+set_dressing = ExtResource("2_set")
+name = "journal_still_es"
+locale = "es_CO"
+known_species = Array[StringName]([&"frailejon", &"arcytophyllum"])
+start_cell = Vector2i(18, 26)
+beats = Array[ExtResource("3_beat")]([SubResource("b_hold"), SubResource("b_open"), SubResource("b_snap")])
+crossfade_seconds = 0.0

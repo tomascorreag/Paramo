@@ -73,6 +73,16 @@ extends Node
 ## Day row (per --per-day, DAY_COLUMNS order): scenario, run_seed, day,
 ## season_index, tokens, water, avg_rain, dryness, charred, grass_frac,
 ## appeal, fires_active, ignitions, burned_out.
+##
+## Trace row (per --trace N: every N ticks, TRACE_COLUMNS order). Counters
+## are cumulative over the run so a reader can bin them at any width:
+##   t                 day_count + time_of_day (the run opens just after dawn)
+##   rain              rain intensity fire will read next tick
+##   burning           cells on fire
+##   ign_total / ign_spread  cumulative ignitions / the part spread from a neighbour
+##   burned_out / rain_out   cumulative burnouts / fires rain put out
+##   deficit / bare    RegrowthManager vegetation deficit (cells) / bare cells
+##   dryness, water, tokens, walked (cumulative visitor bodies spawned)
 
 const DT: float = 0.25  # real seconds per tick == fire's ignition tick
 
@@ -102,6 +112,12 @@ const DAY_COLUMNS: PackedStringArray = [
 	"fires_active", "ignitions", "burned_out",
 ]
 
+const TRACE_COLUMNS: PackedStringArray = [
+	"scenario", "run_seed", "t", "rain", "burning", "ign_total", "ign_spread",
+	"burned_out", "rain_out", "deficit", "bare", "dryness", "water", "tokens",
+	"walked",
+]
+
 # Scene-scoped systems, in gameplay_base.tscn's child order (construction
 # order = signal connection order = deterministic dispatch). Names are the
 # targets for scenario balance overrides.
@@ -129,7 +145,7 @@ var _burned_out_count: int = 0
 ## Returns {"run": Dictionary, "days": Array}. Deterministic per
 ## (run_seed, scenario) — timing lives in the caller, not the row.
 func run_one(run_seed: int, scenario: Dictionary = {},
-		collect_days: bool = false) -> Dictionary:
+		collect_days: bool = false, trace_stride: int = 0) -> Dictionary:
 	assert(world != null, "SimRunner.world must be assigned")
 	var scenario_name: String = String(scenario.get("name", "defaults"))
 
@@ -188,7 +204,10 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 
 	# --- seeding + fire wiring ----------------------------------------------
 	host.rng.seed = run_seed ^ SEED_XOR_WEATHER
-	FireManager.rng.seed = run_seed ^ SEED_XOR_FIRE
+	# fire_seed_salt replays the same weather, terrain and crowd with different
+	# fire luck: replicates of one seed measure how much of a run is chance.
+	FireManager.rng.seed = run_seed ^ SEED_XOR_FIRE \
+			^ (int(scenario.get("fire_seed_salt", 0)) * 0x9E3779B1)
 	regrowth.rng.seed = run_seed ^ SEED_XOR_REGROWTH
 	# The crowd walks the real world: bodies parented into it, the derived entry
 	# anchored on the player's spawn (SimBot is RefCounted and cannot be found by
@@ -213,6 +232,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	# flush only after it ended.
 	FireManager.reset_to_world(world.pathfinder)
 	var base_ignitions: int = FireManager.stats_ignitions
+	var base_spread: int = FireManager.stats_spread_ignitions
 	var base_rain_ext: int = FireManager.stats_rain_extinguished
 
 	_burned_out_count = 0
@@ -259,6 +279,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	SeasonManager.start_run()
 
 	var days: Array = []
+	var trace: Array = []
 	var last_day: int = 0
 	var ticks_total: int = 0
 	var rain_ticks: int = 0
@@ -316,6 +337,24 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 		var grass_frac: float = _grass_fraction(
 				initial_grass, burning, regrowth.vegetation_deficit())
 		grass_frac_min = minf(grass_frac_min, grass_frac)
+		if trace_stride > 0 and ticks_total % trace_stride == 0:
+			trace.append({
+				"scenario": scenario_name,
+				"run_seed": run_seed,
+				"t": "%.5f" % (TimeManager.day_count + TimeManager.time_of_day),
+				"rain": "%.4f" % rain,
+				"burning": burning,
+				"ign_total": FireManager.stats_ignitions - base_ignitions,
+				"ign_spread": FireManager.stats_spread_ignitions - base_spread,
+				"burned_out": _burned_out_count,
+				"rain_out": FireManager.stats_rain_extinguished - base_rain_ext,
+				"deficit": "%.3f" % regrowth.vegetation_deficit(),
+				"bare": charred,
+				"dryness": "%.4f" % climate.dryness,
+				"water": "%.3f" % ResourceLedger.get_amount(&"water"),
+				"tokens": ResourceLedger.get_amount(&"tokens"),
+				"walked": spawner.stats_spawned,
+			})
 
 		if TimeManager.day_count != last_day:
 			last_day = TimeManager.day_count
@@ -415,7 +454,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	for def in _SYSTEM_DEFS:
 		(systems[def[0]] as Node).free()
 
-	return {"run": run_row, "days": days}
+	return {"run": run_row, "days": days, "trace": trace}
 
 
 func _on_tile_burned(_cell: Vector2i, _coord: Vector2i,
