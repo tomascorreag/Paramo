@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="AnimalSpeciesData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/animal_species_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/entities/conejo.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"conejo"
+scientific_name = "Sylvilagus apollinaris"
+scene = ExtResource("2_scene")
+per_100_suitable_cells = 0.6
+max_per_map = 8
+min_home_spacing = 3
+biome_weight = {
+0: 1.0,
+1: 0.3
+}
+altitude_band = Vector2i(-40, 21)
+shelter_kinds = Array[StringName]([&"frailejon", &"espeletia_barclayana", &"espeletia_hartwegiana"])
+shelter_radius = 2
+shelter_bonus = 0.5
+activity_dry = PackedVector2Array(0, 0.75, 2, 1, 4, 1, 6, 0.3, 7, 0.05, 17, 0.05, 18, 0.4, 19, 0.6, 20.5, 0.45, 22, 0.6)
+activity_wet = PackedVector2Array(0, 0.45, 3, 0.45, 6, 0.2, 7, 0.05, 17, 0.05, 18, 0.7, 19, 1, 20, 0.9, 22, 0.6)
+rain_activity_scale = 0.3
+home_radius = 5.0
+idle_min = 1.5
+idle_max = 5.0
+look_chance = 0.35
+flee_distance = 3
+flee_fps_scale = 1.6
+flee_radius = 6.0

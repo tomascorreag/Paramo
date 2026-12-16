@@ -99,8 +99,10 @@ trample the same cell in one frame.
 
 The trap is not the base class — it is that `Visitor` is the only worked example
 of an autonomous walker, so copying it wholesale inherits parties and opening
-hours for an animal. Extract the middle layer when the **second** one exists;
-there is no fauna or threat entity in the repo and no spec for one.
+hours for an animal. Extract the middle layer when the **second** one exists.
+The first animal (`Animal`, dev-notes/fauna.md) took `GridWalker` directly via
+`MotionSheetWalker` and needed none of the middle layer: it wanders within a
+few cells of home, so it has no goal set, route noise or party.
 
 Single inheritance does block one thing: an entity wanting the
 altitude/shadow/y-sort rig **without** grid stepping (a bird, drifting smoke) has

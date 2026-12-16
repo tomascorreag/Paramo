@@ -1,0 +1,18 @@
+{
+	"source": "res://assets/sprites/fauna/conejo.png",
+	"frame_size": [32, 32],
+	"pivot": [16, 18],
+	"out_texture": "res://assets/sprites/fauna/baked/conejo_atlas.png",
+	"out_sheet": "res://resources/fauna/conejo_motion.tres",
+	"notes": "Frames 0-3 are the four standing poses (SE, SW, NE, NW). SE and SW are pixel-identical to their hop's first frame (the bake shares the rect); NE and NW differ from it by one foot pixel. Each hop's 7th frame is its first frame landed half a cell on (closure).",
+	"animations": [
+		{ "name": "idle_se", "frames": [0], "fps": 1 },
+		{ "name": "idle_sw", "frames": [1], "fps": 1 },
+		{ "name": "idle_ne", "frames": [2], "fps": 1 },
+		{ "name": "idle_nw", "frames": [3], "fps": 1 },
+		{ "name": "hop_se", "frames": [4, 5, 6, 7, 8, 9, 10], "fps": 12, "closure": true },
+		{ "name": "hop_sw", "frames": [11, 12, 13, 14, 15, 16, 17], "fps": 12, "closure": true },
+		{ "name": "hop_ne", "frames": [18, 19, 20, 21, 22, 23, 24], "fps": 12, "closure": true },
+		{ "name": "hop_nw", "frames": [25, 26, 27, 28, 29, 30, 31], "fps": 12, "closure": true }
+	]
+}

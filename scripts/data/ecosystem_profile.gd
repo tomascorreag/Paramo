@@ -43,6 +43,17 @@ extends Resource
 @export var plantable: Array[StringName] = []
 
 
+## AnimalSpeciesData.id → multiplier on that species' abundance. Same rule as
+## density_scale: missing means absent from this mountain (fauna.md's Ch / Gu /
+## Ne columns; `lost` is absent).
+@export var fauna_scale: Dictionary = {}
+
+
+## Abundance multiplier for animal `id`; 0.0 when it does not live here.
+func fauna_scale_for(id: StringName) -> float:
+	return float(fauna_scale.get(id, 0.0))
+
+
 ## Density multiplier for `kind`; 0.0 when the kind is not part of this
 ## ecosystem.
 func scale_for(kind: StringName) -> float:

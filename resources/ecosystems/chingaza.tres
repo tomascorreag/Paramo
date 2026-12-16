@@ -15,3 +15,6 @@ density_scale = {
 &"hypericum": 0.8
 }
 plantable = Array[StringName]([&"frailejon", &"hypericum", &"arcytophyllum"])
+fauna_scale = {
+&"conejo": 1.0
+}

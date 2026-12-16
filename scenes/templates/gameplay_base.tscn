@@ -50,6 +50,7 @@
 [ext_resource type="Script" uid="uid://bt42lm88iefif" path="res://scripts/systems/visitor_spawner.gd" id="42_vspawn"]
 [ext_resource type="Script" uid="uid://eog6i2xvsh3i" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
 [ext_resource type="Script" uid="uid://cagmd7ssbcvfw" path="res://scripts/systems/voice/coordinator_voice.gd" id="44_voice"]
+[ext_resource type="Script" path="res://scripts/systems/fauna_spawner.gd" id="45_fauna"]
 
 [sub_resource type="ShaderMaterial" id="SubResource_pp_mat"]
 shader = ExtResource("13_ppshd")
@@ -256,6 +257,10 @@ script = ExtResource("44_voice")
 
 [node name="VisitorSpawner" type="Node" parent="." unique_id=480862937 node_paths=PackedStringArray("entity_parent")]
 script = ExtResource("42_vspawn")
+entity_parent = NodePath("../World")
+
+[node name="FaunaSpawner" type="Node" parent="." unique_id=480862938 node_paths=PackedStringArray("entity_parent")]
+script = ExtResource("45_fauna")
 entity_parent = NodePath("../World")
 
 [node name="PostProcessLayer" type="CanvasLayer" parent="." unique_id=156444878]

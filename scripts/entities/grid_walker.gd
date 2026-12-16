@@ -110,7 +110,15 @@ var current_cell: Vector2i = Vector2i.ZERO
 var _pathfinder: Pathfinder = null
 var _sprite: Sprite2D = null
 var _shadow: Sprite2D = null
+var _base_sprite_offset_x: float = 0.0
 var _base_sprite_offset_y: float = 0.0
+## Per-frame sprite offset on top of the authored one. Zero for a sheet whose
+## frames all share one anchor (the visitor and player sheets); a trimmed,
+## root-motion sheet (MotionSheetWalker) moves every frame's art here.
+var _sprite_frame_offset: Vector2 = Vector2.ZERO
+## The last visual lift written (see _apply_visual_lift), kept so a frame change
+## between two lifts can rewrite the offset without recomputing it.
+var _lift: float = 0.0
 var _base_visual_y_offset: float = 0.0
 
 var _path: Array[Vector2i] = []
@@ -165,6 +173,7 @@ func bind(pathfinder: Pathfinder, sprite: Sprite2D, shadow: Sprite2D = null) -> 
 	_shadow = shadow
 	_sprite_frame_written = -1
 	if _sprite != null:
+		_base_sprite_offset_x = _sprite.offset.x
 		_base_sprite_offset_y = _sprite.offset.y
 	if _shadow != null:
 		_shadow_material = _shadow.material as ShaderMaterial
@@ -361,8 +370,8 @@ func tick_movement(delta: float) -> void:
 	if _stepping:
 		_walk_time += delta
 		_advance_anim(delta)
-		_step_t += delta / _step_duration_effective
-		if _step_t >= 1.0:
+		_step_t = _next_step_t(delta)
+		if _step_done():
 			_finish_step()
 		else:
 			_apply_step_interp(_step_t)
@@ -384,6 +393,23 @@ func tick_movement(delta: float) -> void:
 		_walk_time = 0.0
 		_rewind_anim()
 		_on_arrived()
+
+
+## How far through the current step the walker is after `delta` more seconds,
+## called once per stepping frame AFTER the animation has advanced. Time-based by
+## default: the step takes `_step_duration_effective` whatever the art does,
+## which is right for a sheet that walks in place. MotionSheetWalker overrides it
+## to read the progress off the animation's baked root motion instead, so the
+## body travels exactly as far as the artist drew it travel.
+func _next_step_t(delta: float) -> float:
+	return _step_t + delta / _step_duration_effective
+
+
+## Whether the current step is over. Separate from _step_t because an animation
+## can reach the destination before its cycle ends (a hop lands, then crouches):
+## the step must end with the cycle, or the next one starts mid-cycle.
+func _step_done() -> bool:
+	return _step_t >= 1.0
 
 
 # One animation tick per 1/WALK_FPS of walking, each of which either advances
@@ -530,8 +556,9 @@ func _apply_position(cell: Vector2i, alt: float) -> void:
 # compensates the mid-step Y snap (0 at rest).
 func _apply_visual_lift(alt: float, y_visual_diff: float) -> void:
 	var lift := -alt * Pathfinder.HALF_STEP_PX - SORT_OFFSET + y_visual_diff
+	_lift = lift
 	if _sprite != null:
-		_sprite.offset.y = _base_sprite_offset_y + lift
+		_write_sprite_offset()
 	if is_instance_valid(_shadow):
 		# The shadow sorts 1px north (always behind the character); its own visual
 		# offset is pushed into the shader so its sort Y stays decoupled.
@@ -545,6 +572,13 @@ func _apply_visual_lift(alt: float, y_visual_diff: float) -> void:
 	# lantern off this, and neither has anything to do with whether a shadow
 	# exists. Skipping the hook with the shadow would freeze the camera.
 	_on_visual_lift(lift)
+
+
+# Offset = the authored one + this frame's art offset + the lift. Offset, not
+# position: a child's position would move its y-sort key with the art.
+func _write_sprite_offset() -> void:
+	_sprite.offset = Vector2(_base_sprite_offset_x + _sprite_frame_offset.x,
+			_base_sprite_offset_y + _sprite_frame_offset.y + _lift)
 
 
 # The sprite's frame is written from the movement loop every frame but only
