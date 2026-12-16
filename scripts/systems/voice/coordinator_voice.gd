@@ -20,6 +20,10 @@ extends Node
 
 const GROUP: StringName = &"coordinator_voice"
 
+## Off in the shipping game until the voice is good enough. When off, the node
+## never joins GROUP, so every call_group(GROUP, &"say", ...) is a silent no-op
+## and no player or generator is created. Tune in voice_lab meanwhile.
+@export var enabled: bool = false
 @export var profile: VoiceProfile = preload("res://resources/voices/coordinator.tres")
 @export var bus: StringName = &"SFX"
 @export var volume_db: float = 0.0
@@ -34,6 +38,9 @@ var _drain_left: float = 0.0
 
 
 func _ready() -> void:
+	set_process(false)
+	if not enabled:
+		return
 	add_to_group(GROUP)
 	# ALWAYS: the FTUE speaks while the journal holds the tree paused. The pause
 	# menu still silences it (_process checks PauseMenu.is_blocking()).
@@ -48,12 +55,11 @@ func _ready() -> void:
 	_player.volume_db = volume_db
 	_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(_player)
-	set_process(false)
 
 
 ## Say `text` now, cutting off whatever was being said.
 func say(text: String) -> void:
-	if profile == null or text.strip_edges().is_empty():
+	if not enabled or _player == null or profile == null or text.strip_edges().is_empty():
 		return
 	var lang: StringName = &"es" if TranslationServer.get_locale().begins_with("es") else &"en"
 	_synth.start(VoicePlan.build(text, lang, profile), profile)
@@ -68,6 +74,8 @@ func say(text: String) -> void:
 
 func stop() -> void:
 	_synth.stop()
+	if _player == null:
+		return
 	if _player.playing:
 		_player.stop()
 	set_process(false)

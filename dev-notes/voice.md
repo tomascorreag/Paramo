@@ -5,7 +5,12 @@ real-ish vowels and consonants, Spanish or English rules by locale, pitch rising
 on a yes/no question and falling on a statement. It is synthesized live; nothing
 is recorded or baked.
 
-Spoken today: plant identification (`ActionInspect.execute`) and the three FTUE
+**Disabled in the shipping game (Dec 2026)** until it reaches the quality bar:
+`CoordinatorVoice.enabled` defaults to `false`, so the node never joins
+`GROUP`, creates no player, and both call sites below are silent no-ops. Set
+`enabled = true` on the node in `gameplay_base.tscn` to hear it in-game.
+
+Wired (when enabled): plant identification (`ActionInspect.execute`) and the three FTUE
 narrative lines (`TutorialController._show_step`). Both call
 `get_tree().call_group(CoordinatorVoice.GROUP, &"say", text)`, with the exact
 string shown on screen.

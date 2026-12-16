@@ -121,6 +121,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - A Container resets a child's `rotation` and `scale` every layout pass; wrap a rotated glyph in a plain `Control`.
 
 **Voice** ([voice](dev-notes/voice.md))
+- **Off in the shipping game** (`CoordinatorVoice.enabled = false`, not at quality yet): the node never joins its group, so every `say` is a no-op. Flip it in `gameplay_base.tscn` to hear it.
 - The coordinator speaks live: `CoordinatorVoice` (group `coordinator_voice`, `say(text)`) synthesizes tract-lite (Pink Trombone's glottis + tract shaper over a 6-section waveguide at 12 kHz, same tube length as the old 8 at 16 kHz) into an `AudioStreamGenerator`. 17.3 ms of GDScript per second of speech on the reference desktop (RTX 3080), 2.4× faster than the old 16 kHz synth on the same machine (41.3), same signal to −146 dB. Full Pink Trombone is ~490 ms and cannot.
 - `scripts/systems/voice/` is a port of `voice_lab/js`; `test_voice.gd` holds it to the lab's plan for every voiced line. Tune in the lab, copy into `resources/voices/coordinator.tres`, re-run `make_fixture.mjs`.
 - The generator plays as STREAM on web (sample mode can't play one); clean playback on the threadless web build is SPIKE-GATED. Never render lines into runtime `AudioStreamWAV`s: they leak on web.
