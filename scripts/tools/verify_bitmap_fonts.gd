@@ -24,6 +24,7 @@ const EXTRA := "0123456789 .,:;!?¡¿'\"()-+/%·×—–…ÁÉÍÓÚÜÑáéí�
 const FACES: Array[Dictionary] = [
 	{"ttf": "res://assets/fonts/Tiny5-Regular.ttf", "bmp": "res://assets/fonts/bitmap/tiny5_8.res", "sizes": [8, 16]},
 	{"ttf": "res://assets/fonts/FantasticBoogaloo-GDlq.ttf", "bmp": "res://assets/fonts/bitmap/fantastic_boogaloo_16.res", "sizes": [16]},
+	{"ttf": "res://assets/fonts/Workbench-Regular.ttf", "bmp": "res://assets/fonts/bitmap/workbench_16.res", "sizes": [16]},
 ]
 const SCALES: Array[int] = [1, 4]
 const PAGE_LINES := 48

@@ -102,7 +102,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 
 **Fauna** ([fauna](dev-notes/fauna.md))
 - Presentation only: animals trample and eat nothing and are not in the sim. `FaunaSpawner` plans homes on `objects_planned` (own rng stream, never the object stream) and spawns on `generation_finished`; abundance is `AnimalSpeciesData` × `EcosystemProfile.fauna_scale`.
-- Activity is per species: hour keyframes per wet/dry season × a rain multiplier = the fraction out; each animal has a fixed threshold, walks home and fades out below it. The conejo's curves are from one camera-trap paper on *S. andinus* near Quito; rain defaults to ×0.75 for every species; the conejo's ×0.3 follows one cottontail study where rain "drastically reduced activity" (direction sourced, value a design choice).
+- Activity is per species: hour keyframes per wet/dry season × a rain multiplier = the fraction out; each animal has a fixed threshold. Animals appear and vanish only outside the camera's view (`FaunaSpawner.view_rect`): no burrow art, so one going in on screen walks out of view first, and one whose home is on screen waits to come out. The conejo's curves are from one camera-trap paper on *S. andinus* near Quito; rain defaults to ×0.75 for every species; the conejo's ×0.3 follows one cottontail study where rain "drastically reduced activity" (direction sourced, value a design choice).
 - A sheet drawn travelling is baked to root motion: the art plays around a fixed root, `MotionSheetWalker` moves the root by the baked per-frame travel, so the drawn pixel is the artist's. A step ends on whole cycles, not distance (a hop's last frame is already landed); a cell must be a whole number of cycles.
 
 **Journal** ([journal](dev-notes/journal.md))
@@ -110,6 +110,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - Polaroids are not drawn in the page; they are `JournalPhotoFloat`s over `BookArt` bent by `photo_warp.gdshader`, and exempt from the palette audit.
 - Pages turn by their bent corners (`JournalPageCorners`), one fore-edge tab jumps to the other spread (`JournalForeEdge`), right-clicking a shop plant opens its page. With nothing identified the bitácora is closed (`FieldJournal.has_bitacora()`); `browsable_changed` is what tells the tab and corners about a find.
 - The warp-block rule is about ink, not node tops: a run of height h spans `ceil(h/block)` blocks (`JournalBlocks`). `header_gap_px` is a request that snaps to a clean row. Measure with `audit_page_blocks.gd` before re-laying-out a page.
+- The bitácora warps on 8-row blocks (one tight Tiny5 line each), the run spread on 18: `FieldJournal._apply_spread` sets each page's `row_block_px` from the shown sections' `block_px`. Type must cross the fewest seams it can; the growth stages may cross one more, so they sit centred on one line.
 - The journal's ink is a constant-interpolation gradient map, because a desaturate or a modulate invents off-palette colours.
 - The book fits any window down to 1 device px per texel: `FieldJournal.fit_to` scales `Book` by M/N, M the largest whole scale ≤ the world's N at which `FIT_RECT` (tabs + cover) fits. Exact under CANVAS_ITEMS; `get_global_rect()` ignores that scale, so screen-space readers use `get_global_transform_with_canvas()`.
 - `toggle_journal` is Space, which the language gate also answers; the journal ignores it until the run is active and the cinematic is gone.
@@ -188,7 +189,7 @@ Every RGB value authored in this project (styleboxes, shader globals, `ColorRect
 
 **Icons:** every glyph is a `.tres` under `assets/sprites/UX/icons/` (`AtlasTexture` static, `AnimatedTexture` animated, one file per shared glyph), named by the glyph not the action. Consumers take a `Texture2D`; no `Rect2` regions at the call site. `AnimatedTexture.current_frame` is shared by reference: lockstep playback unless `.duplicate()`d.
 
-**Font sizes** must be a multiple of the face's native em (Tiny5 8, FantasticBoogaloo 16). The shipped fonts are fixed-size bitmap bakes of the TTFs (`assets/fonts/bitmap/`, `bake_bitmap_fonts.gd`), because the web engine has no FreeType: any other size snaps to a lower multiple, nothing may load a TTF at runtime, and text has no outlines or kerning. Re-bake and run `verify_bitmap_fonts.gd` after touching a TTF ([web-engine](dev-notes/web-engine.md)).
+**Font sizes** must be a multiple of the face's native em (Tiny5 8, FantasticBoogaloo 16, Workbench 16 for the bitácora's species names). The shipped fonts are fixed-size bitmap bakes of the TTFs (`assets/fonts/bitmap/`, `bake_bitmap_fonts.gd`), because the web engine has no FreeType: any other size snaps to a lower multiple, nothing may load a TTF at runtime, and text has no outlines or kerning. Re-bake and run `verify_bitmap_fonts.gd` after touching a TTF ([web-engine](dev-notes/web-engine.md)).
 
 ## Web export and GitHub Pages
 

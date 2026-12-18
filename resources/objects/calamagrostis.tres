@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://dyouoi0c5lbbx" path="res://assets/sprites/flora/photos/calamagrostis_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://bsitxqt3logs7" path="res://assets/sprites/flora/photos/calamagrostis_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://b6j3bww8r8arb" path="res://assets/sprites/flora/photos/calamagrostis.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://c2wx2sls1dq47" path="res://assets/sprites/flora/photos/calamagrostis_live.png" id="photo_live"]
 
 [resource]
 script = ExtResource("1")

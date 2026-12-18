@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://b078o4g76ghhm" path="res://assets/sprites/flora/photos/chusquea_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://br71sik4mukv3" path="res://assets/sprites/flora/photos/chusquea_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://1he6hlkjo3gp" path="res://assets/sprites/flora/photos/chusquea.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://cc6ldkr6gk87c" path="res://assets/sprites/flora/photos/chusquea_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmb472w7xj1fb" path="res://resources/materials/wind_chusquea.tres" id="wind"]
 
 [resource]

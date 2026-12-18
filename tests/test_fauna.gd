@@ -210,28 +210,64 @@ func test_rain_scales_activity() -> void:
 	assert_lt(CONEJO.activity(3.0, true, 0.5), dry_night)
 
 
-func test_goes_home_and_hides_when_activity_drops() -> void:
+## A world rect of `half` px either side of `cell`'s centre: a stand-in camera.
+func _view_on(pf: Pathfinder, cell: Vector2i, half: Vector2) -> Rect2:
+	var c: Vector2 = pf.cell_to_world(cell)
+	return Rect2(c - half, half * 2.0)
+
+
+func test_unseen_animal_goes_in_where_it_stands() -> void:
 	var a: Animal = _world(12)[0]
 	for _i in 60 * 8:
 		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0)
 	assert_true(a.visible)
-	for _i in 60 * 15:
-		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0)
+	a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0)   # empty view: nobody watching
 	assert_eq(a.state, Animal.State.HIDDEN)
 	assert_false(a.visible)
-	assert_eq(a.current_cell, a.home_cell, "it went into its own burrow")
 
 
-func test_a_hidden_animal_ignores_the_player_and_emerges_when_active() -> void:
-	var a: Animal = _world(12)[0]
+func test_seen_animal_walks_out_of_view_before_it_goes_in() -> void:
+	var w := _world(30)
+	var a: Animal = w[0]
+	var pf: Pathfinder = w[1]
+	var view := _view_on(pf, a.home_cell, Vector2(80, 40))
+	assert_true(a.cell_seen(a.home_cell, view), "home is on screen")
+	var steps := 0
+	while a.is_out() and steps < 60 * 30:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0, view)
+		if not a.visible:
+			assert_false(a.cell_seen(a.current_cell, view), "vanished in view")
+		steps += 1
+	assert_eq(a.state, Animal.State.HIDDEN, "found a way out of view")
+	assert_false(a.cell_seen(a.current_cell, view))
+	assert_ne(a.current_cell, a.home_cell, "home was on screen, so not at home")
+
+
+func test_hidden_animal_waits_while_its_home_is_on_screen() -> void:
+	var w := _world(30)
+	var a: Animal = w[0]
+	var pf: Pathfinder = w[1]
+	var view := _view_on(pf, a.home_cell, Vector2(80, 40))
 	a.hide_now()
-	a.tick(1.0 / 60.0, a.current_cell + Vector2i(1, 0), 0.0)
-	assert_eq(a.state, Animal.State.HIDDEN)
-	a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0)
+	for _i in 60 * 5:
+		a.tick(1.0 / 60.0, a.current_cell + Vector2i(1, 0), 1.0, view)
+	assert_eq(a.state, Animal.State.HIDDEN, "no popping out on screen")
+	var away := _view_on(pf, Vector2i(0, 0), Vector2(40, 20))
+	a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0, away)
 	assert_true(a.is_out())
-	for _i in 60:
-		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0)
-	assert_almost_eq(a.modulate.a, 1.0, 0.001, "faded fully in")
+	assert_true(a.visible)
+	assert_eq(a.current_cell, a.home_cell, "comes out of its own burrow")
+
+
+func test_cornered_in_view_it_stays_out_rather_than_vanish() -> void:
+	var w := _world(8)
+	var a: Animal = w[0]
+	var pf: Pathfinder = w[1]
+	var view := _view_on(pf, a.home_cell, Vector2(400, 200))   # whole world
+	for _i in 60 * 10:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0, view)
+		assert_true(a.visible)
+	assert_true(a.is_out())
 
 
 func test_hysteresis_keeps_an_animal_out_near_its_threshold() -> void:

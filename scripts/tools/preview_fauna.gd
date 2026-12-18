@@ -136,11 +136,37 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 	var row := "out by hour:"
 	var best_hour := 0
 	var best := -1
+	# Look at one rabbit's home for the whole sweep, so the in-view rules are
+	# actually exercised (the player's camera rarely has a burrow in frame).
+	# The loop runs no engine frames, so no camera rewrites this meanwhile.
+	var pf := root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
+	var watched: Animal = live[0]
+	var hw: Vector2 = pf.cell_to_world(watched.home_cell)
+	hw.y -= pf.altitude_center(watched.home_cell) * Pathfinder.HALF_STEP_PX
+	var saved_xf: Transform2D = root.canvas_transform
+	root.canvas_transform = Transform2D(0.0, root.get_visible_rect().size * 0.5 - hw)
+	var flips := 0
+	var flips_seen := 0
+	var seen_frames := 0
+	var was: Array[bool] = []
+	for a in live:
+		was.append(a.visible)
 	for h in 24:
 		clock.call(&"set_time", (h + 0.5) / 24.0)
 		var out := 0
 		for _i in 20 * 60:
 			spawner.call(&"tick", 1.0 / 60.0)
+			# Every appearance and disappearance must happen out of view.
+			var view: Rect2 = spawner.call(&"view_rect")
+			for k in live.size():
+				var a: Animal = live[k]
+				if a.visible and a.cell_seen(a.current_cell, view):
+					seen_frames += 1
+				if a.visible != was[k]:
+					was[k] = a.visible
+					flips += 1
+					if a.cell_seen(a.current_cell, view):
+						flips_seen += 1
 		for a in live:
 			if a.is_out():
 				out += 1
@@ -149,6 +175,11 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 			best = out
 			best_hour = h
 	print(row)
+	root.canvas_transform = saved_xf
+	print("appear/vanish: %d, of them in view: %d; animal-frames in view: %d (watching %s)"
+			% [flips, flips_seen, seen_frames, watched.home_cell])
+	if flips_seen > 0:
+		push_error("preview_fauna: an animal appeared or vanished on screen.")
 	clock.call(&"set_time", (best_hour + 0.5) / 24.0)
 	for _i in 20 * 60:
 		spawner.call(&"tick", 1.0 / 60.0)

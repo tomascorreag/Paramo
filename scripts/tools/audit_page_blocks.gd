@@ -198,7 +198,7 @@ func _audit_section(section: Control, block: int) -> int:
 		var h: int = run["height"]
 		var spans: int = JournalBlocks.spans(top, h, block)
 		var least: int = JournalBlocks.min_spans(h, block)
-		var clean: bool = spans <= least
+		var clean: bool = spans <= least + int(run.get("spare_seams", 0))
 		if not clean:
 			bad += 1
 		print("      %-18s ink %2d rows at %3d  spans %d (min %d) slack %2d  %s"

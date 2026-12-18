@@ -9,17 +9,19 @@ extends SceneTree
 # size the journal's bitacora page prints them at, and writes them as PNGs
 # under assets/sprites/flora/photos/. The page prints them AS PHOTOGRAPHS —
 # a polaroid stuck into the notebook — over the book at window resolution
-# (JournalPhotoFloat), so the bake is FOUR TIMES the polaroid's 54x54 logical
-# window: 216x216, one texture pixel per physical pixel at the 4x upscale. The
-# JPGs themselves are reference material and are excluded from the export.
+# (JournalPhotoFloat), so the bake keeps the SOURCE resolution: 256x256, the
+# size of the JPGs, which is at least one texture pixel per physical pixel of
+# the polaroid's 48x48 logical window up to the 5x upscale (240 px). The JPGs
+# themselves are reference material and are excluded from the export.
 #
 # Two PICTURES per species, two copies each: `<id>.png` is the herbarium
 # sheet (`<id>_dry.jpg`) and `<id>_live.png` the field photograph
 # (`<id>_live.jpg`); `<id>_palette.png` and `<id>_live_palette.png` are the
 # same pixels SNAPPED to the nearest of the 33 palette2 entries (nearest by
-# RGB distance; no dithering). The page currently shows the palette ones — an
-# experiment in whether a photograph can sit in the palette without becoming
-# an ink print — and `PlantObjectData.photo` / `photo_live` say which.
+# RGB distance; no dithering). The page shows the PLAIN ones (decided
+# 2026-12-16: the photographs stay photographs); the palette copies are the
+# rejected experiment, kept only because this tool still writes them.
+# `PlantObjectData.photo` / `photo_live` say which is shown.
 #
 # A species with no field photo (E. barclayana: GBIF holds twelve
 # observations with images and every one is CC BY-NC) gets a DETAIL of its
@@ -47,10 +49,10 @@ extends SceneTree
 #
 # Usage:
 #   godot --headless --script res://scripts/tools/bake_flora_photos.gd
-#   godot --headless --script res://scripts/tools/bake_flora_photos.gd -- --size 216x216
+#   godot --headless --script res://scripts/tools/bake_flora_photos.gd -- --size 256x256
 #
 # Args:
-#   --size <WxH>   print size (default 216x216)
+#   --size <WxH>   print size (default 256x256)
 #   --in  <dir>    source directory (default res://assets/photos/flora)
 #   --out <dir>    output directory (default res://assets/sprites/flora/photos)
 #
@@ -68,7 +70,7 @@ const DETAIL_FRACTION: float = 0.5
 
 func _initialize() -> void:
 	var args := _parse_args()
-	var size := _parse_size(String(args.get("size", "216x216")))
+	var size := _parse_size(String(args.get("size", "256x256")))
 	var in_dir: String = args.get("in", DEFAULT_IN)
 	var out_dir: String = args.get("out", DEFAULT_OUT)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
@@ -214,7 +216,7 @@ static func _snap_to_palette(img: Image, palette: Array[Color]) -> Image:
 static func _parse_size(s: String) -> Vector2i:
 	var parts := s.to_lower().split("x")
 	if parts.size() != 2:
-		return Vector2i(216, 216)
+		return Vector2i(256, 256)
 	return Vector2i(maxi(1, int(parts[0])), maxi(1, int(parts[1])))
 
 

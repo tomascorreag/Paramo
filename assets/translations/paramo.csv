@@ -24,17 +24,18 @@ JOURNAL_TAB_RUN,resources,recursos
 JOURNAL_TAB_BITACORA,bitacora,bitácora
 JOURNAL_VAL_WHERE,in {0},en {0}
 JOURNAL_VAL_AND, and , y 
+JOURNAL_VAL_WHERE_ALL,on every páramo,en todos los páramos
 JOURNAL_VAL_ALTITUDE,{0}-{1} m,{0}-{1} m
-JOURNAL_VAL_HEIGHT,up to {0} m tall,hasta {0} m de alto
+JOURNAL_VAL_HEIGHT,up to {0} m tall,llega a {0} m
 JOURNAL_VAL_WATER_NEAR,near water,junto al agua
 JOURNAL_VAL_WATER_DRY,dry ground,suelo seco
 JOURNAL_VAL_WATER_ANY,any ground,cualquier suelo
 JOURNAL_VAL_TRAMPLE_FRAGILE,fragile underfoot,frágil al pisoteo
 JOURNAL_VAL_TRAMPLE_STURDY,sturdy underfoot,firme al pisoteo
 JOURNAL_VAL_TRAMPLE_TOUGH,tough underfoot,resiste el pisoteo
-JOURNAL_VAL_GROWTH_FAST,fast growth,crecimiento rápido
-JOURNAL_VAL_GROWTH_STEADY,steady growth,crecimiento constante
-JOURNAL_VAL_GROWTH_SLOW,slow growth,crecimiento lento
+JOURNAL_VAL_GROWTH_FAST,fast growth,crece rápido
+JOURNAL_VAL_GROWTH_STEADY,steady growth,crece parejo
+JOURNAL_VAL_GROWTH_SLOW,slow growth,crece lento
 ECOSYSTEM_CHINGAZA,chingaza,chingaza
 ECOSYSTEM_GUERRERO,guerrero,guerrero
 ECOSYSTEM_NEVADOS,nevados,nevados

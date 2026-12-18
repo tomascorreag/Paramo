@@ -131,13 +131,38 @@ Each animal draws a threshold in [0, 1) at spawn and is out while activity
 exceeds it, so the fraction out IS the activity value and each individual
 keeps a stable temperament instead of re-rolling every frame. Out → in needs
 activity to fall 0.05 below the threshold (hysteresis), so live rain noise
-cannot bob it in and out. Going in: walk home, fade 0.5 s, `HIDDEN`; coming
-out: fade in where it went down. The fade is `modulate.a` on the body and
-`shadow_color.a` on the shadow, because `DayNightSceneController` owns the
-shadow's `shadow_opacity` and `visible`. Spawning at a sleeping hour starts
-the animal hidden. `FaunaSpawner.environment()` reads `TimeManager`,
+cannot bob it in and out. `FaunaSpawner.environment()` reads `TimeManager`,
 `SeasonManager.current_profile().is_dry` and the day/night controller's rain
 by node path, computed once per species per frame.
+
+### Appearing and disappearing: off screen only
+
+There is no burrow art, so a rabbit dissolving in view reads as a glitch.
+An animal only appears or vanishes outside the camera's world rect
+(`FaunaSpawner.view_rect()`: the viewport's canvas transform, not a camera
+node, grown by 32 px; cells tested with the altitude lift, as in
+`TutorialController._cell_screen_uv`).
+
+- **Going in:** the moment it wants in and its cell is out of view, it is
+  gone, wherever it stands. In view, it walks home if home is out of view,
+  else to the cheapest-to-reach out-of-view cell within walk cost 14, and
+  vanishes as soon as it is out of view. Nothing in reach: it stays out and
+  retries every 2 s. While heading in it ignores the player.
+- **Coming out:** only at its home cell, only while home is out of view.
+  With home on screen it waits, so the fraction out lags the curve while
+  the player stands near a burrow.
+- At generation everything is behind the loading screen, so spawn sets
+  state directly.
+- Hiding sets `visible` on the animal and `shadow_color.a` = 0 on its
+  shadow: the shadow is a sibling, and `DayNightSceneController` owns its
+  `visible` and `shadow_opacity`.
+
+Check: `preview_fauna` aims the view at one rabbit's home through a
+24-hour sweep and errors if any appearance or disappearance is in view.
+Measured (level1, wet season): 9 of 9 out of view, with 5027 animal-frames
+in view during the sweep; a run whose watched rabbit never came out
+exercises nothing, so read the in-view count. GUT holds the same rules on a
+synthetic view (`test_fauna.gd`).
 
 ### Conejo values
 
@@ -179,7 +204,7 @@ to 16:00.
 ### Not modelled
 
 - Diet (leaves, twigs, bark), the páramo eagle as predator, salt.
-- Burrows are the home cell, not a drawn burrow; going in is a fade.
+- Burrows are the home cell, not a drawn burrow; going in happens off screen.
 - The game's seasons are wet/dry alternating, not Quito's calendar, so the
   paper's seasons map onto `SeasonProfile.is_dry` directly.
 - No journal/bitácora entry, no inspect.

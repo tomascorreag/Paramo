@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://bm02xpid3ks8g" path="res://assets/sprites/flora/photos/espeletia_barclayana_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://cbbknuuxrdgp4" path="res://assets/sprites/flora/photos/espeletia_barclayana_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://b6t0rnw1dbpip" path="res://assets/sprites/flora/photos/espeletia_barclayana.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://p6ycvcyi3307" path="res://assets/sprites/flora/photos/espeletia_barclayana_live.png" id="photo_live"]
 
 [resource]
 script = ExtResource("1")

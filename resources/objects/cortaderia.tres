@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://bbhy3w2fmf524" path="res://assets/sprites/flora/photos/cortaderia_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://baoyi22fyhgqn" path="res://assets/sprites/flora/photos/cortaderia_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://ctvjh8eupw26" path="res://assets/sprites/flora/photos/cortaderia.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://c1q2fwrmve4o0" path="res://assets/sprites/flora/photos/cortaderia_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmb5fyxqgkjfb" path="res://resources/materials/wind_cortaderia.tres" id="wind"]
 
 [resource]

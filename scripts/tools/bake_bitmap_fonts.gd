@@ -27,6 +27,11 @@ const FACES: Array[Dictionary] = [
 		"dst": "res://assets/fonts/bitmap/tiny5_8.res"},
 	{"src": "res://assets/fonts/FantasticBoogaloo-GDlq.ttf", "em": 16,
 		"dst": "res://assets/fonts/bitmap/fantastic_boogaloo_16.res"},
+	# The bitácora's species names, set at 16. Baked at 16, not at its 8 px
+	# design grid doubled: rasterised at 8 the face's rounded pixels merged and
+	# its advances rounded unevenly (measured on the page: "Cor tadera").
+	{"src": "res://assets/fonts/Workbench-Regular.ttf", "em": 16,
+		"dst": "res://assets/fonts/bitmap/workbench_16.res"},
 ]
 
 

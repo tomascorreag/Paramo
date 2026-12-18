@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://b58fhh1dy7xqa" path="res://assets/sprites/flora/photos/frailejon_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://do1vhk1enq1iy" path="res://assets/sprites/flora/photos/frailejon_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://cy71kyyj2k4gj" path="res://assets/sprites/flora/photos/frailejon.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://dbakp6fpfaonm" path="res://assets/sprites/flora/photos/frailejon_live.png" id="photo_live"]
 
 [resource]
 script = ExtResource("1")

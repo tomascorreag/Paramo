@@ -32,6 +32,10 @@ extends Node
 
 const GROUP_NAME: StringName = &"fauna_spawner"
 const SEED_XOR_FAUNA: int = 0x0FA0A0A1
+## World px past the screen edge that still count as seen: an animal's sprite
+## and shadow reach past its cell centre, and a cell straddling the edge must
+## not pop.
+const VIEW_MARGIN_PX: float = 32.0
 
 @export var enabled: bool = true
 @export var species: Array[AnimalSpeciesData] = [
@@ -139,13 +143,14 @@ func tick(delta: float) -> void:
 		player_cell = _player.current_cell
 	# Activity once per species per frame, not per animal.
 	var env := environment()
+	var view := view_rect()
 	_activity.clear()
 	for a in _live:
 		var act: Variant = _activity.get(a.species)
 		if act == null:
 			act = a.species.activity(env.x, env.y > 0.5, env.z)
 			_activity[a.species] = act
-		a.tick(delta, player_cell, act)
+		a.tick(delta, player_cell, act, view)
 
 
 ## (hour 0..24, 1 if the season is dry else 0, rain intensity 0..1).
@@ -153,6 +158,21 @@ func tick(delta: float) -> void:
 ## autoload name: naming them would make this script fail to compile inside a
 ## --script tool (report_fauna builds a FaunaSpawner), see dev-notes/visitors.md.
 ## Missing pieces fall back to noon, dry, no rain.
+## The world rect the camera shows, grown by VIEW_MARGIN_PX. From the
+## viewport's canvas transform, not a camera node, so it holds for whichever
+## camera is current (TutorialController._cell_screen_uv does the same).
+func view_rect() -> Rect2:
+	var vp := get_viewport()
+	if vp == null:
+		return Rect2()
+	var size: Vector2 = vp.get_visible_rect().size
+	if size.x <= 0.0 or size.y <= 0.0:
+		return Rect2()
+	var inv := vp.get_canvas_transform().affine_inverse()
+	var r := Rect2(inv * Vector2.ZERO, Vector2.ZERO).expand(inv * size)
+	return r.grow(VIEW_MARGIN_PX)
+
+
 func environment() -> Vector3:
 	var hour: float = 12.0
 	var dry: float = 1.0

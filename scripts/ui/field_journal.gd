@@ -441,6 +441,19 @@ func show_spread(name_: StringName) -> void:
 
 
 func _apply_spread() -> void:
+	# Each page warps on the block its spread's sections ask for (the run
+	# spread's 18, the bitácora's 8-row lines), set BEFORE visibility flips: a
+	# section re-places anything that copies the page's warp when it is shown.
+	for page_name: String in ["PageLeft", "PageRight"]:
+		var page := get_node_or_null("Book/BookArt/Pages/%s" % page_name) as PageWarp
+		var content := get_node_or_null("Book/BookArt/Pages/%s/SubViewport/Content" % page_name)
+		if page == null or content == null:
+			continue
+		for child: Node in content.get_children():
+			var sp: Variant = child.get(&"spread")
+			if sp != null and StringName(sp) == _spread and child.get(&"block_px") != null:
+				page.row_block_px = float(child.get(&"block_px"))
+				break
 	for c: Control in _sections:
 		if is_instance_valid(c):
 			c.visible = StringName(c.get(&"spread")) == _spread

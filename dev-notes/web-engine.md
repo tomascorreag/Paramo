@@ -69,7 +69,8 @@ overlay loses its outline.
 ## Fonts: bitmap bakes
 
 `assets/fonts/bitmap/tiny5_8.res` and `fantastic_boogaloo_16.res` are what the theme
-and the journal use. `scripts/tools/bake_bitmap_fonts.gd` writes them from the TTFs:
+and the journal use; `workbench_16.res` sets the bitácora's species names, and
+`tiny5_8_tight.tres` is a `FontVariation` over the Tiny5 bake (-1 row of spacing). `scripts/tools/bake_bitmap_fonts.gd` writes them from the TTFs:
 every glyph the face has, rasterised once at the face's em, fixed-size with
 integer-only scaling. Fixed-size fonts skip the display's oversampling, so the text
 server never asks for a size that was not baked. The TTFs stay in the repo as the

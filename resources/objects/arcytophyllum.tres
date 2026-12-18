@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/arcytophyllum_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/arcytophyllum_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/arcytophyllum_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://cm64gxsts7bbw" path="res://assets/sprites/flora/photos/arcytophyllum_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://ye6b5ckrkjyw" path="res://assets/sprites/flora/photos/arcytophyllum_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://c0yqkeuy4ykwc" path="res://assets/sprites/flora/photos/arcytophyllum.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://cpyhvvo3vyri1" path="res://assets/sprites/flora/photos/arcytophyllum_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmb3ij4br6rfb" path="res://resources/materials/wind_arcytophyllum.tres" id="wind"]
 
 [resource]

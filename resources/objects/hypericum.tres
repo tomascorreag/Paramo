@@ -5,8 +5,8 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://c2ahpwtgleffw" path="res://assets/sprites/flora/photos/hypericum_palette.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://d143e8wvfr301" path="res://assets/sprites/flora/photos/hypericum_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://berx8gfedslfb" path="res://assets/sprites/flora/photos/hypericum.png" id="photo"]
+[ext_resource type="Texture2D" uid="uid://bek6w1kh3l33d" path="res://assets/sprites/flora/photos/hypericum_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmcbpwi8lirfb" path="res://resources/materials/wind_hypericum.tres" id="wind"]
 
 [resource]

@@ -5,7 +5,7 @@ extends SceneTree
 ## renders the pair that species is in.
 ##
 ## What to look for, i.e. the failures it exists to catch:
-##   - Every line of type must nest in an 18-row warp block: no letter sheared
+##   - Every line of type must nest in its warp block (8 rows on this spread): no letter sheared
 ##     across a step, no isolated 1px bar floating over a line. The fun facts
 ##     WRAP, so a Spanish fact one line longer than its English one is the
 ##     first thing that will land on a seam — render both locales.
@@ -55,6 +55,14 @@ var _hires: bool = false
 ## One of tl/tr/bl/br: render that page corner lifted, as under the pointer.
 var _corner: String = ""
 var _tab: bool = false
+## Font trials: a TTF loaded at runtime (desktop has FreeType; the web build
+## does not, so a chosen face still needs bake_bitmap_fonts.gd) put on both
+## species plates. Preview only.
+var _title_font: Font = null
+var _title_size: int = 0
+var _body_font_path: String = ""
+var _body_font: Font = null
+var _body_size: int = 0
 var _vp: SubViewport
 var _vp_hires: SubViewport
 var _journal_hires: CanvasLayer
@@ -94,6 +102,20 @@ func _initialize() -> void:
 			"--corner":
 				if i + 1 < argv.size():
 					_corner = argv[i + 1].to_lower()
+			"--title-font":
+				if i + 1 < argv.size():
+					_title_font = _load_pixel_ttf(argv[i + 1], 0)
+			"--title-size":
+				if i + 1 < argv.size():
+					_title_size = int(argv[i + 1])
+			"--body-font":
+				if i + 1 < argv.size():
+					_body_font_path = argv[i + 1]
+			"--body-size":
+				if i + 1 < argv.size():
+					_body_size = int(argv[i + 1])
+	if not _body_font_path.is_empty():
+		_body_font = _load_pixel_ttf(_body_font_path, maxi(_body_size, 8))
 	if not _out_dir.ends_with("/"):
 		_out_dir += "/"
 	DirAccess.make_dir_recursive_absolute(_out_dir)
@@ -123,6 +145,7 @@ func _initialize() -> void:
 		return
 	_journal = packed.instantiate() as CanvasLayer
 	_vp.add_child(_journal)
+	_apply_fonts(_journal)
 	if _hires:
 		# A second copy of the book under a 4x canvas transform — what the
 		# window does at 1080p. CanvasLayer.transform scales everything under
@@ -142,6 +165,45 @@ func _initialize() -> void:
 		_journal_hires = packed.instantiate() as CanvasLayer
 		_journal_hires.transform = Transform2D().scaled(Vector2(PIXEL_SCALE, PIXEL_SCALE))
 		_vp_hires.add_child(_journal_hires)
+		_apply_fonts(_journal_hires)
+
+
+# A TTF set like the shipped bitmap bakes: no antialiasing, no hinting, no
+# subpixel positioning. With `line_px` > 0 the face is padded at the bottom to
+# at least that many rows, so a face with a shorter line box still advances on
+# the 9-row grid the plate's layout assumes.
+static func _load_pixel_ttf(path: String, line_px: int) -> Font:
+	var ff := FontFile.new()
+	if ff.load_dynamic_font(path) != OK:
+		push_error("preview_bitacora: could not load font %s" % path)
+		return null
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	ff.hinting = TextServer.HINTING_NONE
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	ff.generate_mipmaps = false
+	if line_px <= 0:
+		return ff
+	var fv := FontVariation.new()
+	fv.base_font = ff
+	return fv
+
+
+func _apply_fonts(j: CanvasLayer) -> void:
+	for plate_name: String in ["SpeciesPlateLeft", "SpeciesPlateRight"]:
+		var plate := j.find_child(plate_name, true, false) as JournalSpeciesPlate
+		if plate == null:
+			continue
+		if _title_font != null:
+			plate.name_font = _title_font
+		if _title_size > 0:
+			plate.name_font_size = _title_size
+		if _body_font != null:
+			var sz: int = _body_size if _body_size > 0 else plate.font_size
+			var fv := _body_font as FontVariation
+			if fv != null:
+				fv.spacing_bottom = maxi(0, 9 - int(ceilf(fv.get_height(sz))) + fv.spacing_bottom)
+			plate.font_size = sz
+			plate.font = _body_font
 
 
 func _install_autoloads() -> void:
@@ -319,7 +381,7 @@ func _capture(name_: String) -> void:
 		var plate := _journal.get_node(path)
 		for r: Dictionary in plate.call(&"ink_runs"):
 			runs += 1
-			if not JournalBlocks.is_clean(r["top"], r["height"], 18):
+			if not JournalSpeciesPlate.run_is_clean(r, int(plate.get(&"block_px"))):
 				dirty += 1
 	var pair: Array = _journal.call(&"page_species")
 	print("  %-24s + %-24s %d runs, %d seam crossings"

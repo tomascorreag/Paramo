@@ -16,6 +16,8 @@
 [ext_resource type="Texture2D" uid="uid://coe5b20mflg00" path="res://assets/sprites/UX/icons/water_small.tres" id="14_water"]
 [ext_resource type="Texture2D" uid="uid://beyudk1uthn0j" path="res://assets/sprites/UX/icons/money_small.tres" id="15_money"]
 [ext_resource type="FontFile" path="res://assets/fonts/bitmap/tiny5_8.res" id="16_tiny5"]
+[ext_resource type="FontVariation" path="res://assets/fonts/bitmap/tiny5_8_tight.tres" id="16_tiny5_tight"]
+[ext_resource type="FontFile" path="res://assets/fonts/bitmap/workbench_16.res" id="11_workbench"]
 [ext_resource type="Script" uid="uid://cdnm8m3obine8" path="res://scripts/ui/journal_known_set.gd" id="17_known"]
 [ext_resource type="Script" uid="uid://cuhv3wpitx6uo" path="res://scripts/ui/journal_shop_input.gd" id="17_shop"]
 [ext_resource type="Shader" uid="uid://csf5f2xufxrdy" path="res://assets/shaders/journal_ink.gdshader" id="18_inksh"]
@@ -268,8 +270,8 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("28_plate")
 ecosystems = Array[ExtResource("28_liebb")]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
-font = ExtResource("16_tiny5")
-name_font = ExtResource("11_title")
+font = ExtResource("16_tiny5_tight")
+name_font = ExtResource("11_workbench")
 ink_material = SubResource("ShaderMaterial_ink")
 
 [node name="PageRight" type="Control" parent="Book/BookArt/Pages" unique_id=1780670663]
@@ -379,8 +381,9 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("28_plate")
 ecosystems = Array[ExtResource("28_liebb")]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
-font = ExtResource("16_tiny5")
-name_font = ExtResource("11_title")
+font = ExtResource("16_tiny5_tight")
+name_font = ExtResource("11_workbench")
+col_left_px = Vector2i(20, 84)
 ink_material = SubResource("ShaderMaterial_ink")
 
 [node name="SeasonGaugeHolder" type="Control" parent="Book/BookArt/Pages" unique_id=1423454152 node_paths=PackedStringArray("page")]
