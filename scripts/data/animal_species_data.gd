@@ -20,6 +20,8 @@ extends Resource
 ## Stable id, the key in EcosystemProfile.fauna_scale.
 @export var id: StringName = &""
 @export var scientific_name: String = ""
+## Common name, as a translation key.
+@export var name_key: StringName = &""
 @export var scene: PackedScene
 
 @export_group("Abundance")
@@ -77,6 +79,12 @@ extends Resource
 @export var flee_fps_scale: float = 1.6
 ## How far a flight goes, in walk cost.
 @export var flee_radius: float = 6.0
+
+@export_group("Camera trap")
+## Real camera-trap photographs of this species, shown for the pictures a
+## CameraTrap takes of it. Empty = a camera ignores the species. Adding one:
+## scripts/tools/bake_trap_photos.gd.
+@export var trap_photos: Array[TrapPhotoData] = []
 
 
 ## Habitat suitability in [0, 1+bonus] of a ground cell, before shelter.

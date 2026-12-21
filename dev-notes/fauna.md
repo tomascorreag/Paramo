@@ -208,3 +208,34 @@ to 16:00.
 - The game's seasons are wet/dry alternating, not Quito's calendar, so the
   paper's seasons map onto `SeasonProfile.is_dry` directly.
 - No journal/bitácora entry, no inspect.
+
+## Camera trap
+
+`CameraTrap` (`scripts/objects/camera_trap.gd`), a one-cell structure: 30 tokens
+to unlock, 1 to place. It polls `FaunaSpawner.live()` every 0.25 s and
+photographs an animal that is out, within 3 cells (Chebyshev) and 4 half-steps
+of altitude, in any direction; the drawn facing is cosmetic. One picture per
+visit, 15 s between pictures, 12 on the card (the oldest is dropped). Range,
+rest, card size and price are **design values**. It does not block its cell, so
+it needs no traversal validation, and removing it discards its pictures.
+
+`CameraTrapViewer` pauses the tree. Showing a picture marks it seen, and it
+opens on the oldest new one. It scales itself like `FieldJournal.fit_to`: a
+1080p window on a 1440p monitor has a 384x216 view, shorter than its panel.
+
+The glow is additive and **unshaded**, because `CanvasModulate` is the night
+tint and would dim it at the hours the animals are out. MEASURED with
+`preview_camera_trap.gd` (desktop): crop luma +0.08 at noon, +0.06 at 01:00.
+Not yet looked at in a browser; `CanvasItemMaterial` is in the stripped engine.
+
+### The photographs
+
+`AnimalSpeciesData.trap_photos`, real camera-trap frames under a licence that
+allows redistribution; a species with none does not trip the trap. The conejo
+has **one**, so every picture of it is the same frame: searching iNaturalist
+(December 2026) turned up one openly licensed (CC BY) camera-trap frame of
+*S. andinus*, observation 145843278. The others there are CC BY-NC-SA. LILA's
+WCS set has 4,693 rabbit annotations, but every located one is in lowland
+Bolivia or Paraguay (*S. brasiliensis*): the wrong animal. To add one: a row in
+`assets/photos/fauna/sources.csv`, `bake_trap_photos.gd`, a `TrapPhotoData` in
+the species' `.tres` with its credit, and a line in `THIRD-PARTY-NOTICES.md`.

@@ -2,11 +2,19 @@
 
 [ext_resource type="Script" path="res://scripts/data/animal_species_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://scenes/entities/conejo.tscn" id="2_scene"]
+[ext_resource type="Script" path="res://scripts/data/trap_photo_data.gd" id="3_photo"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fauna/photos/conejo_trap_0.png" id="4_trap0"]
+
+[sub_resource type="Resource" id="trap_photo_0"]
+script = ExtResource("3_photo")
+texture = ExtResource("4_trap0")
+credit = "Nicolás Baresch Uribe, CC BY 4.0"
 
 [resource]
 script = ExtResource("1_data")
 id = &"conejo"
 scientific_name = "Sylvilagus apollinaris"
+name_key = &"FAUNA_CONEJO"
 scene = ExtResource("2_scene")
 per_100_suitable_cells = 0.6
 max_per_map = 8
@@ -29,3 +37,4 @@ look_chance = 0.35
 flee_distance = 3
 flee_fps_scale = 1.6
 flee_radius = 6.0
+trap_photos = Array[ExtResource("3_photo")]([SubResource("trap_photo_0")])

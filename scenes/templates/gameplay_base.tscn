@@ -49,6 +49,7 @@
 [ext_resource type="Script" uid="uid://23l2efryxnwu" path="res://scripts/systems/flora_codex.gd" id="42_codex"]
 [ext_resource type="Script" uid="uid://bt42lm88iefif" path="res://scripts/systems/visitor_spawner.gd" id="42_vspawn"]
 [ext_resource type="Script" uid="uid://eog6i2xvsh3i" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
+[ext_resource type="Script" path="res://scripts/ui/camera_trap_viewer.gd" id="44_trap_viewer"]
 [ext_resource type="Script" uid="uid://cagmd7ssbcvfw" path="res://scripts/systems/voice/coordinator_voice.gd" id="44_voice"]
 [ext_resource type="Script" path="res://scripts/systems/fauna_spawner.gd" id="45_fauna"]
 
@@ -325,6 +326,10 @@ hold_duration = 3.0
 [node name="PauseMenu" parent="." unique_id=362185887 instance=ExtResource("33_pause")]
 
 [node name="FieldJournal" parent="." unique_id=744481239 instance=ExtResource("36_journal")]
+
+[node name="CameraTrapViewer" type="CanvasLayer" parent="."]
+layer = 145
+script = ExtResource("44_trap_viewer")
 
 [node name="Tutorial" type="CanvasLayer" parent="." unique_id=1463693502]
 script = ExtResource("43_tutorial")

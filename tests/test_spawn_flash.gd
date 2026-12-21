@@ -118,6 +118,35 @@ func test_species_without_sway_gets_plain_flash_shader() -> void:
 	assert_null(plant.material)
 
 
+func test_discovery_goes_off_once_and_cleans_up() -> void:
+	var plant := _spawn_plant(_shared_wind)
+	plant.play_placed_flash(Vector2.ZERO)
+	assert_eq(_bursts(plant).size(), 0, "planting has no burst")
+	plant.play_discovery_flash()
+	var bursts := _bursts(plant)
+	assert_eq(bursts.size(), 1)
+	var sprite := _sprite_of(plant)
+	assert_eq(bursts[0].position, (sprite.offset + sprite.position).round(),
+		"on the drawn plant, altitude lift included")
+	await wait_seconds(DiscoveryBurst.DURATION + 0.15)
+	assert_eq(_bursts(plant).size(), 0, "freed by its own tween")
+
+
+func test_a_burning_plant_gets_no_burst() -> void:
+	var plant := _spawn_plant(_shared_wind)
+	plant.apply_burn_material()
+	plant.play_discovery_flash()
+	assert_eq(_bursts(plant).size(), 0)
+
+
+func _bursts(plant: Node) -> Array[DiscoveryBurst]:
+	var out: Array[DiscoveryBurst] = []
+	for c: Node in plant.get_children():
+		if c is DiscoveryBurst and not c.is_queued_for_deletion():
+			out.append(c)
+	return out
+
+
 func test_burn_during_flash_wins_and_is_not_restored_over() -> void:
 	var plant := _spawn_plant(_shared_wind)
 	var sprite := _sprite_of(plant)

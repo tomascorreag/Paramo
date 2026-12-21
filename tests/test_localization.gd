@@ -22,7 +22,7 @@ const SCRIPT_DIRS: Array[String] = ["res://scripts/ui", "res://scripts/tools", "
 # Data resources that carry keys. WorldObjectData.name_key is what ActionInspect
 # prints when it identifies a plant, and it is authored per species .tres — so
 # the .tres files are as much a source of copy as a scene is.
-const RESOURCE_DIRS: Array[String] = ["res://resources/objects"]
+const RESOURCE_DIRS: Array[String] = ["res://resources/objects", "res://resources/fauna"]
 
 # A QUOTED UPPER_SNAKE literal — the shape a translation key has in both .tscn
 # and .gd. Unquoted GDScript constants look the same but never match.
@@ -33,7 +33,7 @@ const QUOTED_UPPER_SNAKE: String = "\"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\""
 # report them as missing translations.
 const KEY_PREFIXES: Array[String] = [
 	"UI_", "JOURNAL_", "LOADING_", "SEASON_", "TUTORIAL_", "NARRATIVE_", "FLORA_",
-	"GRAMMAR_", "ECOSYSTEM_",
+	"GRAMMAR_", "ECOSYSTEM_", "FAUNA_",
 ]
 
 # The lowercase-chrome convention covers UI copy. CLAUDE.md puts in-world

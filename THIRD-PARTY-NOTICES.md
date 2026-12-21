@@ -123,6 +123,19 @@ which is a decision rather than a fetch. Its dry plate above is unaffected, and
 its `_live` plate is a detail crop of that same sheet, not a photograph of the
 living plant.
 
+### Camera-trap photographs — `assets/photos/fauna/*`, `assets/sprites/fauna/photos/*.png`
+- **License:** CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>). Credit
+  is owed: the in-game viewer prints it under each picture and it is repeated here.
+- **Source:** iNaturalist. The PNG is what ships; the source JPG is excluded from
+  the export.
+- **Changes made:** cropped (which removes the camera's info bar) and brightened.
+  Exact values per file in `assets/photos/fauna/sources.csv`, applied by
+  `scripts/tools/bake_trap_photos.gd`; the export then compresses them lossily.
+
+| File | Species | Photographer | Where | When | Record |
+|---|---|---|---|---|---|
+| `conejo_trap_0` | *Sylvilagus andinus* | Nicolás Baresch Uribe (nbareschu), in collaboration with Sergio Collazos, Fundación Guayacanal | Cundinamarca, CO | 2021-11-02 | <https://www.inaturalist.org/observations/145843278> |
+
 ## Removed
 
 Kept here so neither decision gets quietly reversed by someone reaching for the

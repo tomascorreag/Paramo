@@ -306,6 +306,7 @@ const _BUILD_KEYS: Dictionary = {
 	&"ladder": "TUTORIAL_BUILD_LADDER",
 	&"bridge": "TUTORIAL_BUILD_BRIDGE",
 	&"fence": "TUTORIAL_BUILD_FENCE",
+	&"camera_trap": "TUTORIAL_BUILD_CAMERA_TRAP",
 	&"frailejon": "TUTORIAL_BUILD_FRAILEJON",
 	&"espeletia_barclayana": "TUTORIAL_BUILD_ESPELETIA_BARCLAYANA",
 	&"espeletia_hartwegiana": "TUTORIAL_BUILD_ESPELETIA_HARTWEGIANA",

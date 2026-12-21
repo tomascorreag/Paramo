@@ -511,12 +511,14 @@ func play_placed_flash(from_world: Vector2) -> void:
 const _FLASH_HALF_SPAN: float = 18.0
 
 
-## Identified for the first time: flare gold and settle back.
+## Identified for the first time: snap to gold and settle back, with a burst of
+## gold light, a ring and sparks around the plant (DiscoveryBurst).
 func play_discovery_flash() -> void:
 	if not _begin_flash():
 		return
 	_flash_tween = SpawnFlash.discovered_tween(self, _flash_mat)
 	_flash_tween.finished.connect(_end_flash)
+	DiscoveryBurst.spawn(self, _sprite.offset + _sprite.position)
 
 
 ## True while a flash tween is running. For tests and tools.

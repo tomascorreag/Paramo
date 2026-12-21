@@ -268,5 +268,6 @@ func _placeholder_items() -> Array[Dictionary]:
 		{ "id": &"ladder", "icon": preload("res://assets/sprites/UX/icons/ladder.tres") },
 		{ "id": &"bridge", "icon": preload("res://assets/sprites/UX/icons/bridge.tres") },
 		{ "id": &"fence", "icon": preload("res://assets/sprites/UX/icons/fence.tres") },
+		{ "id": &"camera_trap", "icon": preload("res://assets/sprites/UX/icons/camera_trap.tres") },
 		{ "id": &"inspect", "icon": preload("res://assets/sprites/UX/icons/inspect.tres") },
 	]

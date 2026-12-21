@@ -48,6 +48,7 @@
 [ext_resource type="Resource" path="res://resources/ecosystems/guerrero.tres" id="40_eco_guerrero"]
 [ext_resource type="Resource" path="res://resources/ecosystems/nevados.tres" id="41_eco_nevados"]
 [ext_resource type="Script" uid="uid://ckhmjgccoe87u" path="res://scripts/ui/journal_page_corners.gd" id="42_corners"]
+[ext_resource type="Texture2D" path="res://resources/objects/variants/camera_trap_left.tres" id="50_trap"]
 
 [sub_resource type="CurveTexture" id="CurveTexture_5eyrk"]
 width = 157
@@ -340,10 +341,11 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("17_known")
 tile_kinds = PackedStringArray("LADDER_NE", "HALF_STAIR_NE", "FENCE_NE")
-entry_ids = PackedStringArray("ladder", "bridge", "fence")
+textures = Array[Texture2D]([ExtResource("50_trap")])
+entry_ids = PackedStringArray("ladder", "bridge", "fence", "camera_trap")
 tileset = ExtResource("20_tiles")
 cell_size = Vector2i(24, 30)
-cell_sizes = Array[Vector2i]([Vector2i(20, 30), Vector2i(36, 30), Vector2i(30, 30)])
+cell_sizes = Array[Vector2i]([Vector2i(20, 30), Vector2i(36, 30), Vector2i(30, 30), Vector2i(24, 42)])
 header_gap_px = -12
 header_font = ExtResource("11_title")
 ink_material = SubResource("ShaderMaterial_ink")

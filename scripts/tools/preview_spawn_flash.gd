@@ -12,8 +12,9 @@ extends SceneTree
 ##     white the moment it is whole, and the white fades off; the last still is
 ##     the plain plant. During the arrival every drawn texel is the sprite's own
 ##     colour — anything else is a bug.
-##   - PLANT DISCOVERED: the plant fades to gold, holds, fades back. Smooth,
-##     no dither: this one is a plain alpha-style fade by design.
+##   - PLANT DISCOVERED: the plant snaps to gold and fades back inside a
+##     DiscoveryBurst: the glow brightest in the first still and the plant still
+##     readable in it, the ring running out to ~44 texels, sparks above.
 ##   - FENCE BUILT: the run grows post by post from the near end at its real
 ##     colours (the overlays own the picture; the cells are erased under
 ##     them), turns flat white once whole, and fades back. If the bright still
@@ -28,13 +29,16 @@ extends SceneTree
 ##
 ## Args:
 ##   --out <dir>       output directory (default: user://)
-##   --scene <res>     map to build on (default: the handcrafted tileset test map)
+##   --scene <res>     map to build on (default: the handcrafted tileset test map; on
+##                     level1 the discovered plant is a grown wild one, and
+##                     the plant_placed row is still under the loading cover)
 ##   --species <id>    plant kind to plant (default: frailejon)
+##   --night           tint the world like midnight; light must not dim with it
 
 const DEFAULT_SCENE := "res://scenes/tools/tileset_test.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
 ## Crop kept around the camera, before the upscale: a plant and its cell.
-const CROP := Vector2i(64, 64)
+const CROP := Vector2i(104, 88)
 const PIXEL_SCALE := 4
 const SETTLE_FRAMES: int = 20
 
@@ -42,11 +46,13 @@ const SETTLE_FRAMES: int = 20
 const PLACED_TIMES: Array[float] = [0.0, 0.1, 0.2, 0.3, 0.42, 0.5, 0.8, 1.1, 1.6]
 ## A 3-cell run reveals over REVEAL_BASE + 2 * REVEAL_PER_CELL.
 const FENCE_TIMES: Array[float] = [0.0, 0.12, 0.24, 0.36, 0.48, 0.58, 0.7, 1.0, 1.3, 1.8]
-const DISCOVERED_TIMES: Array[float] = [0.0, 0.08, 0.16, 0.25, 0.35, 0.5, 0.65, 0.85]
+const DISCOVERED_TIMES: Array[float] = [0.0, 0.05, 0.12, 0.2, 0.3, 0.45, 0.65, 0.85, 1.1]
 
 var _out_dir: String = "user://"
 var _scene_path: String = DEFAULT_SCENE
 var _species: StringName = &"frailejon"
+var _night: bool = false
+var _planned: bool = false
 var _frames: int = 0
 var _map: Node
 var _pf: Pathfinder
@@ -75,6 +81,7 @@ func _initialize() -> void:
 	var argv := OS.get_cmdline_user_args()
 	for i in argv.size():
 		match argv[i]:
+			"--night": _night = true
 			"--out":
 				if i + 1 < argv.size(): _out_dir = argv[i + 1]
 			"--scene":
@@ -107,7 +114,7 @@ func _strip_atmosphere() -> void:
 		if n != null:
 			n.free()
 	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
+		(node as CanvasModulate).color = Palette.HOVER if _night else Color.WHITE
 	for node in _map.find_children("*", "TileMapLayer", true, false):
 		(node as TileMapLayer).modulate = Color.WHITE
 	for path: String in ["Player", "VFXContainer"]:
@@ -120,7 +127,12 @@ func _process(delta: float) -> bool:
 	_frames += 1
 	if _frames < SETTLE_FRAMES:
 		return false
-	if _frames == SETTLE_FRAMES:
+	if not _planned:
+		# A procedural map (--scene res://scenes/maps/level1.tscn) generates
+		# for a while first; a missing grid is reported by _plan.
+		if _generating() and _frames < 4000:
+			return false
+		_planned = true
 		_strip_atmosphere()
 		if not _plan():
 			quit(1)
@@ -156,6 +168,31 @@ func _process(delta: float) -> bool:
 # Subjects
 # ----------------------------------------------------------------------------
 
+func _generating() -> bool:
+	var pw := root.get_tree().get_first_node_in_group(&"procedural_world")
+	if pw == null:
+		return false
+	var pf := root.get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
+	return pf == null or pf.grid() == null or pf.grid().occupants_of_kind(_species).is_empty()
+
+
+# The grown plant of the species nearest the player, on a map that has both.
+# What a player actually identifies, where the fresh seedling above is not.
+func _wild_plant() -> Frailejon:
+	var player := root.get_tree().get_first_node_in_group(&"player") as Node2D
+	if player == null:
+		return null
+	var best: Frailejon = null
+	var wild: Dictionary = _pf.grid().occupants_of_kind(_species)
+	for cell: Vector2i in wild:
+		var p := wild[cell] as Frailejon
+		if p != null and p != _plant and (best == null
+				or p.global_position.distance_squared_to(player.global_position)
+				< best.global_position.distance_squared_to(player.global_position)):
+			best = p
+	return best
+
+
 func _plan() -> bool:
 	_pf = root.get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	var slm := root.get_tree().get_first_node_in_group(
@@ -183,8 +220,11 @@ func _plan() -> bool:
 	var stand_in: Vector2 = _pf.cell_to_world(plant_cell + Vector2i(1, 1))
 	_rows.append(["plant_placed", PLACED_TIMES, plant.play_placed_flash.bind(stand_in),
 		plant_cell, SpawnFlash.BUILD_COLOR])
-	_rows.append(["plant_discovered", DISCOVERED_TIMES, plant.play_discovery_flash,
-		plant_cell, SpawnFlash.DISCOVER_COLOR])
+	var found: Frailejon = _wild_plant()
+	if found == null:
+		found = plant
+	_rows.append(["plant_discovered", DISCOVERED_TIMES, found.play_discovery_flash,
+		found.cell, SpawnFlash.DISCOVER_COLOR])
 
 	var run := _find_fence_run(grid, plant_cell)
 	if run.is_empty():
@@ -282,6 +322,9 @@ func _finish_row() -> void:
 	var left: int = root.get_tree().get_nodes_in_group(SpawnFlash.GROUP).size()
 	if left > 0:
 		push_error("preview_spawn_flash: %s — %d overlay(s) still alive after the tween." % [name, left])
+		_failed = true
+	if _plant != null and not _plant.find_children("*", "DiscoveryBurst", false, false).is_empty():
+		push_error("preview_spawn_flash: %s — the burst outlived its tween." % name)
 		_failed = true
 	if _plant != null and _plant.is_flashing():
 		push_error("preview_spawn_flash: %s — the plant is still flashing after the tween." % name)

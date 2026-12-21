@@ -60,6 +60,7 @@ const WATER: StringName = &"water"
 	&"arcytophyllum": 8.0,
 	&"bridge": 20.0,
 	&"fence": 30.0,
+	&"camera_trap": 30.0,
 }
 
 ## Price for a type with no `unlock_costs` entry. A new placeable is priced by

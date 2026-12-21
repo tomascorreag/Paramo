@@ -28,6 +28,9 @@ const _ACTION_REMOVE_LADDER: GDScript = preload("res://scripts/systems/actions/a
 const _ACTION_BUILD_FENCE: GDScript = preload("res://scripts/systems/actions/action_build_fence.gd")
 const _ACTION_REMOVE_FENCE: GDScript = preload("res://scripts/systems/actions/action_remove_fence.gd")
 const _ACTION_REMOVE_ROCK: GDScript = preload("res://scripts/systems/actions/action_remove_rock.gd")
+const _ACTION_BUILD_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_build_camera_trap.gd")
+const _ACTION_VIEW_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_view_camera_trap.gd")
+const _ACTION_REMOVE_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_remove_camera_trap.gd")
 
 # The species the player can sow, with the glyph each shows in the radial and
 # the hotbar. Ids match ObjectPainter's registry and UnlockState's prices;
@@ -74,6 +77,7 @@ var _interaction_accept: Callable
 
 var _ux_overlay: Node2D  # UXOverlay
 var _frailejon_scene: PackedScene
+var _camera_trap_scene: PackedScene
 
 # --- Toast (used by ActionInspect) ------------------------------------------
 var _toast_layer: CanvasLayer
@@ -98,6 +102,7 @@ func _ready() -> void:
 		) as TraversalPlacementController
 	_radial_menu_script = load("res://scripts/ui/radial_menu.gd")
 	_frailejon_scene = load("res://scenes/tools/frailejon.tscn")
+	_camera_trap_scene = load("res://scenes/objects/camera_trap.tscn")
 
 	_menu_layer = CanvasLayer.new()
 	_menu_layer.layer = UILayers.RADIAL_MENU
@@ -115,10 +120,13 @@ func _ready() -> void:
 	_registry.register(_ACTION_BUILD_BRIDGE.new())
 	_registry.register(_ACTION_BUILD_LADDER.new())
 	_registry.register(_ACTION_BUILD_FENCE.new())
+	_registry.register(_ACTION_BUILD_CAMERA_TRAP.new())
+	_registry.register(_ACTION_VIEW_CAMERA_TRAP.new())
 	_registry.register(_ACTION_REMOVE_BRIDGE.new())
 	_registry.register(_ACTION_REMOVE_LADDER.new())
 	_registry.register(_ACTION_REMOVE_FENCE.new())
 	_registry.register(_ACTION_REMOVE_ROCK.new())
+	_registry.register(_ACTION_REMOVE_CAMERA_TRAP.new())
 	_registry.register(_ACTION_EXTINGUISH_FIRE.new())
 	# Debug-only (self-gates on Debug.enabled); registered unconditionally so the
 	# F3 toggle works live rather than being baked in at _ready.
@@ -563,6 +571,45 @@ func remove_rock(cell: Vector2i) -> void:
 	# pathfinder's resolved-edge cache drops itself; the emit is what refreshes
 	# the reachability the action menu and UXOverlay read.
 	pathfinder.notify_graph_changed()
+
+
+## Stand a camera trap on `cell`, its lens pointing away from the player. Same
+## shape as plant_species: pay at commit, and nothing after that can fail.
+func place_camera_trap(cell: Vector2i) -> void:
+	var unlocks := _unlocks_node()
+	if unlocks != null and unlocks.has_method(&"try_pay_placement"):
+		if not bool(unlocks.call(&"try_pay_placement", CameraTrap.KIND)):
+			return
+	var at: Vector2 = pathfinder.cell_to_world(cell)
+	var from: Vector2 = player.global_position if player != null else at
+	var trap: CameraTrap = _camera_trap_scene.instantiate()
+	trap.cell = cell
+	trap.faces_right = at.x >= from.x
+	world.add_child(trap)
+	trap.global_position = at
+	trap.play_placed_flash(from)
+
+
+func view_camera_trap(cell: Vector2i) -> void:
+	var trap := _camera_trap_at(cell)
+	if trap != null:
+		get_tree().call_group(CameraTrapViewer.GROUP, &"open", trap)
+
+
+func remove_camera_trap(cell: Vector2i) -> void:
+	var trap := _camera_trap_at(cell)
+	if trap == null:
+		return
+	# Now, not at the end of the frame when the node leaves the tree, so the
+	# cell reads as free straight away. It never blocked, so no graph changed.
+	pathfinder.grid().clear_occupant(cell, trap)
+	trap.queue_free()
+
+
+func _camera_trap_at(cell: Vector2i) -> CameraTrap:
+	if pathfinder == null or pathfinder.grid() == null:
+		return null
+	return pathfinder.grid().occupant_at(cell) as CameraTrap
 
 
 func begin_traversal(origin: Vector2i, kind: StringName) -> void:

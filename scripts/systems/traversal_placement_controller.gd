@@ -80,7 +80,7 @@ var _player: Player
 const _BLOCKING_KINDS: Array[StringName] = [
 	&"frailejon", &"espeletia_barclayana", &"espeletia_hartwegiana",
 	&"hypericum", &"arcytophyllum",
-	&"bridge_deck", &"ladder", &"rock", &"fence"
+	&"bridge_deck", &"ladder", &"rock", &"fence", &"camera_trap"
 ]
 
 

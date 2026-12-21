@@ -8,8 +8,8 @@ extends Node2D
 ##    (a fence run grows away from you, a ladder climbs), turns flat white the
 ##    moment it is whole, and the white fades off it. Timeline in
 ##    `placed_tween`; the gradient is the shader's `reveal_*` uniforms.
-##  - DISCOVERED: the plant flares gold and settles, a plain fade both ways.
-##    Timeline in `discovered_tween`.
+##  - DISCOVERED: the plant snaps to gold and fades back, inside a burst of
+##    light, a ring and sparks (DiscoveryBurst). Timeline in `discovered_tween`.
 ##
 ## One shader include (assets/shaders/flash_common.gdshaderinc), two hosts:
 ##
@@ -51,11 +51,12 @@ const REVEAL_BASE: float = 0.4
 const REVEAL_PER_CELL: float = 0.08
 ## The white fading off the arrived thing.
 const SETTLE: float = 0.9
-## Discovery: gold fading on, a hold, gold fading off. Half the build's
-## tempo, so re-reading a field note is a quicker gesture than building.
-const RISE: float = 0.225
-const HOLD: float = 0.05
-const DISCOVER_SETTLE: float = 0.45
+## Discovery: gold on at once, a hold, gold fading off. The attack is what makes
+## it land: the first cut faded in over 0.225 s and read as a tint. The total is
+## unchanged, half the build's tempo.
+const RISE: float = 0.04
+const HOLD: float = 0.14
+const DISCOVER_SETTLE: float = 0.545
 ## How far in front of its own tile a structure overlay sorts, in pixels.
 const SORT_EPS: float = 0.5
 
@@ -82,7 +83,7 @@ static func placed_tween(host: Node, mat: ShaderMaterial, from: Vector2, to: Vec
 	return tw
 
 
-## Tween on `host` that fades `mat` to full gold, holds, and fades back.
+## Tween on `host` that snaps `mat` to full gold, holds, and fades back.
 static func discovered_tween(host: Node, mat: ShaderMaterial) -> Tween:
 	mat.set_shader_parameter(&"flash_color", DISCOVER_COLOR)
 	mat.set_shader_parameter(&"flash_amount", 0.0)
