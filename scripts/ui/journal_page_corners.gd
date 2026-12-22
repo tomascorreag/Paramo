@@ -1,5 +1,5 @@
 class_name JournalPageCorners
-extends Control
+extends JournalPageControl
 
 ## The bent page corners that turn the journal's pages.
 ##
@@ -34,9 +34,7 @@ extends Control
 ## paper and is picked before BookHit (x 48..432, which every corner lies
 ## inside). `_has_point` is overridden to the SHOWN corner's zone only: the
 ## rest of the paper keeps its own input — the shop row's hover and clicks,
-## the scrim's close. The pointer is watched from `_input`, not `_gui_input`,
-## because a node that is only hit inside its corners would never hear the
-## pointer APPROACHING one.
+## the scrim's close. The hover and click plumbing is JournalPageControl's.
 ##
 ## The art is drawn by REGION: the sprite's pixel space is BookArt's own
 ## (both 480x270), so a corner's rect is the same rectangle in both, and the
@@ -61,47 +59,21 @@ const CORNER_RECTS: Array[Rect2i] = [
 	Rect2i(385, 169, 35, 79),  # BR
 ]
 
-## How far INTO the paper from its outer edge the lift zone reaches.
-const REACH_PX: int = 20
-
-## The pages' outer edges and rows, in BookArt space (field_journal.tscn:
-## PageLeft x 60..217, PageRight x 264..420, both y 21..252), and the cover's
-## rim (Book.png's paper stops at x 48 / 432).
-const PAGE_LEFT_EDGE_X: int = 60
-const PAGE_RIGHT_EDGE_X: int = 420
+## The cover's rim (Book.png's paper stops here).
 const COVER_LEFT_X: int = 48
 const COVER_RIGHT_X: int = 432
-const PAGE_TOP_Y: int = 21
-const PAGE_BOTTOM_Y: int = 252
 
 ## Which corner is shown, or -1.
 var _shown: int = -1
-var _journal: FieldJournal = null
 
 
 func _ready() -> void:
 	name = "PageCorners"
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	super()
 	var j := journal()
 	if j != null:
-		# What has somewhere to turn to changes with the page; re-read the
-		# pointer so a corner that just lost its page drops without motion.
-		j.spread_changed.connect(func(_s: StringName) -> void: hover(get_local_mouse_position()))
-		j.species_changed.connect(func(_id: StringName) -> void: hover(get_local_mouse_position()))
-		j.browsable_changed.connect(func() -> void: hover(get_local_mouse_position()))
-		j.closed.connect(func() -> void: hover(Vector2(-1000, -1000)))
+		j.species_changed.connect(func(_id: StringName) -> void: _rehover())
 
-
-## The journal this node turns. `owner` when authored inside
-## field_journal.tscn (the normal case), else the one in the "journal" group.
-func journal() -> FieldJournal:
-	if _journal != null and is_instance_valid(_journal):
-		return _journal
-	_journal = owner as FieldJournal
-	if _journal == null and is_inside_tree():
-		_journal = get_tree().get_first_node_in_group(&"journal") as FieldJournal
-	return _journal
 
 
 ## The corner showing now, or -1.
@@ -161,24 +133,10 @@ func hover(local: Vector2) -> void:
 		queue_redraw()
 
 
-func _input(event: InputEvent) -> void:
-	if not (event is InputEventMouseMotion) or not is_visible_in_tree():
-		return
-	hover(get_local_mouse_position())
-
-
 ## Only the shown corner's zone is hit — exactly what lifted it — so a
 ## click lands wherever the hover reacted; everything else falls through.
 func _has_point(point: Vector2) -> bool:
 	return _shown >= 0 and Rect2(zone_rect(_shown)).has_point(point) and not _on_a_tab(point)
-
-
-func _gui_input(event: InputEvent) -> void:
-	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if handle_click(mb.position):
-		accept_event()
 
 
 ## The click path, public so tests drive it. Turns the page the shown corner

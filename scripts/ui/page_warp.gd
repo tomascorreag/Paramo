@@ -93,29 +93,20 @@ var _curve_tex_bottom: CurveTexture
 
 
 func _ready() -> void:
-	var sub := _sub_viewport()
+	var sub := sub_viewport()
 	if sub != null and not sub.size_changed.is_connected(_refresh):
 		sub.size_changed.connect(_refresh)
-	var content := _content()
-	if content != null and not content.resized.is_connected(_refresh):
-		content.resized.connect(_refresh)
+	var flat := content()
+	if flat != null and not flat.resized.is_connected(_refresh):
+		flat.resized.connect(_refresh)
 	_connect_curve(curve_top)
 	_connect_curve(curve_bottom)
 	_refresh()
 
 
-# Every lookup is null-tolerant: the setters above fire during scene load, BEFORE
-# the SubViewport/Content children exist, and @tool code that throws there breaks
-# both the editor and every test that instantiates the journal scene.
-func _sub_viewport() -> SubViewport:
-	for child in get_children():
-		if child is SubViewport:
-			return child as SubViewport
-	return null
-
-
-func _content() -> Control:
-	var sub := _sub_viewport()
+## The page's flat content rect, or null before it exists.
+func content() -> Control:
+	var sub := sub_viewport()
 	if sub == null:
 		return null
 	return sub.get_node_or_null(^"Content") as Control
@@ -142,37 +133,24 @@ func _refresh() -> void:
 	var mat := material as ShaderMaterial
 	if mat == null:
 		return
-	var sub := _sub_viewport()
-	var content := _content()
-	if sub == null or content == null:
+	var sub := sub_viewport()
+	var flat := content()
+	if sub == null or flat == null:
 		return
 	var page_w: int = maxi(1, sub.size.x)
 
-	# One texel per page column: the sample is then exact and filter_nearest costs
-	# nothing in precision (and dodges WebGL2's float-linear extension — see the
-	# shader header).
-	_curve_tex_top = _bake(_curve_tex_top, curve_top, page_w)
-	_curve_tex_bottom = _bake(_curve_tex_bottom, curve_bottom, page_w)
+	_curve_tex_top = _bake_curve(_curve_tex_top, curve_top, page_w)
+	_curve_tex_bottom = _bake_curve(_curve_tex_bottom, curve_bottom, page_w)
 
 	mat.set_shader_parameter(&"curve_top_tex", _curve_tex_top)
 	mat.set_shader_parameter(&"curve_bottom_tex", _curve_tex_bottom)
 	mat.set_shader_parameter(&"amp_top_px", amplitude_top_px)
 	mat.set_shader_parameter(&"amp_bottom_px", amplitude_bottom_px)
 	mat.set_shader_parameter(&"tex_h_px", float(sub.size.y))
-	mat.set_shader_parameter(&"content_top_px", content.position.y)
-	mat.set_shader_parameter(&"content_h_px", content.size.y)
+	mat.set_shader_parameter(&"content_top_px", flat.position.y)
+	mat.set_shader_parameter(&"content_h_px", flat.size.y)
 	mat.set_shader_parameter(&"row_block_px", row_block_px)
 	mat.set_shader_parameter(&"tex_w_px", float(sub.size.x))
 	mat.set_shader_parameter(&"col_block_px", col_block_px)
 	mat.set_shader_parameter(&"flip_x", flip_x)
 	queue_redraw()
-
-
-func _bake(existing: CurveTexture, curve: Curve, width: int) -> CurveTexture:
-	if curve == null:
-		return null
-	var tex := existing if existing != null else CurveTexture.new()
-	tex.texture_mode = CurveTexture.TEXTURE_MODE_RED
-	tex.width = width
-	tex.curve = curve
-	return tex

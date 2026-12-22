@@ -171,14 +171,9 @@ func _surface_for_step(pathfinder: Pathfinder, cell: Vector2i, step_kind: int) -
 	var data := pathfinder.get_tile(cell)
 	if data == null:
 		return SURFACE_GRASS
-	# has_method rather than a cast: occupants are duck-typed, not a class
-	# hierarchy. Bridge extends Traversal -> Node2D, NOT WorldOccupant, so
-	# `as WorldOccupant` would silently miss every bridge. TileGrid resolves
-	# occupants the same way.
-	var occ := data.occupant
-	if occ != null and occ.has_method(&"occupant_kind"):
-		if occ.call(&"occupant_kind") == _BRIDGE_DECK_KIND:
-			return SURFACE_WOOD
+	var occupant := data.occupant as WorldOccupant
+	if occupant != null and occupant.occupant_kind() == _BRIDGE_DECK_KIND:
+		return SURFACE_WOOD
 	# Biome comes from which atlas source painted the winning tile — the same
 	# mapping TerrainPainter used on the way in. Cheaper and more direct than
 	# re-deriving the biome from altitude bands.

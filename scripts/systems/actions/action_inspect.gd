@@ -82,19 +82,14 @@ func _init() -> void:
 	id = &"inspect"
 	icon = _ICON_KNOWN
 	group = &""
+	# Plants don't block movement, so the player can be standing ON the tussock
+	# they want named; refusing exactly there reads as the verb breaking when you
+	# get closest to the thing.
+	reaches_own_cell = true
 
 
 func _applies(ctx: ActionContext) -> bool:
 	return species_at(ctx) != &""
-
-
-# Distance 0 as well as 1: plants don't block movement, so the player can be
-# standing ON the tussock they want named. The default rule (Chebyshev == 1)
-# would refuse exactly there, which reads as the verb breaking when you get
-# closest to the thing.
-func _range_ok(target: Vector2i, standing: Vector2i) -> bool:
-	var d: Vector2i = target - standing
-	return maxi(absi(d.x), absi(d.y)) <= 1
 
 
 func icon_for(ctx: ActionContext) -> Texture2D:
@@ -171,10 +166,7 @@ func _sentence_case(s: String) -> String:
 # like everything else on the occupant registry; a stub occupant in a test has no
 # flash and that is fine.
 func _flash_plant(ctx: ActionContext) -> void:
-	var grid := ctx.pathfinder.grid()
-	if grid == null:
-		return
-	var occ: Node2D = grid.occupant_at(ctx.cell)
+	var occ := ctx.occupant()
 	if occ != null and occ.has_method(&"play_discovery_flash"):
 		occ.call(&"play_discovery_flash")
 
@@ -188,12 +180,7 @@ func _flash_plant(ctx: ActionContext) -> void:
 ## because every species — grasses included — is the same `Frailejon` scene with
 ## a different .tres.
 func species_at(ctx: ActionContext) -> StringName:
-	if ctx == null or ctx.pathfinder == null:
-		return &""
-	var grid := ctx.pathfinder.grid()
-	if grid == null:
-		return &""
-	var occ: Node2D = grid.occupant_at(ctx.cell)
+	var occ: Node2D = ctx.occupant() if ctx != null else null
 	if occ == null or not occ.has_method(&"occupant_kind"):
 		return &""
 	var kind: StringName = occ.call(&"occupant_kind")

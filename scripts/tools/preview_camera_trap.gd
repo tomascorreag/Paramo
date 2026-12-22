@@ -75,7 +75,7 @@ func _run() -> void:
 	var rabbit_cell := Vector2i.ZERO
 	for entry: Array in HOURS:
 		if trap != null:
-			ctl.remove_camera_trap(trap.cell)
+			ctl.remove_at(trap.cell)
 			await process_frame
 		root.get_node(^"/root/TimeManager").call(&"set_time", float(entry[1]) / 24.0)
 		var spot := _free_cell(ctl)
@@ -124,7 +124,7 @@ func _run() -> void:
 		trap.take_picture(rabbit.species)
 	for locale: String in ["en_GB", "es_CO"]:
 		root.get_node(^"/root/LocaleManager").call(&"set_locale", locale)
-		ctl.view_camera_trap(trap.cell)
+		ctl.view_camera_trap(trap)
 		await _frames(3)
 		_save(root.get_texture().get_image(), "viewer_" + locale)
 		viewer.close()

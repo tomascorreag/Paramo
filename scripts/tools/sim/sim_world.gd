@@ -70,8 +70,9 @@ func _exit_tree() -> void:
 
 
 ## Generate + paint + rebuild + populate for `params` (seed already set by the
-## caller). Deterministic per params.seed, including object placement.
-func regenerate(params: TerrainGenerationParams) -> void:
+## caller). Deterministic per params.seed, including object placement. `ecosystem`
+## pins the flora like ProceduralWorld.ecosystem_override; null draws it from the seed.
+func regenerate(params: TerrainGenerationParams, ecosystem: EcosystemProfile = null) -> void:
 	# Free last run's occupants NOW, not via ObjectPainter's queue_free: a
 	# single-frame sim never flushes the deletion queue, so survivors would
 	# re-register onto the fresh TileGrid from their graph_changed handlers
@@ -102,7 +103,8 @@ func regenerate(params: TerrainGenerationParams) -> void:
 	# begin_spawn / pick / guarantee / spawn, in ProceduralWorld's order: the
 	# spawn is picked before ensure_flagship_near writes its frailejón, so both
 	# worlds land on the same cell and the same extra plant per seed.
-	var spawn_ctx := ObjectPainter.begin_spawn(grid, object_parent, pathfinder, obj_rng)
+	var spawn_ctx := ObjectPainter.begin_spawn(
+			grid, object_parent, pathfinder, obj_rng, ecosystem)
 	spawn_cell = _spawn_picker._find_starting_cell(grid)
 	ObjectPainter.ensure_flagship_near(spawn_ctx, spawn_cell)
 	if not spawn_ctx.is_empty():

@@ -81,7 +81,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	var global_pos := _event_global_position(mb)
+	var global_pos := pathfinder.screen_to_world(mb.position)
 	var target := pathfinder.resolve_click(global_pos)
 
 	if debug_log_clicks:
@@ -126,12 +126,3 @@ func _is_walk_committed() -> bool:
 		TraversalPlacementController.GROUP_NAME
 	) as TraversalPlacementController
 	return tpc != null and tpc.is_approaching()
-
-
-# Resolve the click's global position. InputEventMouseButton.position is in
-# viewport coords; we map through Viewport.canvas_transform so the result
-# respects any Camera2D zoom/offset on the scene.
-func _event_global_position(mb: InputEventMouseButton) -> Vector2:
-	var viewport := get_viewport()
-	var canvas_xform := viewport.get_canvas_transform()
-	return canvas_xform.affine_inverse() * mb.position

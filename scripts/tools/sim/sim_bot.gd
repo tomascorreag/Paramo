@@ -207,7 +207,7 @@ func _try_place(unlock_state: Node) -> bool:
 					Ladder.MAX_HEIGHT_CUBES, blocked)
 			if not tops.is_empty():
 				var top: Vector2i = tops[rng.randi() % tops.size()]
-				# Priced by SPAN, exactly as TraversalPlacementController._place_ladder
+				# Priced by SPAN, exactly as LadderBlueprint.span
 				# does — the sim's token curve is only worth reading if it charges
 				# what the game charges.
 				if Ladder.validate(c, top, grid, blocked) == Ladder.Result.OK \
@@ -226,9 +226,10 @@ func _try_place(unlock_state: Node) -> bool:
 	return false
 
 
-# The union the game's TraversalPlacementController._gather_blocked_cells
-# builds (occupants of every blocking kind), plus this bot's own ladder
-# cells (see _ladder_cells).
+# What this bot will not build on, plus its own ladder cells (see _ladder_cells).
+# Not the game's rule (TileGrid.held_cells): a player may build over any plant,
+# while the bot keeps off a frailejón rather than destroy it. Changing this set
+# moves every recorded run.
 func _blocked_cells(grid: TileGrid) -> Dictionary:
 	var blocked: Dictionary = _ladder_cells.duplicate()
 	for kind: StringName in [&"frailejon", &"bridge_deck", &"ladder", &"rock", &"fence"]:

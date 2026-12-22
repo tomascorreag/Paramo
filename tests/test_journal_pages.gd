@@ -51,24 +51,22 @@ const TITLE_FONT := "res://assets/fonts/bitmap/fantastic_boogaloo_16.res"
 ## colour one of the four ink ramps contains.
 const INK_SHADER := "res://assets/shaders/journal_ink.gdshader"
 
+const SeasonSnapshot = preload("res://tests/fixtures/season_snapshot.gd")
+
 var journal: CanvasLayer
+var _season: SeasonSnapshot
 
 
 func before_each() -> void:
+	_season = SeasonSnapshot.new()
 	journal = JOURNAL_SCENE.instantiate()
 	add_child_autofree(journal)
 
 
 # The calendar tests drive SeasonManager directly (it is an autoload, so it
-# outlives the journal instance); put the run spine back where the other suites
-# expect to find it.
+# outlives the journal instance).
 func after_each() -> void:
-	SeasonManager.phase = SeasonManager.Phase.IDLE
-	SeasonManager.season_index = 0
-	SeasonManager._day_at_season_start = 0
-	SeasonManager.days_per_year = 16
-	TimeManager.day_count = 0
-	TimeManager.time_of_day = 0.0
+	_season.restore()
 
 
 func _page(name_: String) -> PageWarp:
@@ -598,9 +596,11 @@ const MIN_INK_LUMINANCE := 0.24
 func test_ink_ramps_are_palette_legal() -> void:
 	# The reason these are CONSTANT-interpolation Gradients rather than a desaturate:
 	# every colour they can emit must be one of the 33 palette2 entries (see the
-	# Color Palette rule in CLAUDE.md). This checks the SAMPLED image, not the
-	# authored stops — flipping interpolation_mode back to LINEAR would leave the
-	# stops palette-legal while putting blends of them on the page.
+	# Color Palette rule in CLAUDE.md). This checks every texel, not the authored
+	# stops — flipping interpolation_mode back to LINEAR would leave the stops
+	# palette-legal while putting blends of them on the page. Sampled from the
+	# gradient at the texture's own offsets, because get_image() is null under
+	# --headless and the check would never run in CI.
 	for uniform_: String in INK_RAMPS:
 		var ramp: GradientTexture1D = load(INK_RAMPS[uniform_])
 		assert_not_null(ramp, "%s ramp must exist" % uniform_)
@@ -608,9 +608,8 @@ func test_ink_ramps_are_palette_legal() -> void:
 			ramp.gradient.interpolation_mode, Gradient.GRADIENT_INTERPOLATE_CONSTANT,
 			"%s: LINEAR would emit blends between stops, which are in no palette"
 				% uniform_)
-		var img := ramp.get_image()
-		for x: int in range(img.get_width()):
-			var c := img.get_pixel(x, 0)
+		for x: int in ramp.width:
+			var c := ramp.gradient.sample(float(x) / float(ramp.width - 1))
 			assert_true(
 				_is_palette_color(c),
 				"%s texel %d is %s, which is not a palette2 entry"

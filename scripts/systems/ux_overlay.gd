@@ -342,7 +342,7 @@ func _resolve_hovered_cell() -> Vector2i:
 	var accept := Callable()
 	if _state == State.HOVER and tile_interaction_controller != null:
 		accept = tile_interaction_controller.interaction_accept()
-	return pathfinder.resolve_click(_mouse_global_position(), accept)
+	return pathfinder.resolve_click(get_global_mouse_position(), accept)
 
 
 func _refresh_base_x(_old_cell: Vector2i) -> void:
@@ -523,12 +523,6 @@ func cell_visual_center(cell: Vector2i) -> Vector2:
 	var world_pos := pathfinder.cell_to_world(cell)
 	var alt := pathfinder.altitude_center(cell)
 	return world_pos + Vector2(0.0, -alt * Pathfinder.HALF_STEP_PX)
-
-
-func _mouse_global_position() -> Vector2:
-	var viewport := get_viewport()
-	var canvas_xform := viewport.get_canvas_transform()
-	return canvas_xform.affine_inverse() * viewport.get_mouse_position()
 
 
 func _kill_base_x_tween() -> void:

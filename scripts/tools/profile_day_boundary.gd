@@ -24,7 +24,7 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (the map paints tiles, and
 ## the repaints RegrowthManager does are part of what is being measured).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_day_boundary.gd
 ##
 ## Args:

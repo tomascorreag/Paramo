@@ -53,7 +53,6 @@ var _pathfinder: Pathfinder = null
 var _world: Node = null
 var _player: GridWalker = null
 var _live: Array[Animal] = []
-var _day_night: Node = null
 var _activity: Dictionary = {}   # AnimalSpeciesData -> float, this frame
 
 
@@ -176,7 +175,6 @@ func view_rect() -> Rect2:
 func environment() -> Vector3:
 	var hour: float = 12.0
 	var dry: float = 1.0
-	var rain: float = 0.0
 	var clock := get_node_or_null(^"/root/TimeManager")
 	if clock != null:
 		hour = float(clock.get(&"time_of_day")) * 24.0
@@ -185,11 +183,7 @@ func environment() -> Vector3:
 		var p: SeasonProfile = seasons.call(&"current_profile")
 		if p != null:
 			dry = 1.0 if p.is_dry else 0.0
-	if not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(&"day_night_controller")
-	if _day_night != null and _day_night.has_method(&"get_rain_current_intensity"):
-		rain = float(_day_night.call(&"get_rain_current_intensity"))
-	return Vector3(hour, dry, rain)
+	return Vector3(hour, dry, WeatherModel.rain_in(get_tree()))
 
 
 # ----------------------------------------------------------------------------
@@ -283,7 +277,7 @@ static func plan_homes(grid: TerrainGrid, list: Array[AnimalSpeciesData],
 			weights[i] = 0.0
 			var spaced := true
 			for h in homes:
-				if maxi(absi(h.x - cell.x), absi(h.y - cell.y)) < data.min_home_spacing:
+				if TileGrid.chebyshev(h, cell) < data.min_home_spacing:
 					spaced = false
 					break
 			if spaced:

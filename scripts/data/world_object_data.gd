@@ -149,10 +149,10 @@ enum NameGender {
 ## patch without raising `density_by_biome` just deletes plants.
 @export_range(0.01, 1.0) var patch_edge: float = 0.25
 
-## When true, placing something on this occupant's cell (planting, building)
-## frees it instead of being refused. Natural ground cover (tussock grasses,
-## bamboo) is displaceable; anything the player paid for, and rocks, are not.
-## Read through the occupant's `is_displaceable()` by the action layer.
+## When true, planting on this occupant's cell frees it instead of being refused.
+## Natural ground cover (tussock grasses, bamboo) is displaceable; the other
+## species are not. Building clears every plant whatever this says, and rocks
+## never give way. Read through the occupant's `is_displaceable()`.
 @export var displaceable: bool = false
 
 ## Extra enter cost added to any A* step that lands on a cell this object

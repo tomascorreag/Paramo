@@ -1,6 +1,6 @@
 # Visitors
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 
 ## Sheets and recolour
 

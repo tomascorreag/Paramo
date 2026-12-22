@@ -124,8 +124,7 @@ func _run() -> void:
 	var object_counts: Array = []
 
 	for s in seeds:
-		var params := TerrainGenerationParams.new()
-		params.seed = s + 1
+		var params := ShippingMap.params(s + 1)
 
 		var t := Time.get_ticks_usec()
 		var grid: TerrainGrid = TerrainGenerator.generate(params)
@@ -148,7 +147,7 @@ func _run() -> void:
 		# paint() runs assign_object_kinds itself with the rng it's given — a
 		# separate seeded assign call here would be dead work, overwritten by
 		# paint's own pass.
-		ObjectPainter.paint(grid, world, pathfinder, obj_rng)
+		ObjectPainter.paint(grid, world, pathfinder, obj_rng, ShippingMap.ecosystem())
 		objects_ms.append((Time.get_ticks_usec() - t) / 1000.0)
 		# Count grid-side flags, not children: paint queue_frees the previous
 		# seed's group and frames DO pass in this SceneTree script, so

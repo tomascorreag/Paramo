@@ -21,7 +21,6 @@ extends Node
 ## fallback, so bare test scenes and tools never need it.
 
 const GROUP: StringName = &"climate"
-const DAY_NIGHT_GROUP: StringName = &"day_night_controller"
 
 ## Pull toward the season equilibrium under clear sky, per in-game day.
 ## 0.35/day ≈ most of the gap closed over a 6-day season.
@@ -41,7 +40,6 @@ const DAY_NIGHT_GROUP: StringName = &"day_night_controller"
 
 var dryness: float = 0.5
 
-var _day_night: Node = null
 # Set by season_started; -1 until then so the first _process can pull the
 # already-running season lazily (season 0 fires from start_run, which can
 # precede this node's _ready in scene-load order).
@@ -82,11 +80,7 @@ func get_ignition_multiplier() -> float:
 
 
 func rain_intensity() -> float:
-	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(DAY_NIGHT_GROUP)
-	if _day_night != null and _day_night.has_method(&"get_rain_current_intensity"):
-		return float(_day_night.call(&"get_rain_current_intensity"))
-	return 0.0
+	return WeatherModel.rain_in(get_tree())
 
 
 func _process(delta: float) -> void:
@@ -96,15 +90,12 @@ func _process(delta: float) -> void:
 ## The frame body, public so the headless simulator can drive fixed-dt steps
 ## with _process disabled. Identical logic either way.
 func tick(delta: float) -> void:
-	if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
-		return
-	if TimeManager.paused or TimeManager.seconds_per_game_day <= 0.0:
+	if not SeasonManager.is_clock_running():
 		return
 	if _season_index != SeasonManager.season_index:
 		# Missed (or predated) the season_started signal — pull lazily.
 		_apply_season(SeasonManager.season_index, SeasonManager.current_profile())
-	var game_day_delta: float = \
-			delta * TimeManager.time_scale / TimeManager.seconds_per_game_day
+	var game_day_delta: float = TimeManager.game_days(delta)
 	dryness = dryness_step(dryness, _equilibrium, rain_intensity(),
 			game_day_delta, dry_rate_per_day, wet_rate_per_day)
 
@@ -118,8 +109,5 @@ func _apply_season(index: int, profile: SeasonProfile) -> void:
 	var base_eq: float = profile.dryness_equilibrium if profile != null else 0.5
 	_equilibrium = clampf(
 			base_eq + climate_dryness_drift_per_season * index, 0.0, 1.0)
-	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(DAY_NIGHT_GROUP)
-	if _day_night != null and _day_night.has_method(&"set_rain_probability_scale"):
-		_day_night.call(&"set_rain_probability_scale",
-				rain_scale_for(index, climate_rain_decay_per_season))
+	get_tree().call_group(WeatherModel.PUBLISHER_GROUP, &"set_rain_probability_scale",
+			rain_scale_for(index, climate_rain_decay_per_season))

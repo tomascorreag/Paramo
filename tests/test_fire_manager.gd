@@ -184,6 +184,28 @@ func test_fire_freezes_while_the_clock_is_paused() -> void:
 	TimeManager.paused = saved_paused
 
 
+func test_a_fire_outlives_the_plant_that_was_burning() -> void:
+	# Removed, trampled or built over mid-fire: the cell still has to burn on, go
+	# out and burn through.
+	var cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3)]
+	for cell in cells:
+		_add_burning(cell)
+		_manager._burning[cell]["grass_coord"] = Vector2i(-1, -1)
+		var plant := Node2D.new()
+		_manager._burning[cell]["frailejon"] = plant
+		plant.free()
+	var saved_paused: bool = TimeManager.paused
+	TimeManager.paused = false
+	_manager._time_manager = TimeManager
+	_manager.sim_tick(0.01, 0.0)
+	TimeManager.paused = saved_paused
+	assert_gt(float(_manager._burning[cells[1]]["age"]), 1.0, "every fire ticked")
+	_manager._extinguish(cells[0])
+	_manager._complete_burn(cells[1])
+	assert_false(_manager.is_burning(cells[0]), "doused")
+	assert_false(_manager.is_burning(cells[1]), "burnt through")
+
+
 func test_seeded_rng_makes_rain_extinguish_deterministic() -> void:
 	# The balance simulator's contract: fire draws only from its own injected
 	# rng, so a seeded manager replays identically. Drive the rain-extinguish

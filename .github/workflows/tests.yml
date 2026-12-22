@@ -26,9 +26,9 @@ jobs:
     container:
       # Tag must match the Godot version in CLAUDE.md / project.godot; the digest
       # pins WHICH build of that tag, since a tag can be repointed at any time.
-      image: barichello/godot-ci:4.6.1@sha256:f7593b4b88a572d976979b699052c67512e91fb4b99bfb43e8f4969a9312e069
+      image: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
     env:
-      GODOT_VERSION: "4.6.1"
+      GODOT_VERSION: "4.8"
     steps:
       - name: Checkout
         # Pinned to a commit, not a tag: a tag is mutable, so `@v7` would let
@@ -42,13 +42,7 @@ jobs:
           mkdir -v -p ~/.local/share/godot/export_templates/
           mv "/root/.local/share/godot/export_templates/${GODOT_VERSION}.stable" "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
 
-      # A fresh checkout has no .godot/ cache, so class_name scripts are unknown
-      # to a headless run until the project is imported once. Without this the
-      # suite fails to even parse. First import can emit transient errors.
-      - name: Import resources
-        run: godot --headless --import || true
-
-      # .gutconfig.json sets should_exit, so the runner quits with a non-zero
-      # code on any failure and this step is the gate.
+      # Imports the project, runs the suite, and fails on a failed test or on a
+      # script error, which GUT alone lets through. This step is the gate.
       - name: Run GUT
-        run: godot --headless --path . -s addons/gut/gut_cmdln.gd
+        run: bash tests/run_gut.sh

@@ -9,12 +9,9 @@ extends RefCounted
 # execute() call. Built once per right-click by TileInteractionController and
 # discarded when the menu closes.
 #
-# Keep this minimal: `cell` + `tile` cover the availability checks the core
-# actions need. The service refs let actions reach behavior on the
-# controllers (begin_traversal, plant_frailejon, remove_traversal_at) and
-# query the unified occupant registry through `pathfinder.grid()`. Cell-level
-# state (what's at this cell) lives in CellData.occupant — actions don't need
-# any of the legacy controller-side dicts to answer "is this cell free".
+# Keep this minimal: `cell`, `tile` and `occupant()` cover the availability checks
+# the core actions need. The service refs let actions reach behavior on the
+# controllers (begin_traversal, plant_species, remove_at).
 #
 # ============================================================================
 
@@ -49,9 +46,15 @@ var unlocks: Node = null
 var flora_codex: Node = null
 
 
-## True iff every service this game currently expects is wired. Actions can
-## short-circuit `is_available` against this when they don't want to list every
-## service ref by hand. Returns false rather than pushing warnings — the caller
-## decides how loud to be.
-func has_all_services() -> bool:
-	return tile_interaction != null and traversal != null and pathfinder != null
+## What stands on the cell, or null.
+func occupant() -> Node2D:
+	var grid := pathfinder.grid() if pathfinder != null else null
+	return grid.occupant_at(cell) if grid != null else null
+
+
+## Whether something may be put here: ground with nothing on it, or with a plant
+## that gives way (TileGrid.gives_way). Without that exception the natural scatter
+## would lock the player out of a third of the map.
+func can_place_here(by_building: bool = false) -> bool:
+	return tile_interaction != null and tile != null and tile.walkable \
+			and TileGrid.gives_way(occupant(), by_building)

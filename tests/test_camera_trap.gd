@@ -62,7 +62,7 @@ func _trap(cell: Vector2i) -> CameraTrap:
 	host.add_child(t)
 	t.set_process(false)
 	t._pathfinder = pf
-	t._claim_cell()
+	t.claim_cells()
 	return t
 
 
@@ -210,8 +210,15 @@ func test_build_is_offered_on_open_ground_only() -> void:
 	assert_false(build.is_available(_ctx(player, TRAP_CELL)), "the cell is taken")
 
 
+func _remove_action() -> TileAction:
+	for action: TileAction in TileInteractionController._all_actions():
+		if action.id == &"remove_camera_trap":
+			return action
+	return null
+
+
 func test_view_and_remove_work_beside_it_and_on_it() -> void:
-	for action: TileAction in [ActionViewCameraTrap.new(), ActionRemoveCameraTrap.new()]:
+	for action: TileAction in [ActionViewCameraTrap.new(), _remove_action()]:
 		assert_true(action.is_available(_ctx(TRAP_CELL + Vector2i(1, 1), TRAP_CELL)))
 		assert_true(action.is_available(_ctx(TRAP_CELL, TRAP_CELL)))
 		assert_false(action.is_available(_ctx(TRAP_CELL + Vector2i(2, 0), TRAP_CELL)))
@@ -230,7 +237,7 @@ func test_view_glyph_is_gold_while_something_is_new() -> void:
 
 func test_it_does_not_block_but_refuses_structures() -> void:
 	assert_true(pf._grid.is_walkable(TRAP_CELL))
-	assert_true(CameraTrap.KIND in TraversalPlacementController._BLOCKING_KINDS)
+	assert_true(pf._grid.held_cells().has(TRAP_CELL))
 
 
 func test_controller_places_charges_and_removes() -> void:
@@ -258,9 +265,9 @@ func test_controller_places_charges_and_removes() -> void:
 		return
 	assert_eq(placed.global_position, pf.cell_to_world(cell))
 	placed._pathfinder = pf
-	placed._claim_cell()
+	placed.claim_cells()
 	assert_eq(pf._grid.occupant_at(cell), placed)
-	ctl.remove_camera_trap(cell)
+	ctl.remove_at(cell)
 	assert_null(pf._grid.occupant_at(cell), "free at once, not at the end of the frame")
 	assert_true(placed.is_queued_for_deletion())
 

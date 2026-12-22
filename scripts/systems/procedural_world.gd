@@ -25,6 +25,8 @@ const MIN_PLATEAU_SIZE: int = 8
 # ~8 frames per phase. Tune up for fewer frames (longer per-frame hitch) or down
 # for smoother but longer loads.
 const PAINT_ROWS_PER_FRAME: int = 6
+# A row budget no map reaches: the whole pass in one step.
+const _ALL_ROWS: int = 0x7FFFFFFF
 const SPAWN_ROWS_PER_FRAME: int = 6
 # Extra frames the world is allowed to draw beneath the loading overlay before
 # it fades — long enough for WebGL to compile the water / post-process / rain
@@ -195,86 +197,39 @@ func _ready() -> void:
 # Public actions (wired to @export_tool_button)
 # ----------------------------------------------------------------------------
 
+## Everything in one call, for the editor button and the command-line tools.
 func regenerate() -> void:
-	if ground_layers.is_empty():
-		push_error("ProceduralWorld: no ground_layers wired.")
-		return
-	var tile_set: TileSet = ground_layers[0].tile_set
-	if tile_set == null:
-		push_error("ProceduralWorld: ground_layers[0] has no TileSet.")
-		return
-
-	var params: TerrainGenerationParams = _resolve_params()
-	var layers_by_altitude: Dictionary = _build_layer_map()
-	_validate_layer_ceiling(params, layers_by_altitude)
-
-	var grid: TerrainGrid = TerrainGenerator.generate(params)
-	grid_generated.emit(grid)
-	TerrainPainter.paint(grid, layers_by_altitude, tile_set, params)
-
-	# Pathfinder is not an @tool script — calling its methods from the editor
-	# (e.g. via the Regenerate button) errors out with "Attempt to call a
-	# method on a placeholder instance". Skip rebuild during editor edits;
-	# at runtime _ready() runs in non-editor mode and pathfinder is real.
-	if pathfinder != null and not Engine.is_editor_hint():
-		# Clip the walkable grid to the playable disc area so the south-cliff
-		# skirt — painted at synthetic coords past the disc edge into the
-		# same Ground TileMapLayers — doesn't expand pathfinder bounds.
-		# Visuals are unaffected; only the walkability graph is bounded.
-		pathfinder.bounds_clip = Rect2i(0, 0, params.width, params.height)
-		pathfinder.rebuild()
-
-		# Spawn procedurally-flagged objects (rocks). Must run AFTER rebuild
-		# so the fresh TileGrid exists for occupant registration. Skipped in
-		# editor mode (Pathfinder is a placeholder) and when `world` is
-		# unwired (defensive — emits a single error).
-		if world != null:
-			var spawn_ctx: Dictionary = _OBJECT_PAINTER.begin_spawn(
-					grid, world, pathfinder, _object_rng(params),
-					_OBJECT_PAINTER.profile_by_id(ecosystem_override))
-			ecosystem = grid.ecosystem
-			_ensure_flagship(spawn_ctx, grid)
-			if not spawn_ctx.is_empty():
-				objects_planned.emit(grid, spawn_ctx)
-				while not _OBJECT_PAINTER.spawn_step(spawn_ctx, 0x7FFFFFFF):
-					pass
-
-	_place_player_on_walkable(grid)
-
-	if verbose_logs:
-		print(
-			"ProceduralWorld: generated %dx%d, top altitude %d, seed %d."
-			% [params.width, params.height, params.top_altitude, params.seed]
-		)
-
-	generation_finished.emit()
+	# With unlimited rows and no worker thread, _generate never reaches an `await`,
+	# and a coroutine that never awaits has finished by the time the call returns.
+	_generate(null, _ALL_ROWS, _ALL_ROWS, false)
 
 
-# Runtime equivalent of regenerate() that spreads the work across frames and
-# offloads generation to a worker thread, behind a loading overlay. Same five
-# steps (generate → paint → rebuild → spawn objects → place player), but:
-#   - generation runs on WorkerThreadPool (main thread keeps presenting frames)
-#   - painting and object spawning are chunked PAINT/SPAWN_ROWS_PER_FRAME rows
-#     per frame
-#   - the painted world draws a few frames beneath the overlay (shader pre-warm)
-#     before the overlay fades, so the first visible frame doesn't stutter.
-# Output is identical to regenerate() for the same resolved params/seed — the
-# painters preserve iteration order across chunk boundaries.
+## The game's startup: the same map from the same seed, but generated on a worker
+## thread where there is one and painted and planted a few rows per frame, behind a
+## loading overlay.
 func regenerate_async() -> void:
-	if ground_layers.is_empty():
-		push_error("ProceduralWorld: no ground_layers wired.")
-		return
-	var tile_set: TileSet = ground_layers[0].tile_set
-	if tile_set == null:
-		push_error("ProceduralWorld: ground_layers[0] has no TileSet.")
-		return
-
 	var overlay: Node = null
 	if show_loading_overlay:
 		overlay = _spawn_overlay()
-		# Let the overlay render once before we start heavy work so the player
-		# sees it immediately rather than a black/last frame.
+		# Let it render once before the heavy work, so the player sees it at once
+		# rather than a black/last frame.
 		await get_tree().process_frame
+	await _generate(overlay, PAINT_ROWS_PER_FRAME, SPAWN_ROWS_PER_FRAME,
+			use_threaded_generation)
+
+
+# Generate, paint, rebuild pathfinding, scatter objects, place the player. The
+# painters keep their iteration order across chunk boundaries, so the row budgets
+# change how many frames it takes and nothing else.
+func _generate(
+	overlay: Node, paint_rows: int, spawn_rows: int, threaded: bool
+) -> void:
+	var tile_set: TileSet = ground_layers[0].tile_set if not ground_layers.is_empty() else null
+	if tile_set == null:
+		push_error("ProceduralWorld: ground_layers is empty or its first layer has no TileSet.")
+		if overlay != null:
+			overlay.queue_free()
+		return
 
 	var params: TerrainGenerationParams = _resolve_params()
 	var layers_by_altitude: Dictionary = _build_layer_map()
@@ -282,7 +237,7 @@ func regenerate_async() -> void:
 
 	if overlay != null:
 		overlay.set_status("LOADING_TERRAIN")
-	var grid: TerrainGrid = await _generate_grid_async(params, overlay)
+	var grid: TerrainGrid = await _generate_grid(params, overlay, threaded)
 	if grid == null:
 		push_error("ProceduralWorld: terrain generation returned null — aborting.")
 		if overlay != null:
@@ -290,22 +245,25 @@ func regenerate_async() -> void:
 		return
 	grid_generated.emit(grid)
 
-	# Paint the playable grid + south-cliff skirt, a few rows per frame.
+	# The playable grid + south-cliff skirt.
 	if overlay != null:
 		overlay.set_status("LOADING_PAINTING")
 	var paint_ctx: Dictionary = TerrainPainter.begin_paint(
-		grid, layers_by_altitude, tile_set, params
-	)
-	if not paint_ctx.is_empty():
-		while not TerrainPainter.paint_step(paint_ctx, PAINT_ROWS_PER_FRAME):
-			if overlay != null:
-				overlay.set_progress(0.30 + 0.40 * TerrainPainter.paint_progress(paint_ctx))
-			await get_tree().process_frame
+			grid, layers_by_altitude, tile_set, params)
+	while not TerrainPainter.paint_step(paint_ctx, paint_rows):
+		if overlay != null:
+			overlay.set_progress(0.30 + 0.40 * TerrainPainter.paint_progress(paint_ctx))
+		await get_tree().process_frame
 
-	# Rebuild pathfinding off the painted layers, then scatter objects (chunked).
-	if pathfinder != null:
+	# Pathfinder is not a @tool script: from the editor's Regenerate button it is a
+	# placeholder with no methods, so there the map is painted and nothing else.
+	if pathfinder != null and not Engine.is_editor_hint():
+		# Clip the walkable grid to the playable area, so the south-cliff skirt —
+		# painted past the disc edge into the same Ground layers — doesn't expand the
+		# pathfinder's bounds.
 		pathfinder.bounds_clip = Rect2i(0, 0, params.width, params.height)
 		pathfinder.rebuild()
+		# After the rebuild: occupants claim cells on the fresh TileGrid.
 		if world != null:
 			if overlay != null:
 				overlay.set_status("LOADING_PLANTING")
@@ -316,18 +274,16 @@ func regenerate_async() -> void:
 			_ensure_flagship(spawn_ctx, grid)
 			if not spawn_ctx.is_empty():
 				objects_planned.emit(grid, spawn_ctx)
-				while not _OBJECT_PAINTER.spawn_step(spawn_ctx, SPAWN_ROWS_PER_FRAME):
-					if overlay != null:
-						overlay.set_progress(0.70 + 0.25 * _OBJECT_PAINTER.spawn_progress(spawn_ctx))
-					await get_tree().process_frame
+			while not _OBJECT_PAINTER.spawn_step(spawn_ctx, spawn_rows):
+				if overlay != null:
+					overlay.set_progress(0.70 + 0.25 * _OBJECT_PAINTER.spawn_progress(spawn_ctx))
+				await get_tree().process_frame
 
 	_place_player_on_walkable(grid)
-	if overlay != null:
-		overlay.set_progress(1.0)
 
 	if verbose_logs:
 		print(
-			"ProceduralWorld: generated %dx%d, top altitude %d, seed %d (async)."
+			"ProceduralWorld: generated %dx%d, top altitude %d, seed %d."
 			% [params.width, params.height, params.top_altitude, params.seed]
 		)
 
@@ -336,6 +292,7 @@ func regenerate_async() -> void:
 	# shaders before the player can see the map. Then linger (pacing — see
 	# overlay_linger), fade out and free.
 	if overlay != null:
+		overlay.set_progress(1.0)
 		for _i in SHADER_WARM_FRAMES:
 			await get_tree().process_frame
 		if overlay_linger > 0.0:
@@ -351,8 +308,8 @@ func regenerate_async() -> void:
 # off-thread) to WorkerThreadPool and poll completion while yielding frames, so
 # the overlay stays animated. Falls back to inline generation when threading is
 # disabled or the task produced no result.
-func _generate_grid_async(
-	params: TerrainGenerationParams, overlay: Node
+func _generate_grid(
+	params: TerrainGenerationParams, overlay: Node, threaded: bool
 ) -> TerrainGrid:
 	# Gate the worker-thread path on actual runtime thread capability, not just
 	# the inspector flag: a single-threaded web export (no SharedArrayBuffer) has
@@ -360,7 +317,7 @@ func _generate_grid_async(
 	# poll loop below would hang the loading screen forever. OS.has_feature(
 	# "threads") is true in the current threaded build (behaviour unchanged) and
 	# false in a single-threaded export, where we fall through to inline gen.
-	if not (use_threaded_generation and OS.has_feature("threads")):
+	if not (threaded and OS.has_feature("threads")):
 		return TerrainGenerator.generate(params)
 
 	var holder: Array = []
@@ -396,7 +353,7 @@ func _spawn_overlay() -> Node:
 # altitude have no place to be painted and silently disappear (the painter logs
 # a per-cell warning, but by then the map is already half-rendered). Surface
 # this up-front so the author sees a single clear message instead of N painter
-# warnings. Shared by regenerate() and regenerate_async().
+# warnings.
 func _validate_layer_ceiling(
 	params: TerrainGenerationParams, layers_by_altitude: Dictionary
 ) -> void:
@@ -627,12 +584,6 @@ func _find_largest_grass_plateau(grid: TerrainGrid) -> Dictionary:
 	var h: int = grid.height
 	var visited := PackedByteArray()
 	visited.resize(w * h)
-	var dirs: Array[Vector2i] = [
-		TerrainCell.DIR_NE,
-		TerrainCell.DIR_NW,
-		TerrainCell.DIR_SE,
-		TerrainCell.DIR_SW,
-	]
 	var center := Vector2(w * 0.5, h * 0.5)
 	var best_cells := PackedInt32Array()
 	var best_size: int = 0
@@ -662,7 +613,7 @@ func _find_largest_grass_plateau(grid: TerrainGrid) -> Dictionary:
 				head += 1
 				var cx: int = cur % w
 				var cy: int = cur / w
-				for d in dirs:
+				for d in DiamondCompass.FACE_DIRS:
 					var nx: int = cx + d.x
 					var ny: int = cy + d.y
 					if nx < 0 or ny < 0 or nx >= w or ny >= h:
@@ -719,12 +670,6 @@ func _pick_interior_cell(grid: TerrainGrid, cells: PackedInt32Array, altitude: i
 		sum_y += idx / w
 	var n: int = cells.size()
 	var centroid := Vector2(float(sum_x) / n, float(sum_y) / n)
-	var dirs: Array[Vector2i] = [
-		TerrainCell.DIR_NE,
-		TerrainCell.DIR_NW,
-		TerrainCell.DIR_SE,
-		TerrainCell.DIR_SW,
-	]
 	var best := Vector2i(-1, -1)
 	var best_neighbors: int = -1
 	var best_dist_sq: float = INF
@@ -732,7 +677,7 @@ func _pick_interior_cell(grid: TerrainGrid, cells: PackedInt32Array, altitude: i
 		var x: int = idx % w
 		var y: int = idx / w
 		var neighbors: int = 0
-		for d in dirs:
+		for d in DiamondCompass.FACE_DIRS:
 			var nidx: int = (y + d.y) * w + (x + d.x)
 			if member.has(nidx):
 				neighbors += 1
@@ -770,13 +715,7 @@ func _is_plateau_cell(c: TerrainCell) -> bool:
 # truly isolated 1x1 islands, but doesn't substitute for a runtime path
 # check from the player anchor.
 func _has_walkable_neighbor(grid: TerrainGrid, cell: Vector2i, alt: int) -> bool:
-	var dirs: Array[Vector2i] = [
-		TerrainCell.DIR_NE,
-		TerrainCell.DIR_NW,
-		TerrainCell.DIR_SE,
-		TerrainCell.DIR_SW,
-	]
-	for d in dirs:
+	for d in DiamondCompass.FACE_DIRS:
 		var n: Vector2i = cell + d
 		var nc: TerrainCell = grid.at_or_null(n.x, n.y)
 		if nc == null or nc.kind != TerrainCell.Kind.GROUND:

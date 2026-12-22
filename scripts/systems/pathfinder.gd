@@ -552,6 +552,21 @@ func reachable_from(anchor: Vector2i) -> Dictionary[Vector2i, bool]:
 	return _reach_cache
 
 
+## Shortest path (start included) from `from` to whichever of `goals` is nearest
+## on foot; the earliest listed wins a tie. [] when none can be reached or `from`
+## is the only one that can.
+func shortest_path_to_any(from: Vector2i, goals: Array[Vector2i]) -> Array[Vector2i]:
+	var best: Array[Vector2i] = []
+	var reachable := reachable_from(from)
+	for goal in goals:
+		if not reachable.has(goal):
+			continue
+		var path := find_path(from, goal)
+		if path.size() >= 2 and (best.is_empty() or path.size() < best.size()):
+			best = path
+	return best
+
+
 func altitude_center(cell: Vector2i) -> float:
 	if _grid == null:
 		return 0.0
@@ -749,6 +764,12 @@ static func _traversal_key(a: Vector2i, b: Vector2i) -> StringName:
 
 func grid() -> TileGrid:
 	return _grid
+
+
+## A viewport position (InputEventMouse.position, Viewport.get_mouse_position) in
+## world space, whatever the camera's zoom and offset. What resolve_click takes.
+func screen_to_world(at: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * at
 
 
 # Resolves a global-space click position to the walkable cell visible under

@@ -15,23 +15,6 @@ const GROUP_NAME: StringName = &"tile_interaction_controller"
 # with id == &"build").
 const _GROUP_ID_PREFIX: String = "group:"
 
-# Action scripts — preloaded so Godot's class_name global cache is populated
-# before _ready(). Listing them explicitly here also makes the set of
-# registered actions easy to audit in one place.
-const _ACTION_INSPECT: GDScript = preload("res://scripts/systems/actions/action_inspect.gd")
-const _ACTION_PLANT_SPECIES: GDScript = preload("res://scripts/systems/actions/action_plant_species.gd")
-const _ACTION_REMOVE_FRAILEJON: GDScript = preload("res://scripts/systems/actions/action_remove_frailejon.gd")
-const _ACTION_BUILD_BRIDGE: GDScript = preload("res://scripts/systems/actions/action_build_bridge.gd")
-const _ACTION_REMOVE_BRIDGE: GDScript = preload("res://scripts/systems/actions/action_remove_bridge.gd")
-const _ACTION_BUILD_LADDER: GDScript = preload("res://scripts/systems/actions/action_build_ladder.gd")
-const _ACTION_REMOVE_LADDER: GDScript = preload("res://scripts/systems/actions/action_remove_ladder.gd")
-const _ACTION_BUILD_FENCE: GDScript = preload("res://scripts/systems/actions/action_build_fence.gd")
-const _ACTION_REMOVE_FENCE: GDScript = preload("res://scripts/systems/actions/action_remove_fence.gd")
-const _ACTION_REMOVE_ROCK: GDScript = preload("res://scripts/systems/actions/action_remove_rock.gd")
-const _ACTION_BUILD_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_build_camera_trap.gd")
-const _ACTION_VIEW_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_view_camera_trap.gd")
-const _ACTION_REMOVE_CAMERA_TRAP: GDScript = preload("res://scripts/systems/actions/action_remove_camera_trap.gd")
-
 # The species the player can sow, with the glyph each shows in the radial and
 # the hotbar. Ids match ObjectPainter's registry and UnlockState's prices;
 # grasses are deliberately absent — they colonise, they are not sown.
@@ -42,8 +25,6 @@ const _PLANTABLE: Array[Dictionary] = [
 	{"id": &"hypericum", "icon": preload("res://assets/sprites/UX/icons/hypericum.tres")},
 	{"id": &"arcytophyllum", "icon": preload("res://assets/sprites/UX/icons/arcytophyllum.tres")},
 ]
-const _ACTION_EXTINGUISH_FIRE: GDScript = preload("res://scripts/systems/actions/action_extinguish_fire.gd")
-const _ACTION_IGNITE_FIRE: GDScript = preload("res://scripts/systems/actions/action_ignite_fire.gd")
 
 # Visuals for submenu group nodes — rendered as parent items on the wheel
 # whose submenu children are the individual TileActions in that group.
@@ -109,34 +90,44 @@ func _ready() -> void:
 	add_child(_menu_layer)
 
 	_registry = ActionRegistry.new()
-	_registry.register(_ACTION_INSPECT.new())
-	# One plant action per sellable species. Every one registers here; which
-	# of them the radial actually shows is decided by the unlock (and the
-	# unlock by the run's ecosystem — UnlockState.is_available), so an absent
-	# species is simply never unlockable rather than special-cased here.
-	for entry: Dictionary in _PLANTABLE:
-		_registry.register(_ACTION_PLANT_SPECIES.new(entry["id"], entry["icon"]))
-	_registry.register(_ACTION_REMOVE_FRAILEJON.new())
-	_registry.register(_ACTION_BUILD_BRIDGE.new())
-	_registry.register(_ACTION_BUILD_LADDER.new())
-	_registry.register(_ACTION_BUILD_FENCE.new())
-	_registry.register(_ACTION_BUILD_CAMERA_TRAP.new())
-	_registry.register(_ACTION_VIEW_CAMERA_TRAP.new())
-	_registry.register(_ACTION_REMOVE_BRIDGE.new())
-	_registry.register(_ACTION_REMOVE_LADDER.new())
-	_registry.register(_ACTION_REMOVE_FENCE.new())
-	_registry.register(_ACTION_REMOVE_ROCK.new())
-	_registry.register(_ACTION_REMOVE_CAMERA_TRAP.new())
-	_registry.register(_ACTION_EXTINGUISH_FIRE.new())
-	# Debug-only (self-gates on Debug.enabled); registered unconditionally so the
-	# F3 toggle works live rather than being baked in at _ready.
-	_registry.register(_ACTION_IGNITE_FIRE.new())
+	for action: TileAction in _all_actions():
+		_registry.register(action)
 
 	# General interaction-target rule, shared by the right-click handler and
 	# UXOverlay hover: resolve the topmost cell that is walkable OR has an
 	# available action. No tile-type special-casing.
 	_interaction_accept = func(c: Vector2i) -> bool:
 		return pathfinder.is_terrain_walkable(c) or has_any_action(c)
+
+
+# Every verb, in the order the wheel lists them. One plant action per sellable
+# species: which of them the radial actually shows is decided by the unlock (and
+# the unlock by the run's ecosystem — UnlockState.is_available), so an absent
+# species is simply never unlockable rather than special-cased here.
+static func _all_actions() -> Array[TileAction]:
+	const TRASH: Texture2D = preload("res://assets/sprites/UX/icons/trash.tres")
+	var out: Array[TileAction] = [ActionInspect.new()]
+	for entry: Dictionary in _PLANTABLE:
+		out.append(ActionPlantSpecies.new(entry["id"], entry["icon"]))
+	out.append_array([
+		ActionRemove.new(&"remove_frailejon", Frailejon,
+				preload("res://assets/sprites/UX/icons/trowel.tres")),
+		ActionBuildTraversal.new(&"bridge", preload("res://assets/sprites/UX/icons/bridge.tres")),
+		ActionBuildTraversal.new(&"ladder", preload("res://assets/sprites/UX/icons/ladder.tres")),
+		ActionBuildTraversal.new(&"fence", preload("res://assets/sprites/UX/icons/fence.tres"), true),
+		ActionBuildCameraTrap.new(),
+		ActionViewCameraTrap.new(),
+		ActionRemove.new(&"remove_bridge", Bridge, TRASH),
+		ActionRemove.new(&"remove_ladder", Ladder, TRASH),
+		ActionRemove.new(&"remove_fence", Fence, TRASH),
+		ActionRemove.new(&"remove_rock", Rock,
+				preload("res://assets/sprites/UX/icons/pickaxe.tres")),
+		ActionRemove.new(&"remove_camera_trap", CameraTrap, TRASH, true),
+		ActionExtinguishFire.new(),
+		# Debug-only: gates itself on Debug.enabled, so the F3 toggle works live.
+		ActionIgniteFire.new(),
+	])
+	return out
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -172,11 +163,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not build_allowed and not TutorialGate.allows(TutorialGate.Action.INSPECT):
 		return
 
-	var global_pos := _event_global_position(mb)
 	# Resolve the cell under the cursor with the general interaction rule: the
 	# topmost cell that is walkable OR has an available action — so water /
 	# burning tiles resolve with no tile-type special-casing here.
-	var cell := pathfinder.resolve_click(global_pos, _interaction_accept)
+	var cell := pathfinder.resolve_click(
+			pathfinder.screen_to_world(mb.position), _interaction_accept)
 	if cell == Pathfinder.NO_CELL:
 		return
 
@@ -205,20 +196,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	var tile_screen := get_viewport().get_canvas_transform() * tile_world
 	_show_action_menu(tile_screen, items)
 	get_viewport().set_input_as_handled()
-
-
-## Read-only view of the cells currently occupied by planted frailejones,
-## keyed by cell (values are the Node2D instances). Backed by the unified
-## occupant registry on TileGrid — frailejones self-register in _ready and
-## clear in _exit_tree, so this method is a thin facade kept for backwards
-## compatibility with callers that ask "what cells have plants?".
-func planted_cells() -> Dictionary:
-	if pathfinder == null:
-		return {}
-	var grid := pathfinder.grid()
-	if grid == null:
-		return {}
-	return grid.occupants_of_kind(&"frailejon")
 
 
 ## Callable(cell) -> bool used to resolve right-click / hover targets. A cell is
@@ -458,14 +435,7 @@ func _process(delta: float) -> void:
 # Shortest reachable approach path to a cell this action can be performed from.
 # Returns the full path (start included) or [] when no standing cell is reachable.
 func _best_approach_path(action: TileAction, ctx: ActionContext) -> Array[Vector2i]:
-	var best: Array[Vector2i] = []
-	for s in action.standing_cells(ctx):
-		if not ctx.reachable.has(s):
-			continue
-		var p := pathfinder.find_path(player.current_cell, s)
-		if p.size() >= 2 and (best.is_empty() or p.size() < best.size()):
-			best = p
-	return best
+	return pathfinder.shortest_path_to_any(player.current_cell, action.standing_cells(ctx))
 
 
 func _cancel_pending() -> void:
@@ -491,12 +461,6 @@ func _deny(cell: Vector2i) -> void:
 # Actions called via ActionContext (previously private)
 # ---------------------------------------------------------------------------
 
-## The historical entry point — the FTUE and the sim bot plant the frailejón
-## by name. Same path as every other species.
-func plant_frailejon(cell: Vector2i) -> void:
-	plant_species(cell, &"frailejon")
-
-
 func plant_species(cell: Vector2i, kind: StringName) -> void:
 	var data: WorldObjectData = ObjectPainter.data_for(kind)
 	if not (data is PlantObjectData):
@@ -506,10 +470,8 @@ func plant_species(cell: Vector2i, kind: StringName) -> void:
 	# planting is the only placement that spends the reserve). Instancing never
 	# fails after this point (no validate step — _applies already vetted the
 	# cell), so no refund path is needed.
-	var unlocks := _unlocks_node()
-	if unlocks != null and unlocks.has_method(&"try_pay_placement"):
-		if not bool(unlocks.call(&"try_pay_placement", kind)):
-			return
+	if not _pay_for(kind):
+		return
 
 	# Natural ground cover on the cell (the action accepted it via
 	# is_displaceable) is evicted by TileGrid.set_occupant when the new plant
@@ -520,96 +482,68 @@ func plant_species(cell: Vector2i, kind: StringName) -> void:
 	# same scene with its own .tres swapped in before _ready (the rock pattern).
 	plant.data = data
 
-	# Place the Node2D at the altitude-0 world point for the cell. The plant
-	# itself lifts its sprite visually in _ready() so the sort key stays
-	# altitude-independent (same pattern as Player). It registers itself as
-	# TileGrid occupant in _ready — Pathfinder reads its walk_penalty() during
-	# step-cost calc, so no explicit set_cell_penalty call is needed here.
-	world.add_child(plant)
-	plant.global_position = pathfinder.cell_to_world(cell)
-	# The player did this, so it gets the flash; the scatter at load does not.
-	# It grows away from where they stand.
-	plant.play_placed_flash(
-		player.global_position if player != null else plant.global_position)
-
-
-func remove_frailejon(cell: Vector2i) -> void:
-	if pathfinder == null:
-		return
-	var grid := pathfinder.grid()
-	if grid == null:
-		return
-	var node := grid.occupant_at(cell) as Frailejon
-	if node == null:
-		return
-	# Frailejone clears its occupant claim in _exit_tree.
-	node.queue_free()
-
-
-## Free the rock at `cell` and rebuild pathfinding. Walkability flips back
-## (rock.blocks_movement = true → cell was unwalkable; clearing the occupant
-## reveals the underlying walkable tile), so reachability caches must be
-## refreshed — same pattern as TraversalPlacementController.remove_traversal.
-func remove_rock(cell: Vector2i) -> void:
-	if pathfinder == null:
-		return
-	var grid := pathfinder.grid()
-	if grid == null:
-		return
-	var node := grid.occupant_at(cell) as Rock
-	if node == null:
-		return
-	# Rock clears its occupant claim in _exit_tree, and queue_free defers that to
-	# the end of the frame — so clear it eagerly, or every query until then still
-	# sees the rock.
-	grid.clear_occupant(cell, node)
-	node.queue_free()
-	# ANNOUNCE, don't rebuild. A rock blocks purely through blocks_movement() on
-	# its occupant claim; it paints no terrain, so there is nothing for a rebuild
-	# to re-ingest and it would spend 18.7 ms reconstructing an identical grid.
-	# clear_occupant already bumped TileGrid.structure_version, so the
-	# pathfinder's resolved-edge cache drops itself; the emit is what refreshes
-	# the reachability the action menu and UXOverlay read.
-	pathfinder.notify_graph_changed()
+	_stand(plant)
 
 
 ## Stand a camera trap on `cell`, its lens pointing away from the player. Same
 ## shape as plant_species: pay at commit, and nothing after that can fail.
 func place_camera_trap(cell: Vector2i) -> void:
-	var unlocks := _unlocks_node()
-	if unlocks != null and unlocks.has_method(&"try_pay_placement"):
-		if not bool(unlocks.call(&"try_pay_placement", CameraTrap.KIND)):
-			return
-	var at: Vector2 = pathfinder.cell_to_world(cell)
-	var from: Vector2 = player.global_position if player != null else at
+	if not _pay_for(CameraTrap.KIND):
+		return
 	var trap: CameraTrap = _camera_trap_scene.instantiate()
 	trap.cell = cell
-	trap.faces_right = at.x >= from.x
-	world.add_child(trap)
-	trap.global_position = at
-	trap.play_placed_flash(from)
+	trap.faces_right = player == null \
+			or pathfinder.cell_to_world(cell).x >= player.global_position.x
+	_stand(trap)
 
 
-func view_camera_trap(cell: Vector2i) -> void:
-	var trap := _camera_trap_at(cell)
-	if trap != null:
-		get_tree().call_group(CameraTrapViewer.GROUP, &"open", trap)
+# One cell's price for `type`. True for free: no token economy in the scene.
+func _pay_for(type: StringName) -> bool:
+	var unlocks := _unlocks_node()
+	return unlocks == null or not unlocks.has_method(&"try_pay_placement") \
+			or bool(unlocks.call(&"try_pay_placement", type))
 
 
-func remove_camera_trap(cell: Vector2i) -> void:
-	var trap := _camera_trap_at(cell)
-	if trap == null:
+# Put a configured prop on its cell. The node goes to the cell's altitude-0 point,
+# its sort key; it lifts its own art and claims the cell in _ready. The player did
+# this, so it gets the arrival flash, growing away from where they stand; the
+# scatter at load does not.
+func _stand(prop: CellProp) -> void:
+	world.add_child(prop)
+	prop.global_position = pathfinder.cell_to_world(prop.cell)
+	prop.play_placed_flash(
+		player.global_position if player != null else prop.global_position)
+
+
+func view_camera_trap(trap: CameraTrap) -> void:
+	get_tree().call_group(CameraTrapViewer.GROUP, &"open", trap)
+
+
+## Take down whatever stands on `cell`: a structure, a plant, a rock, a camera.
+## Refuses a structure the player stands on, which would strand them; ActionRemove
+## does not offer it, and this protects scripted callers too.
+func remove_at(cell: Vector2i) -> void:
+	var grid := pathfinder.grid() if pathfinder != null else null
+	var occupant := (grid.occupant_at(cell) if grid != null else null) as WorldOccupant
+	if occupant == null:
 		return
-	# Now, not at the end of the frame when the node leaves the tree, so the
-	# cell reads as free straight away. It never blocked, so no graph changed.
-	pathfinder.grid().clear_occupant(cell, trap)
-	trap.queue_free()
-
-
-func _camera_trap_at(cell: Vector2i) -> CameraTrap:
-	if pathfinder == null or pathfinder.grid() == null:
-		return null
-	return pathfinder.grid().occupant_at(cell) as CameraTrap
+	if occupant is Traversal:
+		var traversal := occupant as Traversal
+		if player != null and traversal.occupies_cell(player.current_cell):
+			push_warning("TileInteractionController: the player stands on the %s at %s."
+					% [traversal.occupant_kind(), cell])
+		elif traversal_placement_controller != null:
+			traversal_placement_controller.remove_traversal(traversal)
+		return
+	# Now, not when the node leaves the tree at the end of the frame, so every query
+	# until then sees the cell free.
+	occupant.release_cells()
+	occupant.queue_free()
+	# ANNOUNCE, don't rebuild: it blocked through its claim alone and painted no
+	# terrain, so a rebuild would spend 18.7 ms on an identical grid. The emit is
+	# what refreshes the reachability the action menu and UXOverlay read.
+	if occupant.blocks_movement():
+		pathfinder.notify_graph_changed()
 
 
 func begin_traversal(origin: Vector2i, kind: StringName) -> void:
@@ -617,30 +551,6 @@ func begin_traversal(origin: Vector2i, kind: StringName) -> void:
 		push_warning("TileInteractionController: no TraversalPlacementController wired.")
 		return
 	traversal_placement_controller.begin(origin, kind)
-
-
-## Remove whatever Traversal (bridge, ladder, future kinds) covers `cell`.
-## Refuses to remove while the player stands on the traversal — matches the
-## ActionRemove* is_available() guards but also protects scripted callers.
-func remove_traversal_at(cell: Vector2i) -> void:
-	if traversal_placement_controller == null:
-		return
-	var t: Traversal = traversal_placement_controller.find_traversal_at(cell)
-	if t == null:
-		return
-	if is_player_on_traversal(t):
-		push_warning(
-			"TileInteractionController: refusing to remove traversal at %s — player stands on it."
-			% cell
-		)
-		return
-	traversal_placement_controller.remove_traversal(t)
-
-
-func is_player_on_traversal(t: Traversal) -> bool:
-	if player == null or t == null:
-		return false
-	return t.occupies_cell(player.current_cell)
 
 
 # ---------------------------------------------------------------------------
@@ -724,9 +634,3 @@ func _ensure_toast() -> void:
 	_toast_label.offset_bottom = -8.0
 	_toast_label.visible = false
 	_toast_layer.add_child(_toast_label)
-
-
-func _event_global_position(mb: InputEventMouseButton) -> Vector2:
-	var viewport := get_viewport()
-	var canvas_xform := viewport.get_canvas_transform()
-	return canvas_xform.affine_inverse() * mb.position

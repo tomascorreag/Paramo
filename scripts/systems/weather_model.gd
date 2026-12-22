@@ -35,6 +35,20 @@ var ramp_from: float = 0.0
 var current: float = 0.0
 
 
+## The group whatever publishes the weather is in: DayNightSceneController in the
+## game, SimWeatherHost in the simulator.
+const PUBLISHER_GROUP: StringName = &"day_night_controller"
+
+
+## How hard it is raining in `tree`'s scene, 0..1. 0 when nothing publishes weather
+## (a bare test scene, the title screen).
+static func rain_in(tree: SceneTree) -> float:
+	var publisher: Node = tree.get_first_node_in_group(PUBLISHER_GROUP)
+	if publisher == null or not publisher.has_method(&"get_rain_current_intensity"):
+		return 0.0
+	return float(publisher.call(&"get_rain_current_intensity"))
+
+
 ## Advance the in-game clock. Split from evolve() because the game advances
 ## this even while the debug rain override suspends the state machine.
 func advance_game_time(game_day_delta: float) -> void:

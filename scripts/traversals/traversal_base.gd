@@ -1,29 +1,26 @@
 class_name Traversal
-extends Node2D
+extends WorldOccupant
 
 # ============================================================================
 # Traversal (base class)
 # ============================================================================
 #
-# Shared base for player-built traversal structures (bridges, ladders, …).
+# Shared base for player-built traversal structures (bridges, ladders, fences).
 # A Traversal is a thin logic/scene wrapper around a set of tiles painted on
-# the shared Structures TileMapLayers via StructurePlacer. The tiles are the
-# actual walkable geometry — the Traversal node holds no collision of its own
-# and exists mainly to: (a) own the lifecycle of its painted cells, (b) expose
-# a place for per-instance state (future: condition, animations, signals),
-# (c) register itself as the cell occupant on TileGrid so other systems can
-# query "what's at this cell" through one path.
+# the shared Structures TileMapLayers via StructurePlacer. The tiles are what
+# the player sees and, for a bridge, walks on — the node holds no collision and
+# draws nothing. It exists to (a) own the lifecycle of its painted cells,
+# (b) hold per-instance state, (c) claim its cells on TileGrid (WorldOccupant)
+# so other systems can query "what's at this cell" through one path.
 #
-# Subclasses override `build()` to paint their tiles and must call `_record()`
-# for every painted (cell, altitude) pair so `despawn()` can erase them later.
-# After painting (and any pathfinder rebuild), call `_register_with_grid()`
-# so the Traversal claims its occupied cells on TileGrid.
+# A subclass's `build()` paints through `_paint_plan` (or `_record`s each cell
+# it paints itself), so `despawn()` can erase them later, and calls
+# `claim_cells()` after any pathfinder rebuild.
 #
-# Occupancy semantics: traversals are walkable (blocks_movement = false) —
-# they exist precisely TO add walkability. The occupant registration is for
-# uniqueness / placement collision (so two structures don't both root on the
-# same cell), not for movement blocking. Subclasses set occupant_kind() so
-# downstream code can filter by kind (occupants_of_kind(&"bridge_deck")).
+# Occupancy semantics: a traversal is walkable unless it says otherwise (Fence)
+# — bridges and ladders exist precisely TO add walkability. The claim is for
+# uniqueness, so two structures don't both root on one cell. occupant_kind()
+# lets downstream code filter (occupants_of_kind(&"bridge_deck")).
 #
 # ============================================================================
 
@@ -31,33 +28,25 @@ extends Node2D
 # Each element: { "cell": Vector2i, "altitude": int }
 var _painted: Array[Dictionary] = []
 
-# Set true once _register_with_grid has connected to grid_rebuilt. Avoids
-# double-connecting if a subclass calls register more than once.
-var _grid_signal_connected: bool = false
+# Handed over by each subclass's static configure().
+var _placer: StructurePlacer
 
 
-func _record(cell: Vector2i, altitude: int) -> void:
-	_painted.append({"cell": cell, "altitude": altitude})
-
-
-# Subclasses must override and paint their tiles via `placer`. Returns true on
+# Subclasses must override and paint their tiles via `_placer`. Returns true on
 # success; false when the traversal couldn't be built (invalid geometry,
-# missing layers, etc.), in which case the subclass is responsible for rolling
-# back any partial paint state and the caller frees the node.
+# missing layers, etc.), in which case nothing is left painted or claimed and
+# the caller frees the node.
 func build() -> bool:
 	push_error("Traversal.build() must be overridden by subclass.")
 	return false
 
 
-# Erase every painted tile this traversal owns, clear the occupant claims on
-# TileGrid, then free. Caller is responsible for rebuilding the pathfinding
-# grid afterwards.
+# Erase every painted tile this traversal owns, give its cells up, then free.
+# The claim goes first, so a rebuild before the deferred free cannot re-claim.
+# Caller is responsible for updating the pathfinder afterwards.
 func despawn(placer: StructurePlacer) -> void:
-	_clear_grid_occupants()
-	_disconnect_from_pathfinder()
-	for p in _painted:
-		placer.erase(p["cell"], p["altitude"])
-	_painted.clear()
+	release_cells()
+	_erase_painted(placer)
 	queue_free()
 
 
@@ -89,21 +78,10 @@ func changes_terrain() -> bool:
 	return true
 
 
-# True iff `cell` is one this traversal considers itself to stand on for the
-# purposes of "can the player remove me without being stranded?". Default:
-# any painted cell. Subclasses override when a cell is a functional part of
-# the traversal but isn't painted (e.g. Ladder.top_cell).
-func occupies_cell(cell: Vector2i) -> bool:
-	for entry in _painted:
-		if entry["cell"] == cell:
-			return true
-	return false
-
-
-# Cells this traversal CLAIMS as occupant on TileGrid. Default: every painted
-# cell. Ladder overrides to also include top_cell — a ladder hangs on a wall
-# but pathfinding treats top_cell as a functional endpoint, and other
-# placement systems must see it as occupied to prevent stacking.
+# Cells this traversal CLAIMS on TileGrid, and stands on for the purposes of
+# "can the player remove me without being stranded?". Default: every painted
+# cell. Overridden where a cell is part of the traversal without being painted
+# (Ladder's landing) or before it is (Fence).
 func occupied_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for entry in _painted:
@@ -111,81 +89,75 @@ func occupied_cells() -> Array[Vector2i]:
 	return out
 
 
-# --- Occupant registration (TileGrid integration) --------------------------
-
-# Subclasses (and their override-of-build) call this AFTER any pathfinder
-# rebuild that landed them on a fresh TileGrid. Registers the structure as
-# occupant on every cell from `occupied_cells()` and connects to
-# Pathfinder.grid_rebuilt so future rebuilds re-register automatically.
-func _register_with_grid() -> void:
-	var pf := _get_pathfinder()
-	if pf == null:
-		return
-	var grid: TileGrid = pf.grid()
-	if grid == null:
-		return
-	for cell in occupied_cells():
-		grid.set_occupant(cell, self)
-	if not _grid_signal_connected:
-		if not pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
-			pf.grid_rebuilt.connect(_on_grid_rebuilt)
-		_grid_signal_connected = true
+func is_built() -> bool:
+	return true
 
 
-func _clear_grid_occupants() -> void:
-	var pf := _get_pathfinder()
-	if pf == null:
-		return
-	var grid: TileGrid = pf.grid()
-	if grid == null:
-		return
-	for cell in occupied_cells():
-		grid.clear_occupant(cell, self)
+func occupies_cell(cell: Vector2i) -> bool:
+	return occupied_cells().has(cell)
 
 
-# Symmetric counterpart to _register_with_grid's connect. Called from despawn()
-# BEFORE queue_free so the post-despawn pathfinder.rebuild() can't fire
-# _on_grid_rebuilt on this dying node and re-register it as occupant on the
-# fresh grid (leaving a dangling freed reference behind).
-func _disconnect_from_pathfinder() -> void:
-	if not _grid_signal_connected:
-		return
-	var pf := _get_pathfinder()
-	if pf != null and pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
-		pf.grid_rebuilt.disconnect(_on_grid_rebuilt)
-	_grid_signal_connected = false
+# --- Building blocks for build() --------------------------------------------
 
-
-# A rebuilt grid has no occupants, so we re-register every claim. Not hung off
-# graph_changed, which every edit emits: set_occupant bumps structure_version even
-# when the grid already has us, so each standing fence dropped the edge cache once
-# per tile of a new run.
-func _on_grid_rebuilt() -> void:
-	if not is_inside_tree():
-		return
-	var pf := _get_pathfinder()
-	if pf == null:
-		return
-	var grid: TileGrid = pf.grid()
-	if grid == null:
-		return
-	for cell in occupied_cells():
-		grid.set_occupant(cell, self)
-
-
-func _get_pathfinder() -> Pathfinder:
-	return get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-
-
-# --- Occupant interface (duck-typed by TileGrid / Pathfinder) --------------
-
-func occupant_kind() -> StringName:
-	return &""
-
-
-func blocks_movement() -> bool:
+func _is_configured() -> bool:
+	if _placer != null and _pathfinder != null:
+		return true
+	push_error("%s: build() before configure()." % occupant_kind())
 	return false
 
 
-func walk_penalty() -> float:
-	return 0.0
+func _record(cell: Vector2i, altitude: int) -> void:
+	_painted.append({"cell": cell, "altitude": altitude})
+
+
+# Paint every { cell, kind, altitude } of `plan`, or none of them.
+func _paint_plan(plan: Array[Dictionary]) -> bool:
+	for entry in plan:
+		if not _placer.paint(entry["cell"], entry["kind"], entry["altitude"]):
+			_erase_painted(_placer)
+			push_warning("%s: a tile failed to paint — rolled back." % occupant_kind())
+			return false
+		_record(entry["cell"], entry["altitude"])
+	return true
+
+
+func _erase_painted(placer: StructurePlacer) -> void:
+	for p in _painted:
+		placer.erase(p["cell"], p["altitude"])
+	_painted.clear()
+
+
+# Nothing is drawn from this node, but it gives future audio or effects a
+# sensible place to hang.
+func _stand_at(cell: Vector2i, altitude: int) -> void:
+	global_position = _pathfinder.cell_to_world(cell) \
+		+ Vector2(0.0, -altitude * Pathfinder.HALF_STEP_PX)
+
+
+# --- Shared geometry (pure) -------------------------------------------------
+
+# One of Vector2i(±1, 0) or Vector2i(0, ±1) when from->to is a straight cardinal
+# line; Vector2i.ZERO otherwise (same cell or a true diagonal).
+static func _step_direction(from: Vector2i, to: Vector2i) -> Vector2i:
+	var d := to - from
+	return Vector2i.ZERO if d.x != 0 and d.y != 0 else d.sign()
+
+
+# The nearest cell `accepts(cell) -> bool` says yes to along each cardinal,
+# looking `first`..`last` steps out. Up to four, one per direction.
+static func _nearest_per_cardinal(
+	origin: Vector2i, first: int, last: int, accepts: Callable
+) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		for step in range(first, last + 1):
+			if accepts.call(origin + dir * step):
+				out.append(origin + dir * step)
+				break
+	return out
+
+
+# The name of a subclass's Result value, for logs and warnings.
+static func _name_in(results: Dictionary, r: int) -> String:
+	var found: Variant = results.find_key(r)
+	return found if found != null else "UNKNOWN"

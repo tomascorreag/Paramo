@@ -1,6 +1,6 @@
 # Performance: profilers, benchmarks, and what they found
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 All of these need a rendering context — **do NOT pass `--headless`** (draw calls
 silently read 0 under it).
 

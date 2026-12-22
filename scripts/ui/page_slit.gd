@@ -83,25 +83,6 @@ func _ready() -> void:
 	_refresh()
 
 
-func _sub_viewport() -> SubViewport:
-	for child in get_children():
-		if child is SubViewport:
-			return child as SubViewport
-	return null
-
-
-# The page's Content rect is the flat (outer-edge) page, in the page container's
-# local space; both nodes are siblings under Pages, so adding the container's own
-# position puts it in the space this node's position is already expressed in.
-func _page_content() -> Control:
-	if page == null:
-		return null
-	var sub := page.get_node_or_null(^"SubViewport") as SubViewport
-	if sub == null:
-		return null
-	return sub.get_node_or_null(^"Content") as Control
-
-
 func _connect_page() -> void:
 	for curve: Curve in _page_curves():
 		if not curve.changed.is_connected(_refresh):
@@ -129,8 +110,10 @@ func _page_curves() -> Array[Curve]:
 # editor and every journal test down with it.
 func _refresh() -> void:
 	var mat := material as ShaderMaterial
-	var sub := _sub_viewport()
-	var content := _page_content()
+	var sub := sub_viewport()
+	# The flat (outer-edge) page, in the page's local space. Both nodes are siblings
+	# under Pages, so adding the page's position gives this node's own space.
+	var content := page.content() if page != null else null
 	if mat == null or sub == null or content == null:
 		return
 
@@ -158,7 +141,7 @@ func _refresh() -> void:
 	var curve: Curve = page.curve_top if w > 0.0 else page.curve_bottom
 	var amp: float = page.amplitude_top_px if w > 0.0 else page.amplitude_bottom_px
 
-	_curve_tex = _bake(_curve_tex, curve, int(page_w))
+	_curve_tex = _bake_curve(_curve_tex, curve, int(page_w))
 	mat.set_shader_parameter(&"curve_tex", _curve_tex)
 	mat.set_shader_parameter(&"amp_px", amp * absf(w))
 	mat.set_shader_parameter(&"u_min", u0)
@@ -174,19 +157,9 @@ func _refresh() -> void:
 	queue_redraw()
 
 
-func _bake(existing: CurveTexture, curve: Curve, width: int) -> CurveTexture:
-	if curve == null:
-		return null
-	var tex := existing if existing != null else CurveTexture.new()
-	tex.texture_mode = CurveTexture.TEXTURE_MODE_RED
-	tex.width = maxi(1, width)
-	tex.curve = curve
-	return tex
-
-
 ## Texel height of the band actually shown, i.e. the rect minus both insets.
 func visible_height_px() -> float:
-	var sub := _sub_viewport()
+	var sub := sub_viewport()
 	if sub == null:
 		return 0.0
 	return float(sub.size.y) - 2.0 * slit_inset_px

@@ -479,7 +479,7 @@ unrenderable. The "fire went out during the hand-off" case is handled in
 `_connect_step_signal` instead, deferred and guarded on `_running`.
 
 ```bash
-G="../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe"
+G="${GODOT:-../Godot_v4.6.1-stable_64/Godot_v4.8-stable_win64_console.exe}"
 $G --path . --script res://scripts/tools/preview_tutorial_strip.gd -- --out preview_out/
 ```
 

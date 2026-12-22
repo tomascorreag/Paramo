@@ -509,26 +509,7 @@ static func _shared_falloff() -> GradientTexture2D:
 	falloff.add_point(Vector2(0.7, 0.1))
 	falloff.add_point(Vector2(1.0, 0.0))
 
-	var steps: int = 32
-	var grad := Gradient.new()
-	var offsets := PackedFloat32Array()
-	var colors := PackedColorArray()
-	for i: int in range(steps + 1):
-		var d: float = float(i) / float(steps)
-		offsets.append(d)
-		colors.append(Color(1.0, 1.0, 1.0, falloff.sample(d)))
-	grad.offsets = offsets
-	grad.colors = colors
-
-	var tex := GradientTexture2D.new()
-	tex.width = 128
-	tex.height = 128
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.gradient = grad
-
-	_falloff_tex = tex
+	_falloff_tex = RadialFalloff.bake(falloff)
 	return _falloff_tex
 
 

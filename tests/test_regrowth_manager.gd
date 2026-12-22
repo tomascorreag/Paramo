@@ -72,6 +72,16 @@ class GridStub:
 		return r
 
 
+# A grid that knows its tiles and keeps no occupants.
+class BareGridStub:
+	extends RefCounted
+
+	var cells: Dictionary = {}
+
+	func get_tile(cell: Vector2i) -> Variant:
+		return cells.get(cell)
+
+
 # Stands in for a Frailejon: the manager only knows that an occupant may have
 # a trample() method, so anything that does is a plant as far as it is
 # concerned.
@@ -726,13 +736,15 @@ func test_a_grid_without_an_occupant_registry_does_not_break_trampling() -> void
 	# inject a stub; not every stub keeps occupants.
 	var cell := Vector2i(2, 2)
 	_put_grass(cell)
-	FireManager._grid = RefCounted.new()
+	var bare := BareGridStub.new()
+	bare.cells = _grid.cells
+	FireManager._grid = bare
 	_regrowth.trample_per_step = 0.1
 
 	_regrowth.trample(cell)
 
-	assert_eq(_regrowth.vegetation_at(cell), 1.0,
-			"an unreadable grid means the cell is not tracked, not a crash")
+	assert_almost_eq(_regrowth.vegetation_at(cell), 0.9, 0.0001,
+			"the grass still wears; only the occupant lookup is skipped")
 
 
 # --- continuous recovery -----------------------------------------------------

@@ -540,7 +540,7 @@ func _closest_frailejon() -> Node2D:
 			var node: Node2D = occupants[cell]
 			if node == null or not is_instance_valid(node) or not node.has_method(&"set_highlight"):
 				continue
-			var d: int = maxi(absi(cell.x - anchor.x), absi(cell.y - anchor.y))
+			var d: int = TileGrid.chebyshev(cell, anchor)
 			if d < best_d:
 				best_d = d
 				best = node
@@ -1098,7 +1098,7 @@ func _pick_fire_cell() -> Vector2i:
 	var costs: Dictionary = _pathfinder.call(&"walk_costs_from", anchor, _FIRE_MAX_WALK)
 	var candidates: Array[Dictionary] = []
 	for cell: Vector2i in costs:
-		var cheb: int = maxi(absi(cell.x - anchor.x), absi(cell.y - anchor.y))
+		var cheb: int = TileGrid.chebyshev(cell, anchor)
 		if cheb < _FIRE_MIN_CELLS or not FireManager.can_ignite(cell):
 			continue
 		candidates.append({

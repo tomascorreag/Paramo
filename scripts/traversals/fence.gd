@@ -98,8 +98,6 @@ var build_index: int = -1
 # global — two fences built in different runs still need to compare.
 static var _next_build_index: int = 0
 
-var _placer: StructurePlacer
-var _pathfinder: Pathfinder
 var _kind: StringName = &""
 
 
@@ -124,8 +122,7 @@ static func configure(
 ## Returns true on success, false if the fence couldn't be built. On false
 ## nothing is left painted and the caller should free the node.
 func build() -> bool:
-	if _placer == null or _pathfinder == null:
-		push_error("Fence.build(): not configured — call Fence.configure() first.")
+	if not _is_configured():
 		return false
 
 	build_index = _next_build_index
@@ -134,10 +131,9 @@ func build() -> bool:
 	# Claim the cell BEFORE choosing art: `kind_at` reads the occupant registry,
 	# so a fence that has not registered yet is invisible to its own neighbours
 	# and they would all conclude it isn't there.
-	_register_with_grid()
+	claim_cells()
 	if not refresh_art():
-		_clear_grid_occupants()
-		_disconnect_from_pathfinder()
+		release_cells()
 		return false
 	_refresh_neighbours()
 
@@ -149,28 +145,16 @@ func build() -> bool:
 	# UXOverlay read.
 	_pathfinder.notify_graph_changed()
 
-	# Anchor at the cell's altitude-lifted world position (parity with Bridge and
-	# Ladder). Nothing is drawn from this node — the tile is — but it gives the
-	# node a sensible place to hang future per-fence audio or effects.
-	global_position = _pathfinder.cell_to_world(cell) \
-		+ Vector2(0.0, -altitude * Pathfinder.HALF_STEP_PX)
+	_stand_at(cell, altitude)
 	return true
 
 
 ## Take the fence down, then let its neighbours re-decide their orientation
 ## without it.
 func despawn(placer: StructurePlacer) -> void:
-	var pf := _pathfinder
-	_clear_grid_occupants()
-	_disconnect_from_pathfinder()
-	for p in _painted:
-		placer.erase(p["cell"], p["altitude"])
-	_painted.clear()
+	super(placer)
 	# AFTER releasing the claim, so the neighbours no longer count this fence.
 	_refresh_neighbours()
-	queue_free()
-	if pf != null:
-		pf.notify_graph_changed()
 
 
 ## FENCE_NE/FENCE_NW are in TileGrid._DECORATIVE — the floor under a fence stays
@@ -197,10 +181,6 @@ func blocks_movement() -> bool:
 
 func occupied_cells() -> Array[Vector2i]:
 	return [cell]
-
-
-func occupies_cell(c: Vector2i) -> bool:
-	return c == cell
 
 
 # ----------------------------------------------------------------------------
@@ -262,8 +242,7 @@ func refresh_art() -> bool:
 	if want == _kind and not _painted.is_empty():
 		return true
 	if not _painted.is_empty():
-		_placer.erase(cell, altitude)
-		_painted.clear()
+		_erase_painted(_placer)
 	if not _placer.paint(cell, want, altitude):
 		_kind = &""
 		return false
@@ -381,17 +360,6 @@ static func plan_cells(origin: Vector2i, far: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-# Returns one of Vector2i(±1, 0) or Vector2i(0, ±1) when from->to is a straight
-# cardinal line; Vector2i.ZERO otherwise (same cell or a true diagonal).
-static func _step_direction(from: Vector2i, to: Vector2i) -> Vector2i:
-	var d := to - from
-	if d == Vector2i.ZERO:
-		return Vector2i.ZERO
-	if d.x != 0 and d.y != 0:
-		return Vector2i.ZERO
-	return Vector2i(signi(d.x), signi(d.y))
-
-
 ## Closest valid far endpoint per cardinal direction, for the placement hints.
 ## The ORIGIN itself is always a valid target (a single fence) and is not
 ## returned — the hint layer already marks the origin.
@@ -402,27 +370,9 @@ static func find_candidates(
 	blocked_cells: Dictionary = {},
 	player_cell: Vector2i = Pathfinder.NO_CELL,
 ) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	if grid == null:
-		return out
-	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
-	for dir: Vector2i in dirs:
-		for step in range(1, max_scan):
-			var candidate: Vector2i = origin + dir * step
-			if validate(origin, candidate, grid, blocked_cells, MAX_CELLS, player_cell) == Result.OK:
-				out.append(candidate)
-				break
-	return out
+	return _nearest_per_cardinal(origin, 1, max_scan - 1, func(far: Vector2i) -> bool:
+		return validate(origin, far, grid, blocked_cells, MAX_CELLS, player_cell) == Result.OK)
 
 
 static func result_name(r: int) -> String:
-	match r:
-		Result.OK: return "OK"
-		Result.NOT_WALKABLE_ORIGIN: return "NOT_WALKABLE_ORIGIN"
-		Result.NOT_WALKABLE_FAR: return "NOT_WALKABLE_FAR"
-		Result.ALTITUDE_MISMATCH: return "ALTITUDE_MISMATCH"
-		Result.NOT_DIAGONAL: return "NOT_DIAGONAL"
-		Result.TOO_LONG: return "TOO_LONG"
-		Result.OCCUPIED: return "OCCUPIED"
-		Result.NOT_SOLID: return "NOT_SOLID"
-	return "UNKNOWN"
+	return _name_in(Result, r)

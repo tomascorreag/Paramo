@@ -523,12 +523,8 @@ static func _resolve_rock_block_tiles(tile_set: TileSet) -> Array:
 	var src: TileSetAtlasSource = tile_set.get_source(SOURCE_ROCK) as TileSetAtlasSource
 	if src == null:
 		return out
-	var walk_layer_id: int = -1
-	var kind_layer_id: int = -1
-	for i in tile_set.get_custom_data_layers_count():
-		match tile_set.get_custom_data_layer_name(i):
-			_WALKABLE_LAYER: walk_layer_id = i
-			_TILE_KIND_LAYER: kind_layer_id = i
+	var walk_layer_id: int = tile_set.get_custom_data_layer_by_name(_WALKABLE_LAYER)
+	var kind_layer_id: int = tile_set.get_custom_data_layer_by_name(_TILE_KIND_LAYER)
 	if walk_layer_id < 0:
 		return out
 	for i in src.get_tiles_count():

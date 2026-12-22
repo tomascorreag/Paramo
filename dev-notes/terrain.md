@@ -1,7 +1,7 @@
 # Terrain tools
 
 In the command blocks below, `...` stands for
-`"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`$G --path .` (`$G`: [README](README.md))
 
 ## Regression sweep — `scripts/tools/verify_terrain_invariants.gd`
 
@@ -12,7 +12,7 @@ Exit 0 on full pass, 1 on any failure. **Run after touching anything under
 `scripts/systems/terrain_*.gd` or `scripts/data/terrain_*.gd`.**
 
 ```bash
-"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path . --headless --script res://scripts/tools/verify_terrain_invariants.gd
+$G --path . --headless --script res://scripts/tools/verify_terrain_invariants.gd
 # heavier sweep, full per-failure detail
 ... --script res://scripts/tools/verify_terrain_invariants.gd -- --seeds 50 --verbose
 # single scenario
@@ -25,7 +25,8 @@ Two edit points at the top of the file:
 
 - **`SCENARIOS`** — `{"name": ..., "overrides": {<param>: <value>}}`. Each entry
   stacks `overrides` onto `TerrainGenerationParams` defaults and runs `--seeds`
-  seeds. Add one when a new map preset or stress mode appears. Keys must match
+  seeds. `"shipping": true` starts from the shipping map's params and ecosystem
+  (`ShippingMap`) instead. Add one when a new map preset or stress mode appears. Keys must match
   `TerrainGenerationParams` field names.
 - **`CHECKS`** — `{"name": ..., "fn": _check_*}`, where `fn` is a static
   `func(grid: TerrainGrid, params: TerrainGenerationParams) -> Array[String]`
@@ -40,7 +41,7 @@ Lightweight subset (predates the harness — just checks the river reaches south
 
 ## Inspect one cell — `scripts/tools/dump_cells_around.gd`
 
-Regenerates the level1 scenario at a seed and prints three views of cell (x, y):
+Regenerates the shipping map (`ShippingMap`) at a seed and prints three views of cell (x, y):
 a NxN window grid (kind letter + altitude, target bracketed); a cell focus
 (target + 4 face neighbours with full per-kind state — waterfall rise/drop/basin
 plus the secondary `rise_b`/`drop_b` fields used by concave-corner falls; water
@@ -54,11 +55,9 @@ Use it to confirm what the **generator** produced before suspecting the painter.
 ... --headless --script res://scripts/tools/dump_cells_around.gd -- 17 23 22 8
 ```
 
-Seed 22 / (17,23) is a useful fixture: a river/lakeshore cell exercising WATER
-neighbours and multi-altitude windows. `LEVEL1_OVERRIDES` at the top of the file
-mirrors `verify_terrain_invariants.gd`'s "level1" entry — **keep both in sync**
-when level1 retunes. For another scenario, copy that scenario's overrides dict
-over `LEVEL1_OVERRIDES`.
+Seed 22 / (17,23) is a useful fixture: a riverside cell exercising WATER
+neighbours and multi-altitude windows. For another scenario, build the params in
+`_init` from that scenario's `overrides`.
 
 ## Smoke test — `scripts/tools/smoke_test_terrain.gd`
 

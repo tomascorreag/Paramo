@@ -20,7 +20,13 @@ const TOKENS: StringName = &"tokens"
 const VISITORS: StringName = &"visitors"
 
 
+# Another test file may leave the shared clock paused, and then no day ever ends.
+var _paused_before: bool
+
+
 func before_each() -> void:
+	_paused_before = TimeManager.paused
+	TimeManager.paused = false
 	ResourceLedger.reset()
 	TimeManager.reset_clock()
 	# season_started(0) is DayLog's own reset edge, the same one UnlockState clears
@@ -29,6 +35,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	TimeManager.paused = _paused_before
 	ResourceLedger.reset()
 	TimeManager.reset_clock()
 	SeasonManager.season_started.emit(0, null)

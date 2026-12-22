@@ -46,6 +46,10 @@ var unlock_id: StringName = &""
 ## Offering is unchanged — is_offerable still demands a reachable standing cell.
 var executes_from_afar: bool = false
 
+## True = can also be performed from the target cell itself, for things that do
+## not block it: the player can be standing ON the tussock they want named.
+var reaches_own_cell: bool = false
+
 
 ## "Can I act on this cell from where I stand RIGHT NOW?" gate. Combines the
 ## proximity rule with the subclass predicate. Unchanged contract: the controller
@@ -117,18 +121,14 @@ func _is_unlocked(ctx: ActionContext) -> bool:
 
 
 ## Cells from which this action can be performed on `ctx.cell`: walkable cells
-## satisfying the action's range rule. Scans the 3×3 block around the target
-## (including the origin, so a future distance-0 action's `_range_ok` override
-## works without changing this) and filters by `_range_ok` + walkability.
+## of the 3×3 block around the target that satisfy the action's range rule.
 func standing_cells(ctx: ActionContext) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if ctx == null or ctx.pathfinder == null:
 		return out
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var s: Vector2i = ctx.cell + Vector2i(dx, dy)
-			if _range_ok(ctx.cell, s) and ctx.pathfinder.is_walkable(s):
-				out.append(s)
+	for s: Vector2i in TileGrid.block_around(ctx.cell):
+		if _range_ok(ctx.cell, s) and ctx.pathfinder.is_walkable(s):
+			out.append(s)
 	return out
 
 
@@ -140,12 +140,11 @@ func _within_range(ctx: ActionContext) -> bool:
 
 
 ## Range predicate between a target cell and a hypothetical standing cell.
-## Default: `standing` must be one of the 8 cells adjacent to `target` (Chebyshev
-## distance == 1), excluding the target itself. Override for own-tile actions
-## (distance 0) or longer reach.
+## `standing` must be one of the 8 cells around `target`, or the target itself
+## when the action `reaches_own_cell`. Override for a longer reach.
 func _range_ok(target: Vector2i, standing: Vector2i) -> bool:
-	var d: Vector2i = target - standing
-	return maxi(abs(d.x), abs(d.y)) == 1
+	var distance: int = TileGrid.chebyshev(target, standing)
+	return distance == 1 or (distance == 0 and reaches_own_cell)
 
 
 ## Subclass predicate: does this action apply to `ctx.cell` given tile type,

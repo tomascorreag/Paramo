@@ -164,7 +164,7 @@ func handle_read(pr_local: Vector2) -> bool:
 		return false
 	if not Rect2(Vector2.ZERO, page_right.size).has_point(pr_local):
 		return false
-	var journal := _journal()
+	var journal := FieldJournal.of(self)
 	if journal == null:
 		return false
 	for section: JournalKnownSet in sections:
@@ -179,18 +179,9 @@ func handle_read(pr_local: Vector2) -> bool:
 
 ## Whether the info verb has anywhere to go for this entry.
 func _is_readable(section: JournalKnownSet, index: int) -> bool:
-	var journal := _journal()
+	var journal := FieldJournal.of(self)
 	return journal != null and index >= 0 and section != null \
 			and journal.is_readable(section.entry_id_at(index))
-
-
-# The journal this input belongs to: `owner` when authored inside
-# field_journal.tscn (it is), else whatever is in the "journal" group.
-func _journal() -> FieldJournal:
-	var j := owner as FieldJournal
-	if j == null and is_inside_tree():
-		j = get_tree().get_first_node_in_group(&"journal") as FieldJournal
-	return j
 
 
 # --- the mouse-verb tag ------------------------------------------------------

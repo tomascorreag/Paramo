@@ -152,8 +152,7 @@ static func flash_layer_cells(entries: Array[Dictionary], near_cell: Vector2i) -
 		worlds.append(world)
 		# Nearest by cell distance; among a ladder's tiles on one cell, the
 		# lowest on screen first, so the ladder climbs.
-		var d: Vector2i = cell - near_cell
-		ranks.append(float(maxi(absi(d.x), absi(d.y))) - world.y * 0.0001)
+		ranks.append(float(TileGrid.chebyshev(cell, near_cell)) - world.y * 0.0001)
 	if nodes.is_empty():
 		return nodes
 

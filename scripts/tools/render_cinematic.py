@@ -45,13 +45,9 @@ def find_godot() -> str:
     env = os.environ.get("GODOT")
     if env:
         return env
-    for p in [
-        ROOT.parent / "Godot_v4.6.1-stable_win64.exe" / "Godot_v4.6.1-stable_win64_console.exe",
-        ROOT.parent / "Godot_v4.6.1-stable_64" / "Godot_v4.6.1-stable_win64_console.exe",
-    ]:
-        if p.exists():
-            return str(p)
-    sys.exit("Godot not found: set GODOT to the 4.6.1 executable (_console.exe on Windows).")
+    for p in ROOT.parent.glob("Godot_v*/Godot_v4.8-stable_win64_console.exe"):
+        return str(p)
+    sys.exit("Godot not found: set GODOT to the 4.8 executable (_console.exe on Windows).")
 
 
 def find_ffmpeg() -> str:

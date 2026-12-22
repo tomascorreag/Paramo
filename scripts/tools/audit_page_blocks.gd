@@ -19,7 +19,7 @@ extends SceneTree
 ## Needs a rendering context (the sections read real textures) — do NOT pass
 ## --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/audit_page_blocks.gd
 ##
 ## Args:

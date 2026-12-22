@@ -133,27 +133,26 @@ func _planned_route(pf: Pathfinder) -> Array[Vector2i]:
 	return cells
 
 
-# The shot's ladders, as TraversalPlacementController._place_ladder builds one
-# minus the price and the spawn flash: they are part of the set.
+# The shot's ladders, as TraversalPlacementController builds one minus the
+# price and the spawn flash: they are part of the set.
 func _build_ladders() -> void:
 	if shot.ladders.is_empty():
 		return
 	var tpc := _base.get_node(^"TraversalPlacementController") as TraversalPlacementController
 	var placer := StructurePlacer.new(tpc.structure_layer_manager)
+	var blueprint := LadderBlueprint.new()
 	for foot: Vector2i in shot.ladders:
 		var top: Vector2i = shot.ladders[foot]
-		var result := Ladder.validate(foot, top, _pathfinder.grid())
-		if result != Ladder.Result.OK:
-			push_error("CinematicDirector: ladder %s -> %s rejected: %s."
-					% [foot, top, Ladder.result_name(result)])
+		var site := PlacementSite.new(_pathfinder, foot)
+		var verdict := blueprint.verdict(site, top)
+		if verdict != TraversalBlueprint.OK:
+			push_error("CinematicDirector: ladder %s -> %s rejected: %s." % [foot, top, verdict])
 			continue
-		var inst: Ladder = tpc.ladder_scene.instantiate()
-		tpc.world.add_child(inst)
-		Ladder.configure(inst, foot, top, _pathfinder.get_tile(foot).altitude_low,
-				placer, _pathfinder)
-		if not inst.build():
-			push_error("CinematicDirector: ladder %s -> %s failed to build." % [foot, top])
-			inst.queue_free()
+		for ladder in blueprint.structures(site, top, placer):
+			tpc.world.add_child(ladder)
+			if not ladder.build():
+				push_error("CinematicDirector: ladder %s -> %s failed to build." % [foot, top])
+				ladder.queue_free()
 
 
 # After spawning: every cell the walks were planned through must still be

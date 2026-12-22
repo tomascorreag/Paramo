@@ -1,6 +1,6 @@
 # Tiles and fences
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 Both tools need a rendering context — **do NOT pass `--headless`.**
 
 ## Where a tile's art lands — `scripts/tools/measure_tile_ink.gd`
@@ -63,7 +63,7 @@ than hidden because they re-apply their tint every frame.
   (`UnlockState.try_pay_placements`) so a run cannot half-build.
 - **Being too poor truncates the fence, it does not reject it**: the ghost stops
   at the last affordable cell and the click builds exactly that
-  (`TraversalPlacementController._affordable_fence_cells` is used by both the
+  (`FenceBlueprint.within_budget`, asked through `_affordable_end` by both the
   preview and the commit — they must never disagree). Bridges and ladders instead
   go **red**, because a walkway that stops in the gap is not a cheaper bridge and
   a ladder has one fixed footprint.

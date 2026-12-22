@@ -1,6 +1,6 @@
 # Páramo
 
-An environmental strategy game built in **Godot 4.6** with GDScript.
+An environmental strategy game built in **Godot 4.8** with GDScript.
 Playable in the browser: **https://tomascorreag.github.io/Paramo/**
 
 <img src="assets/screenshots/Screenshot%202026-04-16.png" alt="Build screenshot, April 2026" width="600">
@@ -58,23 +58,20 @@ From `design/Paramo_GDD.md`; none of this exists in code today.
 
 ## Tech
 
-- **Engine:** Godot 4.6.1 (Standard, not .NET) · GL Compatibility renderer
+- **Engine:** Godot 4.8 (Standard, not .NET) · GL Compatibility renderer
 - **Language:** GDScript, statically typed
 - **Art:** isometric pixel art (diamond tiles, 2:1), locked to a 33-colour palette
 - **Display:** logical viewport 480×270 as a design reference; at runtime `DisplayManager` picks an integer upscale from the monitor and the window rasterizes at its own resolution. There is no SubViewport
 
 ## Running
 
-The Godot executable is expected one directory up from the project root, inside a folder named `Godot_v4.6.1-stable_win64.exe/`.
+Point `GODOT` at a Godot 4.8 executable (on Windows, the `_console.exe` one, so output reaches the shell).
 
 ```bash
-G="../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe"
-
-$G --path .                                       # run the game (res://scenes/main.tscn)
-$G --path . --scene res://scenes/maps/level1.tscn # one map directly
-$G --path . -s addons/gut/gut_cmdln.gd            # tests
-
-"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64.exe" --path . --editor
+$GODOT --path .                                       # run the game (res://scenes/main.tscn)
+$GODOT --path . --scene res://scenes/maps/level1.tscn # one map directly
+$GODOT --path . --editor
+bash tests/run_gut.sh                                 # tests, as CI runs them
 ```
 
 Controls: **WASD** or mouse click to move · **Space** journal · **Esc** pause · **F11** fullscreen · **F3** debug overlay · **F** fast-forward and **M** end season (dev keys on the run controller).

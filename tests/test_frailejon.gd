@@ -82,6 +82,7 @@ func test_walk_penalty_and_displaceable_follow_data() -> void:
 	assert_true(plant.is_displaceable())
 	_stub_data.displaceable = false
 	assert_false(plant.is_displaceable())
+	assert_true(plant.is_displaceable(true), "building clears any plant")
 
 
 func test_shadow_is_dropped_when_data_opts_out() -> void:

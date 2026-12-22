@@ -1,6 +1,6 @@
 # Field journal (and the title-screen language gate)
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 Every tool here needs a rendering context — **do NOT pass `--headless`.**
 
 ## Fitting the window — `FieldJournal.fit_to`

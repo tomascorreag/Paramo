@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What the game is
 
-Paramo is a real-time environmental stewardship game in Godot 4.6 / GDScript. It is not a tower defense: nothing marches down a lane and there is no base. The player is an NGO field coordinator who walks one procedurally generated Colombian páramo mountain over a six-season year (wet/dry alternating, 24 game days), identifying flora, planting it, building ladders / bridges / fences, dousing fires with water, and living with the visitors who pay tokens and trample vegetation. Two currencies: `water` (rain-fed, spent on planting and extinguishing) and `tokens` (visitor income, spent on unlocks). The design thesis is in `design/Paramo_GDD.md` (still labelled "tower defense"; the procedural-rhetoric section is the part that matters), the shipping scope in `design/remaining_roadmap.md`, and the 20 source species with their CC BY-NC-ND terms in `design/flora.md`.
+Paramo is a real-time environmental stewardship game in Godot 4.8 / GDScript. It is not a tower defense: nothing marches down a lane and there is no base. The player is an NGO field coordinator who walks one procedurally generated Colombian páramo mountain over a six-season year (wet/dry alternating, 24 game days), identifying flora, planting it, building ladders / bridges / fences, dousing fires with water, and living with the visitors who pay tokens and trample vegetation. Two currencies: `water` (rain-fed, spent on planting and extinguishing) and `tokens` (visitor income, spent on unlocks). The design thesis is in `design/Paramo_GDD.md` (still labelled "tower defense"; the procedural-rhetoric section is the part that matters), the shipping scope in `design/remaining_roadmap.md`, and the 20 source species with their CC BY-NC-ND terms in `design/flora.md`.
 
 **Art style:** isometric pixel art (diamond tiles, 2:1). Dome Keeper's density and tonal weight, reprojected into isometric. Locked projection; elevation is faked via tile stacking and Y-sort.
 
@@ -14,24 +14,24 @@ This codebase is read with a Unity/C# background. Explain Godot concepts where t
 
 ## Engine & commands
 
-Godot 4.6.1 Standard (not .NET), GDScript only. Point `GODOT` at your Godot 4.6.1 executable (on Windows, the `_console.exe` build so stdout reaches the shell); the fallback is the Windows build unzipped beside the project folder:
+Godot 4.8 Standard (not .NET), GDScript only. Point `GODOT` at your Godot 4.8 executable (on Windows, the `_console.exe` build so stdout reaches the shell); the fallback is a Windows build in a folder beside the project:
 
 ```bash
-G="${GODOT:-../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe}"
+G="${GODOT:-../Godot_v4.6.1-stable_64/Godot_v4.8-stable_win64_console.exe}"
 
 $G --path .                                              # run the project
 $G --path . --scene res://path/to/scene.tscn             # run one scene
 $G --path . --editor                                     # open the editor
 
-$G --path . -s addons/gut/gut_cmdln.gd                                   # all GUT tests
-$G --path . -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_x.gd      # one file
-$G --path . -s addons/gut/gut_cmdln.gd -gtest=res://tests/test_x.gd -gunit_test_name=test_m
+GODOT="$G" bash tests/run_gut.sh                                          # all GUT tests, as CI runs them
+GODOT="$G" bash tests/run_gut.sh -gtest=res://tests/test_x.gd             # one file
+GODOT="$G" bash tests/run_gut.sh -gtest=res://tests/test_x.gd -gunit_test_name=test_m
 
 $G --path . --headless --export-release "Windows Desktop"
 $G --path . --headless --export-release "Web"            # -> docs/index.html
 ```
 
-New `class_name` scripts need `$G --path . --headless --import` once before a headless run sees them. Preview / benchmark tools need a rendering context: do not pass `--headless` to them. Generator, indexing, sim and bake tools are headless.
+`run_gut.sh` also fails on a `SCRIPT ERROR`: GUT alone exits 0 when a test crashes before its first assert. It imports first, so don't run it while the editor has the project open. New `class_name` scripts need `$G --path . --headless --import` once before a headless run sees them. Preview / benchmark tools need a rendering context: do not pass `--headless` to them. Generator, indexing, sim and bake tools are headless.
 
 ### Tools (`scripts/tools/`, detail in `dev-notes/`)
 
@@ -57,7 +57,7 @@ New `class_name` scripts need `$G --path . --headless --import` once before a he
 | `profile_scene.gd` / `profile_systems.gd` / `profile_day_boundary.gd` | Frame time, per-system ranking on a loaded map, the one frame that stutters | [perf](dev-notes/performance.md) |
 | `profile_web.gd` (in `scripts/debug/`, it ships) + `run_web_profile.py` | Where the web frame goes. Needs the `"Web Profile"` preset | [perf](dev-notes/performance.md) |
 | `benchmark_pathfinder.gd` / `benchmark_visitors.gd` | Price routing / the visitor system | [perf](dev-notes/performance.md) |
-| `sim/balance_sim.gd` | Monte Carlo balance runs. **Run after any balance change.** `--set Node.prop=v` / `--bot prop=v` try a knob without a scenario; `--fire-salt N` replays a seed with different fire luck; `--trace 4` writes the model's input | [sim](dev-notes/balance-sim.md) |
+| `sim/balance_sim.gd` | Monte Carlo balance runs. **Run after any balance change.** `--map level1` (default, the shipping mountain) or `legacy`; `--set Node.prop=v` / `--bot prop=v` try a knob without a scenario; `--fire-salt N` replays a seed with different fire luck; `--trace 4` writes the model's input | [sim](dev-notes/balance-sim.md) |
 | `design/paramo_sim.xmile` + `sim/run_xmile.py` / `sim/fire_constants.py` / `sim/measure_xmile_params.gd` / `sim/render_xmile.py` / `sim/review_map.py` | Aggregate stock-and-flow model of the run (XMILE, PySD/Stella), driven by each seed's real rain; score/fit per seed against the sim, sweep levers in seconds, draw it with derived signs and loops (`review_map` groups them into a player-level loop map). Fit to the expected run, not one run's luck; check any insight in `balance_sim` before using it | [sim-model](dev-notes/sim-model.md) |
 | `sim/stochastic_xmile.py` / `sim/proposal_sweep.py` | The model with Poisson fire flows (one run's luck; 65% of the sim's, no spatial luck); score design proposals on skill ÷ luck. Proposal constants default to today's code | [sim-model](dev-notes/sim-model.md) |
 | `render_cinematic.py` + `scenes/cinematics/cinematic.tscn` (`-- --scout`) | Socials/demo footage: a dressed seed, scripted shot, looping MP4 via Movie Maker + ffmpeg. Excluded from export | [cinematics](dev-notes/cinematics.md) |
@@ -137,17 +137,26 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - The generator plays as STREAM on web (sample mode can't play one); clean playback on the threadless web build is SPIKE-GATED. Never render lines into runtime `AudioStreamWAV`s: they leak on web.
 
 **Balance** ([sim](dev-notes/balance-sim.md))
+- The sim, the invariant sweep and the terrain probes read the shipping map from `ShippingMap` (`scripts/tools/shipping_map.gd`), and `test_shipping_map.gd` holds it to `level1.tscn`. Never copy level1's params into a tool. Sim numbers and the XMILE fit from before 2026-12-22 are from the `legacy` mountain, which has ~45× the fires; rerun one on level1 before designing on it.
 - Compare arms seed by seed, 12+ paired seeds for anything downstream of fire. Never price code changes off the sim's wall clock (12% arm drift).
-- Fire luck alone moves one run's daily grass fraction ±0.08 around its seed's expectation (`--fire-salt` replicates); a single run per arm cannot resolve effects smaller than that. Sim-checked levers: trails are firebreaks (no trampling: +9% burnt), faster regrowth burns more (+8%), a faster player saves more than more water ([sim-model](dev-notes/sim-model.md)).
+- Fire luck alone moves one run's daily grass fraction ±0.08 around its seed's expectation (`--fire-salt` replicates); a single run per arm cannot resolve effects smaller than that. Sim-checked levers (`legacy` map): trails are firebreaks (no trampling: +9% burnt), faster regrowth burns more (+8%), a faster player saves more than more water. On level1 the first two do not show: over 48 paired seeds ignitions moved -0.5 ± 7.3 and +4.8 ± 7.5 of 52 ([balance-sim](dev-notes/balance-sim.md)) ([sim-model](dev-notes/sim-model.md)).
 - Design proposals are scored in the XMILE model on `loss_index` (grass, flora, water, fertile land), not grass alone: skill ÷ luck is 0.84 there vs 0.41 on grass, because a burnt plant never comes back. Every proposal number is model-only until checked in `balance_sim` ([sim-model](dev-notes/sim-model.md)).
 
 ## Architecture
 
-Data-driven where it can be: new species, seasons, ecosystems, day/night looks are new `.tres`, not new code.
+Data-driven where it can be: new seasons, ecosystems and day/night looks are new `.tres`, not new code. A new species also needs edits in five files for now ([codebase-review](dev-notes/codebase-review.md), stage 2.1).
 
 **Autoloads** (`project.godot`): `DisplayManager` (integer upscale), `TimeManager` (day/night clock), `WorldClock` (pausable shader time), `Debug`, `FireManager` (ignition, spread, burn), `ResourceLedger` (single accountant for water and tokens, tagged by source), `SeasonManager` (the run's spine: season clock, run phase, seasons roll straight over, no planning phase), `DayLog`, `LocaleManager`. Autoloads cannot carry `class_name`.
 
 **Scene-scoped systems** (`scripts/systems/`): `TileGrid` + `TerrainGenerator` / `TerrainPainter` / `ObjectPainter` (procedural mountain), `Pathfinder` + `ClickToMoveController`, `TileInteractionController` + `ActionRegistry` / `actions/*` (the verbs: plant, build, remove, inspect, extinguish), `StructureLayerManager` / `StructurePlacer` / `TraversalPlacementController`, `UnlockState` + `FloraCodex` (shop and discovery), `RegrowthManager` (one vegetation value per cell), `WaterCycle` / `WeatherModel` / `ClimateController`, `VisitorFlow` (the economy) + `VisitorSpawner` (the bodies), `FaunaSpawner` (animals), `RunController` (starts the run after generation).
+
+**Where shared behaviour lives.** Extend these rather than copying a neighbour:
+- Anything standing on a cell is a `WorldOccupant` (claims its cells, re-claims on `grid_rebuilt`, releases on exit). One-cell props (plants, rocks, camera traps) are `CellProp`, which adds the altitude lift and the y-sorted shadow; structures are `Traversal`.
+- A new structure is a `Traversal` subclass, a `TraversalBlueprint` (`scripts/traversals/*_blueprint.gd`: rules, ghost tiles, price span, nodes to build), a line in `TraversalPlacementController._blueprints` and one in `TileInteractionController._all_actions`. The controller never branches on the kind.
+- Verbs: `ActionBuildTraversal` and `ActionRemove` take their kind as arguments; `reaches_own_cell` is the range rule. `TileInteractionController.remove_at` takes down whatever is on a cell. `TileGrid.gives_way` / `held_cells` answer "may this be built on": building clears any plant, planting only ground cover.
+- Grid geometry: `TileGrid.chebyshev`, `TileGrid.block_around`, `DiamondCompass.FACE_DIRS`. Mouse to world: `Pathfinder.screen_to_world`.
+- Game time: gate on `SeasonManager.is_clock_running()`, convert with `TimeManager.game_days(delta)`. Rain: `WeatherModel.rain_in(tree)`.
+- Journal: right-page sections extend `JournalSection` (heading plus the warp-seam arithmetic), edge controls extend `JournalPageControl`, and `FieldJournal.of(node)` finds the book.
 
 **Data** (`scripts/data/`, `resources/`): `WorldObjectData` / `PlantObjectData` (`resources/objects/`), `EcosystemProfile`, `SeasonProfile`, `DayNightProfile`, `TerrainGenerationParams`. `resources/threats/` and `resources/events/` are empty; those systems are roadmap, not code.
 
@@ -199,7 +208,7 @@ Every RGB value authored in this project (styleboxes, shader globals, `ColorRect
 Live at https://tomascorreag.github.io/Paramo/. Single-threaded, Compatibility (WebGL2) renderer. `export_presets.cfg` has `"Web"` (ships) and `"Web Profile"` (same plus `custom_features="profiling"`, exports to `build/web-profile/`); keep them in lockstep or the profiler's numbers mean nothing.
 
 - Threads disabled (no SharedArrayBuffer / COOP-COEP, which GitHub Pages cannot set). `ProceduralWorld` gates its `WorkerThreadPool` path on `OS.has_feature("threads")`.
-- Both web presets export with a committed, size-stripped engine (`engine/templates/web_nothreads_release.zip`: no 3D, physics, navigation, svg, FreeType, advanced GUI, deprecated APIs; wasm 9.57 → ~4.45 MB gzip). A new engine class or a deprecated call may not exist on web; it fails at load ("Cannot get class", script parse error) while desktop and GUT pass. Check it against [web-engine](dev-notes/web-engine.md), run `engine/find_deprecated_uses.py`, and rebuild with `engine/build_web_template.sh` on any Godot upgrade. `SubViewportContainer` is gone: use `ViewportPanel`.
+- Both web presets export with a committed, size-stripped engine (`engine/templates/web_nothreads_release.zip`: no 3D, physics, navigation, svg, FreeType, advanced GUI, deprecated APIs; wasm 9.57 → ~4.35 MB gzip). A new engine class or a deprecated call may not exist on web; it fails at load ("Cannot get class", script parse error) while desktop and GUT pass. The template must be built from the editor's Godot version; the deploy checks. Check it against [web-engine](dev-notes/web-engine.md), run `engine/find_deprecated_uses.py`, and rebuild with `engine/build_web_template.sh` on any Godot upgrade, then start the game in a browser: a core class that became a module (`TileMapLayer` in 4.8) is stripped without a warning. `SubViewportContainer` is gone: use `ViewportPanel`.
 - PWA on, `ensure_cross_origin_isolation_headers = false`. Nothing cross-origin is fetched any more; keep it off.
 - Godot's generated service worker can run one build's `index.js` against another's `index.wasm` for a returning player ("missing Wasm export", stuck at a full progress bar). CI patches it (`patch_service_worker.gd`, fails the deploy if the file changes shape), and a guard in `head_include` resets the cache and reloads once on that error. Never add `skipWaiting()`. Detail and measurements in [web-engine](dev-notes/web-engine.md).
 - Every texture imports Lossless except the bitácora photographs. VRAM compression flags are inert.

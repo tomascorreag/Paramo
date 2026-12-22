@@ -64,7 +64,7 @@ var biodiversity: float = 0.0
 # clear_occupant in its _exit_tree). Pathfinder reads occupant.blocks_movement()
 # in is_walkable and occupant.walk_penalty() in step cost. Lifetime is tied
 # to the scene tree, not the grid: a fresh build() leaves this null and
-# occupants re-register from a graph_changed handler.
+# WorldOccupant re-claims its cells on Pathfinder.grid_rebuilt.
 var occupant: Node2D = null
 
 

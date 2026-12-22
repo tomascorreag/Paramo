@@ -172,18 +172,13 @@ var _altitudes_desc: Array[int] = []
 # metrics (visitor appeal reads it via FireManager.grid_cell_count).
 var _cell_count: int = 0
 
-# Per-TileSet custom-data layer-id cache populated during build(). Avoids
-# scanning tile_set.get_custom_data_layer_name(i) on every roughness/walkable
-# query downstream.
-var _custom_layer_ids: Dictionary[TileSet, Dictionary] = {}
-
 ## Bumped by every mutation that can change the answer to "where can a walker
 ## step, and what does it cost" — a rebuild, an occupant claimed or released, a
 ## traversal edge added or dropped.
 ##
 ## Pathfinder caches each cell's resolved exits and validates that cache against
 ## this counter. A SIGNAL would not do: several occupant call sites (Rock,
-## Frailejon, TraversalBase) mutate the grid without anyone emitting
+## Frailejon, Traversal) mutate the grid without anyone emitting
 ## graph_changed, and they got away with it only because every query used to be
 ## live. A counter cannot be forgotten at a call site the way a signal can — the
 ## mutators are all in this file.
@@ -205,7 +200,6 @@ func build(layers: Array[TileMapLayer], clip_rect: Rect2i = Rect2i()) -> void:
 	_layer_altitudes.clear()
 	_altitudes_desc.clear()
 	_tiles.clear()
-	_custom_layer_ids.clear()
 	_bounds = Rect2i(0, 0, 0, 0)
 
 	var alt_set: Dictionary[int, bool] = {}
@@ -300,7 +294,7 @@ func _allocate_tiles(size: Vector2i) -> void:
 
 func _ingest_layer(layer: TileMapLayer) -> void:
 	var tile_set := layer.tile_set
-	var kind_layer_id := _custom_layer_id(tile_set, _TILE_KIND_FIELD)
+	var kind_layer_id := tile_set.get_custom_data_layer_by_name(_TILE_KIND_FIELD)
 	if kind_layer_id < 0:
 		push_error(
 			"TileGrid: layer '%s' TileSet has no '%s' custom data layer."
@@ -312,7 +306,7 @@ func _ingest_layer(layer: TileMapLayer) -> void:
 	# `false` for a tile, AND-combines with the shape's baseline walkability:
 	# shape-walkable + walkable=false → blocked. When the layer is absent on
 	# the tileset, walkability is shape-only (back-compat).
-	var walkable_layer_id := _custom_layer_id(tile_set, _WALKABLE_FIELD)
+	var walkable_layer_id := tile_set.get_custom_data_layer_by_name(_WALKABLE_FIELD)
 
 	var altitude_low: int = _layer_altitudes.get(layer, 0)
 
@@ -497,18 +491,6 @@ func get_tile(cell: Vector2i) -> CellData:
 	return _get_raw(cell)
 
 
-func _custom_layer_id(tile_set: TileSet, layer_name: String) -> int:
-	if tile_set == null:
-		return -1
-	var per_set: Dictionary = _custom_layer_ids.get(tile_set, {})
-	if per_set.has(layer_name):
-		return per_set[layer_name]
-	var id := _find_custom_data_layer(tile_set, layer_name)
-	per_set[layer_name] = id
-	_custom_layer_ids[tile_set] = per_set
-	return id
-
-
 ## Build a CellData for whatever is painted on `layer` at `cell`, bypassing the
 ## tallest-wins merge. Useful for hover resolution, which must consider every
 ## tile in the altitude stack (e.g. the sides of a cube under another cube are
@@ -524,7 +506,7 @@ func inspect_tile_at(layer: TileMapLayer, cell: Vector2i) -> CellData:
 	var data := layer.get_cell_tile_data(cell)
 	if data == null:
 		return null
-	var kind_layer_id := _custom_layer_id(tile_set, _TILE_KIND_FIELD)
+	var kind_layer_id := tile_set.get_custom_data_layer_by_name(_TILE_KIND_FIELD)
 	if kind_layer_id < 0:
 		return null
 	var kind_raw: Variant = data.get_custom_data_by_layer_id(kind_layer_id)
@@ -539,7 +521,7 @@ func inspect_tile_at(layer: TileMapLayer, cell: Vector2i) -> CellData:
 			layer, altitude_low, _visual_top_for_blocked(altitude_low, tex_origin_y)
 		)
 
-	var walkable_layer_id := _custom_layer_id(tile_set, _WALKABLE_FIELD)
+	var walkable_layer_id := tile_set.get_custom_data_layer_by_name(_WALKABLE_FIELD)
 	if walkable_layer_id >= 0 and not _read_walkable_bool(data, walkable_layer_id):
 		return CellData.make_blocked(
 			layer, altitude_low, _visual_top_for_blocked(altitude_low, tex_origin_y)
@@ -604,7 +586,7 @@ func roughness_at(cell: Vector2i) -> float:
 	if data == null:
 		return 0.0
 	var tile_set := t.layer.tile_set
-	var rough_id := _custom_layer_id(tile_set, "roughness")
+	var rough_id := tile_set.get_custom_data_layer_by_name("roughness")
 	if rough_id < 0:
 		return 0.0
 	var v: Variant = data.get_custom_data_by_layer_id(rough_id)
@@ -883,6 +865,24 @@ func _edge_altitudes(cell: Vector2i, dir: Vector2i) -> Array[int]:
 
 
 # ----------------------------------------------------------------------------
+# Cell geometry
+# ----------------------------------------------------------------------------
+
+## Distance in king's moves: 1 = one of the 8 cells around.
+static func chebyshev(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+## The square of cells within `radius` of `center`, itself included, row by row.
+static func block_around(center: Vector2i, radius: int = 1) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			out.append(center + Vector2i(dx, dy))
+	return out
+
+
+# ----------------------------------------------------------------------------
 # Occupant registry (frailejones, rocks, bridge decks, ladders, ...)
 # ----------------------------------------------------------------------------
 #
@@ -898,8 +898,7 @@ func _edge_altitudes(cell: Vector2i, dir: Vector2i) -> Array[int]:
 # not mutate from outside.
 #
 # Occupants don't survive a fresh build(): _allocate_tiles fills _tiles with
-# null. Listeners (frailejone, rock, traversal) re-register from a
-# Pathfinder.graph_changed handler.
+# null. WorldOccupant.claim_cells renews each claim on Pathfinder.grid_rebuilt.
 
 var _occupants_by_kind: Dictionary[StringName, Dictionary] = {}
 # kind -> Dictionary[Vector2i, Node2D]
@@ -918,14 +917,14 @@ func set_occupant(cell: Vector2i, node: Node2D) -> bool:
 		# than crash.
 		return false
 	if t.occupant != null and t.occupant != node:
-		# Natural ground cover (a tussock, a bamboo clump — `is_displaceable`)
-		# yields to whatever is being placed on it: released here and freed,
+		# Ground cover yields to anything placed on it, and every plant to
+		# something built (`is_displaceable`): released here and freed,
 		# so the new claim lands in the SAME frame. This is the one eviction
 		# point for every placer (plants, bridges, ladders, fences); the
 		# action/validation layer decides whether the cell is offered at all,
 		# the registry decides what happens to what was there.
 		var old: Node2D = t.occupant
-		if old.has_method(&"is_displaceable") and bool(old.call(&"is_displaceable")):
+		if gives_way(old, _is_built(node)):
 			clear_occupant(cell, old)
 			old.queue_free()
 		else:
@@ -973,6 +972,30 @@ func occupant_at(cell: Vector2i) -> Node2D:
 # live dict — do NOT mutate. Empty dict when no occupants of that kind exist.
 func occupants_of_kind(kind: StringName) -> Dictionary:
 	return _occupants_by_kind.get(kind, {})
+
+
+## Whether something may be placed where `occupant` stands: on nothing at all, or on
+## a plant that is freed to make room (set_occupant does the freeing). Planting
+## clears ground cover only; building (`by_building`) clears any plant.
+static func gives_way(occupant: Node2D, by_building: bool = false) -> bool:
+	return occupant == null or (occupant.has_method(&"is_displaceable")
+			and bool(occupant.call(&"is_displaceable", by_building)))
+
+
+## Every cell that cannot be built on because of what stands there, as
+## {Vector2i: true}. Wider than is_walkable's check: a bridge or a camera trap does
+## not block movement but does hold its cell.
+func held_cells() -> Dictionary:
+	var out: Dictionary = {}
+	for by_cell: Dictionary in _occupants_by_kind.values():
+		for cell: Vector2i in by_cell:
+			if not gives_way(by_cell[cell], true):
+				out[cell] = true
+	return out
+
+
+static func _is_built(node: Node2D) -> bool:
+	return node.has_method(&"is_built") and bool(node.call(&"is_built"))
 
 
 static func _occupant_kind_of(node: Node2D) -> StringName:
@@ -1027,15 +1050,3 @@ func _expand_bounds_to_include(cell: Vector2i) -> void:
 
 	_bounds = new_bounds
 	_tiles = new_tiles
-
-
-# ----------------------------------------------------------------------------
-# Internal helpers
-# ----------------------------------------------------------------------------
-
-static func _find_custom_data_layer(tile_set: TileSet, layer_name: String) -> int:
-	var count := tile_set.get_custom_data_layers_count()
-	for i in count:
-		if tile_set.get_custom_data_layer_name(i) == layer_name:
-			return i
-	return -1

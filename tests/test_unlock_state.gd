@@ -196,39 +196,44 @@ func test_broke_affords_no_tiles() -> void:
 
 # --- the preview clamp that reads it ----------------------------------------
 #
-# TraversalPlacementController._affordable_fence_cells is the consumer of
-# max_affordable_tiles, and it only touches _origin_cell / Fence.plan_cells /
-# the "unlocks" group — no grid, no pathfinder — so it can be driven here
-# against the real UnlockState added to the tree by before_each.
+# TraversalPlacementController._affordable_end is the consumer of
+# max_affordable_tiles, and for a fence it only touches the first click's cell,
+# Fence.plan_cells and the "unlocks" group — no grid, no pathfinder — so it can be
+# driven here against the real UnlockState added to the tree by before_each.
 
-func _controller() -> TraversalPlacementController:
+func _run_end(blueprint: TraversalBlueprint, far: Vector2i) -> Vector2i:
 	var c := TraversalPlacementController.new()
 	add_child_autofree(c)
-	c._origin_cell = Vector2i(0, 0)
-	return c
+	c._blueprint = blueprint
+	c._site = PlacementSite.new(null, Vector2i.ZERO)
+	return c._affordable_end(far)
 
 
 func test_the_preview_run_stops_where_the_money_stops() -> void:
 	ResourceLedger.set_amount(TOKENS, 3.0)
-	var cells := _controller()._affordable_fence_cells(Vector2i(0, 9))
-	assert_eq(cells.size(), 3)
-	assert_eq(cells[0], Vector2i(0, 0), "the run still starts at the origin")
-	assert_eq(cells[2], Vector2i(0, 2), "and stops at the last cell paid for")
+	assert_eq(_run_end(FenceBlueprint.new(), Vector2i(0, 9)), Vector2i(0, 2),
+			"three cells, the origin included")
 
 
 func test_an_affordable_run_is_not_shortened() -> void:
 	ResourceLedger.set_amount(TOKENS, 50.0)
-	assert_eq(_controller()._affordable_fence_cells(Vector2i(0, 4)).size(), 5)
+	assert_eq(_run_end(FenceBlueprint.new(), Vector2i(0, 4)), Vector2i(0, 4))
 
 
 func test_broke_shows_no_ghost_at_all() -> void:
 	ResourceLedger.set_amount(TOKENS, 0.0)
-	assert_true(_controller()._affordable_fence_cells(Vector2i(0, 4)).is_empty())
+	assert_eq(_run_end(FenceBlueprint.new(), Vector2i(0, 4)), Pathfinder.NO_CELL)
 
 
 func test_a_diagonal_has_no_run_to_clamp() -> void:
 	ResourceLedger.set_amount(TOKENS, 50.0)
-	assert_true(_controller()._affordable_fence_cells(Vector2i(3, 3)).is_empty())
+	assert_eq(_run_end(FenceBlueprint.new(), Vector2i(3, 3)), Pathfinder.NO_CELL)
+
+
+func test_a_bridge_is_never_cut_short() -> void:
+	# It is refused instead: one that stops in the gap is not a cheaper bridge.
+	ResourceLedger.set_amount(TOKENS, 3.0)
+	assert_eq(_run_end(BridgeBlueprint.new(), Vector2i(0, 9)), Vector2i(0, 9))
 
 
 # --- run reset ---------------------------------------------------------------

@@ -1,5 +1,5 @@
 class_name JournalForeEdge
-extends Control
+extends JournalPageControl
 
 ## The ONE tab on the fore-edge of the journal: the way to the OTHER spread,
 ## hanging off the side of the book that spread lies towards.
@@ -74,20 +74,6 @@ const CAP_BOTTOM_ROWS: int = 3
 ## Air between the page's outer edge and the tab's flat side.
 const GAP_PX: int = 1
 
-## The pages' outer edges, in BookArt space (field_journal.tscn: PageLeft
-## x 60..217, PageRight x 264..420).
-const PAGE_LEFT_EDGE_X: int = 60
-const PAGE_RIGHT_EDGE_X: int = 420
-
-## The pages' rows (PageLeft / PageRight y 21..252); the tab is centred on them.
-const PAGE_TOP_Y: int = 21
-const PAGE_BOTTOM_Y: int = 252
-
-## How far INTO the page the tab's reach goes: the corners' strip
-## (JournalPageCorners.REACH_PX), so beside the tab the whole strip is the
-## tab's and none of it a corner's.
-const REACH_PX: int = 20
-
 const FONT_SIZE: int = 8
 ## Air at each end of a tab's label, along the tab, caps included.
 const LABEL_PAD_PX: int = 6
@@ -105,35 +91,17 @@ const WIGGLE_PX: int = 2
 
 var _tabs: Array[Tab] = []
 var _wiggle: int = 0
-var _journal: FieldJournal = null
 ## The pointer is over the shown tab, which is drawn extended.
 var _extended: bool = false
 
 
 func _ready() -> void:
 	name = "ForeEdge"
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	super()
 	_tabs = [
 		Tab.new(&"run", "JOURNAL_TAB_RUN", Side.LEFT),
 		Tab.new(&"bitacora", "JOURNAL_TAB_BITACORA", Side.RIGHT),
 	]
-	var j := journal()
-	if j != null:
-		j.spread_changed.connect(func(_s: StringName) -> void: hover(get_local_mouse_position()))
-		j.browsable_changed.connect(func() -> void: hover(get_local_mouse_position()))
-		j.closed.connect(func() -> void: hover(Vector2(-1000, -1000)))
-
-
-## The journal this node navigates. `owner` when authored inside
-## field_journal.tscn (the normal case), else the one in the "journal" group.
-func journal() -> FieldJournal:
-	if _journal != null and is_instance_valid(_journal):
-		return _journal
-	_journal = owner as FieldJournal
-	if _journal == null and is_inside_tree():
-		_journal = get_tree().get_first_node_in_group(&"journal") as FieldJournal
-	return _journal
 
 
 ## Both tabs, whether or not they show.
@@ -211,25 +179,11 @@ func hover(local: Vector2) -> void:
 	queue_redraw()
 
 
-func _input(event: InputEvent) -> void:
-	if not (event is InputEventMouseMotion) or not is_visible_in_tree():
-		return
-	hover(get_local_mouse_position())
-
-
 ## Only the shown tab, as drawn now, and its reach are hit; everything else
 ## falls through.
 func _has_point(point: Vector2) -> bool:
 	var t := shown()
 	return t != null and Rect2(reach_rect(t)).has_point(point)
-
-
-func _gui_input(event: InputEvent) -> void:
-	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if handle_click(mb.position):
-		accept_event()
 
 
 ## The click path, public so tests drive it without synthesising events.

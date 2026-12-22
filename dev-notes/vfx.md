@@ -1,6 +1,6 @@
 # VFX: rain, fire, fire aura
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 Every tool here needs a rendering context — **do NOT pass `--headless`.**
 
 ## No world shader may use `TIME`

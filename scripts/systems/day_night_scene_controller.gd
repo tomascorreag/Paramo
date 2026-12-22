@@ -19,7 +19,7 @@ const _DEFAULT_PROFILE: Resource = preload("res://resources/day_night/default_pr
 
 ## Other nodes (e.g. debug overlay) find us via this group rather than walking
 ## the scene tree by type.
-const GROUP: StringName = &"day_night_controller"
+const GROUP: StringName = WeatherModel.PUBLISHER_GROUP
 
 @export var profile: DayNightProfile
 @export var canvas_modulate: CanvasModulate
@@ -344,13 +344,10 @@ func _process(delta: float) -> void:
 	if _time_manager != null and _time_manager.paused:
 		return
 
-	# In-game time tick for cooldowns + max-event-duration. Mirrors how
-	# TimeManager advances time_of_day. Skipping when seconds_per_game_day <= 0
-	# matches TimeManager's own guard (frozen clock = frozen weather timers).
-	# Advances even under the debug override, exactly as before the extraction.
-	if _time_manager != null and _time_manager.seconds_per_game_day > 0.0:
-		_weather.advance_game_time(delta * (
-			_time_manager.time_scale / _time_manager.seconds_per_game_day))
+	# In-game time for cooldowns and the longest event; a frozen clock freezes them.
+	# Advances even under the debug override.
+	if _time_manager != null and _time_manager.is_running():
+		_weather.advance_game_time(_time_manager.game_days(delta))
 
 	if _rain_override >= 0.0:
 		_weather.current = _rain_override

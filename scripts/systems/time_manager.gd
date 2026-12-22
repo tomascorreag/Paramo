@@ -63,11 +63,10 @@ func _process(delta: float) -> void:
 ## with _process disabled. Emits day_completed / time_changed / period_changed
 ## synchronously, exactly like a frame.
 func advance(delta: float) -> void:
-	if paused or seconds_per_game_day <= 0.0:
+	if not is_running():
 		return
 
-	var step: float = delta * time_scale / seconds_per_game_day
-	time_of_day += step
+	time_of_day += game_days(delta)
 
 	if time_of_day >= 1.0:
 		time_of_day -= 1.0
@@ -81,6 +80,17 @@ func advance(delta: float) -> void:
 		var old: StringName = _current_period
 		_current_period = new_period
 		period_changed.emit(new_period, old)
+
+
+## False while paused or frozen (no day length).
+func is_running() -> bool:
+	return not paused and seconds_per_game_day > 0.0
+
+
+## Real seconds as game days. The one conversion, so nothing that runs on game time
+## can drift from the clock. Only meaningful while `is_running`.
+func game_days(delta: float) -> float:
+	return delta * time_scale / seconds_per_game_day
 
 
 ## Reset the clock to the start of day 0 for a fresh run. Re-evaluates the

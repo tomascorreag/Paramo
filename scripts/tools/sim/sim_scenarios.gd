@@ -13,6 +13,18 @@ extends RefCounted
 ## Add a scenario per balance question: "what if regrowth were faster",
 ## "what if the climate ramp were steep", etc. Sweeps compare scenarios'
 ## summary blocks side by side.
+##
+## Any scenario runs on either MAP ("map" key, balance_sim's --map). It is a
+## separate axis because every scenario is worth asking on both, and a scenario
+## can only be named one thing.
+
+## The mountain the game ships (ShippingMap). The default.
+const MAP_LEVEL1 := "level1"
+## TerrainGenerationParams' defaults with the ecosystem drawn from the seed: what
+## every sim run used until 2026-12-22, kept to reproduce those numbers and to
+## stress fire. Lower ground, so far more of it: 2182 ignitions a run against 49.
+const MAP_LEGACY := "legacy"
+const MAPS: Array[String] = [MAP_LEVEL1, MAP_LEGACY]
 
 const SCENARIOS: Dictionary = {
 	"defaults": {},
@@ -95,6 +107,19 @@ const SCENARIOS: Dictionary = {
 		},
 	},
 }
+
+
+static func terrain(map: String, run_seed: int) -> TerrainGenerationParams:
+	if map != MAP_LEGACY:
+		return ShippingMap.params(run_seed)
+	var params := TerrainGenerationParams.new()
+	params.seed = run_seed
+	return params
+
+
+## Null means "draw it from the seed".
+static func ecosystem(map: String) -> EcosystemProfile:
+	return null if map == MAP_LEGACY else ShippingMap.ecosystem()
 
 
 static func get_scenario(scenario_name: String) -> Dictionary:

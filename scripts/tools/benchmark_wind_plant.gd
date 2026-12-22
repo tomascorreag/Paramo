@@ -27,7 +27,7 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (draw calls read 0 under
 ## the headless driver, which makes every number here meaningless).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_wind_plant.gd \
 ##       -- --plants 95 --frames 240
 

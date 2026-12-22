@@ -2,9 +2,12 @@
 
 The "Web" and "Web Profile" presets do not use Godot's stock web template. They
 point `custom_template/release` at `res://engine/templates/web_nothreads_release.zip`,
-a Godot 4.6.1-stable build with every subsystem the game never reaches compiled
+a Godot build with every subsystem the game never reaches compiled
 out. The zip is committed; `engine/.gdignore` keeps the editor from scanning it and
 `engine/*` is in both presets' `exclude_filter`.
+
+The committed zip is a Godot 4.8 build (2026-12-22). It has to match the editor:
+`deploy.yml` stops if the version inside the wasm is not the editor's.
 
 ## Why
 
@@ -45,9 +48,9 @@ modules kept below.
   call only fails on web, as a script parse error at load. The first build hit
   `Image.create()` in four shipped scripts (now `Image.create_empty()`).
   `engine/find_deprecated_uses.py <godot src> .` lists every shipped use of the
-  188 deprecated bindings; run it after a Godot upgrade.
+  283 deprecated bindings; run it after a Godot upgrade.
 - `modules_enabled_by_default=no`, then back on: `gdscript`, `text_server_fb`,
-  `noise` (`FastNoiseLite`), `webp` (every Lossless texture is stored as lossless
+  `tilemap` (`TileMapLayer`, `TileSet`), `noise` (`FastNoiseLite`), `webp` (every Lossless texture is stored as lossless
   WebP, plus the lossy bitácora photographs). Gone: FreeType, the advanced text
   server (ICU/HarfBuzz), svg, every image decoder except png/webp,
   ogg/vorbis/mp3/theora (all audio is QOA-compressed WAV, which is core), regex
@@ -103,19 +106,33 @@ subsystem the web build fails at load with "Cannot get class" or a script parse
 error, while desktop runs fine.
 
 ```bash
-# toolchain, once: emscripten pinned to Godot 4.6's CI (.github/workflows/web_builds.yml)
-git clone --depth 1 --branch 4.6.1-stable https://github.com/godotengine/godot.git ../godot-4.6.1-src
+# toolchain, once: emscripten pinned to Godot 4.8's CI (.github/workflows/web_builds.yml)
+git clone --depth 1 --branch 4.8-stable https://github.com/godotengine/godot.git ../godot-4.8-src
 git clone --depth 1 https://github.com/emscripten-core/emsdk.git ../emsdk
-../emsdk/emsdk install 4.0.11 && ../emsdk/emsdk activate 4.0.11   # needs Python >= 3.10
+../emsdk/emsdk install 6.0.12 && ../emsdk/emsdk activate 6.0.12   # needs Python >= 3.10
 source ../emsdk/emsdk_env.sh && pip install scons
 
-engine/build_web_template.sh ../godot-4.6.1-src    # ~4 min on an M1, writes engine/templates/
-python3 engine/find_deprecated_uses.py ../godot-4.6.1-src .
+engine/build_web_template.sh ../godot-4.8-src    # ~3 min on 24 threads, writes engine/templates/
+python3 engine/find_deprecated_uses.py ../godot-4.8-src .
 ```
 
 The web platform's `get_flags()` overrides `target` and `optimize` from a profile
-file, so the script passes `platform`/`target` on the command line. Builds are on
-macOS with emscripten 4.0.11 from 4.6.1-stable `14d19694e`.
+file, so the script passes `platform`/`target` on the command line. The committed
+build was made on Windows (Git Bash) with emscripten 6.0.12 from 4.8-stable
+`6b1d9928d`, with SCons from uv:
+`uv run --no-project --with scons bash engine/build_web_template.sh ../godot-4.8-src`.
+
+**A Godot upgrade can move a core class into a module, and this profile turns every
+module off.** `TileMapLayer` and `TileSet` were core in 4.6 and are the `tilemap` module
+in 4.8. The first 4.8 build compiled and exported without a warning, and the game never
+started. On an upgrade, compare the `modules/` folders of the two versions.
+
+MEASURED 2026-12-22, 4.6.1 build to 4.8 build, `gzip -6`: wasm 4.40 to 4.28 MB (19.2 to
+15.1 MB unpacked). In Chrome the shipped preset starts a run with no errors, and walking,
+the journal's run spread and the pause menu work. The upgrade path below was rerun with
+the 4.6.1 build as the installed one: it is served whole until its worker is replaced,
+then 4.8 starts, with no failed load. The profiler gives the same shares as before
+(ground layers 41% of the frame, their y-sort 15%). The bitácora was not opened.
 
 Verify a rebuild in a browser, not just by exporting: the export succeeds with a
 missing class. Serve the export, open the console, and expect no

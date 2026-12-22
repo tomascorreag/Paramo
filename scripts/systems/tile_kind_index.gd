@@ -55,10 +55,6 @@ var _name_to_coord: Dictionary[StringName, Vector2i] = {}
 var _name_to_all_coords: Dictionary[StringName, Array] = {}
 var _coord_to_data: Dictionary[Vector2i, TileData] = {}
 var _tile_set: TileSet = null
-# custom-data layer name -> its id on _tile_set, or -1 for "no such layer".
-# `get_attr` is called by name and would otherwise linear-scan the layer list on
-# every call; GrassLadder asks twice per painted grass tile.
-var _layer_id_cache: Dictionary[String, int] = {}
 
 
 func _init(tile_set: TileSet, source_id: int) -> void:
@@ -77,7 +73,7 @@ func _init(tile_set: TileSet, source_id: int) -> void:
 		)
 		return
 
-	var kind_layer_id := _find_custom_data_layer(tile_set, _TILE_KIND_FIELD)
+	var kind_layer_id := tile_set.get_custom_data_layer_by_name(_TILE_KIND_FIELD)
 	if kind_layer_id < 0:
 		push_error(
 			"TileKindIndex: TileSet has no custom data layer named '%s'. "
@@ -117,11 +113,7 @@ func get_attr(atlas_coord: Vector2i, layer_name: String) -> Variant:
 		return null
 	if _tile_set == null:
 		return null
-	var layer_id: int = _layer_id_cache.get(layer_name, -2)
-	if layer_id == -2:
-		# -1 (absent) is cached too, so a miss costs one scan, not one per call.
-		layer_id = _find_custom_data_layer(_tile_set, layer_name)
-		_layer_id_cache[layer_name] = layer_id
+	var layer_id: int = _tile_set.get_custom_data_layer_by_name(layer_name)
 	if layer_id < 0:
 		return null
 	return data.get_custom_data_by_layer_id(layer_id)
@@ -216,15 +208,3 @@ static func _declared_slot_names() -> Dictionary[StringName, bool]:
 		if const_value is StringName:
 			_declared_cache[const_value as StringName] = true
 	return _declared_cache
-
-
-# ----------------------------------------------------------------------------
-# Internal: locate custom data layer by name
-# ----------------------------------------------------------------------------
-
-static func _find_custom_data_layer(tile_set: TileSet, layer_name: String) -> int:
-	var count := tile_set.get_custom_data_layers_count()
-	for i in count:
-		if tile_set.get_custom_data_layer_name(i) == layer_name:
-			return i
-	return -1

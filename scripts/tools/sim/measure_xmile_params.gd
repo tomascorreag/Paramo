@@ -13,6 +13,9 @@ extends SceneTree
 #
 #   Godot --path . --headless --script res://scripts/tools/sim/measure_xmile_params.gd -- --runs 12 --seed0 1000
 #
+# Runs on the map the game ships; --map legacy is the terrain the model's current
+# constants were measured on (dev-notes/sim-model.md).
+#
 # Prints one row per seed and the mean. Re-run after touching terrain
 # generation, painting, or FireManager's ignition/spread predicates, and copy
 # the means into the XMILE file's "measured" constants.
@@ -45,6 +48,7 @@ func _process(_delta: float) -> bool:
 func _run() -> int:
 	var runs: int = 12
 	var seed0: int = 1000
+	var map: String = SimScenarios.MAP_LEVEL1
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var i: int = 0
 	while i < args.size():
@@ -55,7 +59,13 @@ func _run() -> int:
 			"--seed0":
 				i += 1
 				seed0 = int(args[i])
+			"--map":
+				i += 1
+				map = args[i]
 		i += 1
+	if map not in SimScenarios.MAPS:
+		push_error("measure_xmile_params: unknown map '%s'. Known: %s" % [map, SimScenarios.MAPS])
+		return 1
 
 	_install_autoloads()
 	var fm: Node = root.get_node("FireManager")
@@ -79,11 +89,9 @@ func _run() -> int:
 	print("seed," + ",".join(keys))
 
 	for r in runs:
-		var params := TerrainGenerationParams.new()
-		params.seed = seed0 + r
 		world.pathfinder.clear_all_cell_penalties()
 		world.pathfinder.clear_all_traversal_edges()
-		world.regenerate(params)
+		world.regenerate(SimScenarios.terrain(map, seed0 + r), SimScenarios.ecosystem(map))
 		fm.call(&"reset_to_world", world.pathfinder)
 		var grid = fm.get(&"_grid")
 		var b: Rect2i = grid.bounds()

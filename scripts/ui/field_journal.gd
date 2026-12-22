@@ -246,6 +246,15 @@ func _on_dim_gui_input(event: InputEvent) -> void:
 
 
 ## Whether the book is open or rising. False from the frame `close()` starts.
+## The journal `node` belongs to: its `owner` when it is authored inside
+## field_journal.tscn, else the scene's.
+static func of(node: Node) -> FieldJournal:
+	var journal := node.owner as FieldJournal
+	if journal == null and node.is_inside_tree():
+		journal = node.get_tree().get_first_node_in_group(&"journal") as FieldJournal
+	return journal
+
+
 func is_open() -> bool:
 	return _open
 

@@ -31,6 +31,8 @@ extends Node
 ##
 ## CSV columns (run row, in RUN_COLUMNS order):
 ##   scenario          scenario name
+##   map               SimScenarios.MAPS entry. Rows from different maps are not
+##                     comparable; a runs.csv without the column is "legacy".
 ##   run_seed          the run's master seed (terrain seed; others derive)
 ##   days              in-game days completed when the run ended
 ##   tokens_final      ledger tokens at end
@@ -94,7 +96,7 @@ const SEED_XOR_REGROWTH: int = 0x0E600F02
 const SEED_XOR_BOT: int = 0xB07B07B0
 
 const RUN_COLUMNS: PackedStringArray = [
-	"scenario", "run_seed", "days", "tokens_final", "water_final",
+	"scenario", "map", "run_seed", "days", "tokens_final", "water_final",
 	"tokens_visitors", "water_rain", "water_fog", "water_douse",
 	"fires_ignited", "fires_burned_out", "fires_doused_rain",
 	"fires_active_end", "peak_fires",
@@ -141,7 +143,8 @@ var _burned_out_count: int = 0
 
 
 ## Run one full game (start_run -> RUN_OVER) at `run_seed` under `scenario`
-## ({terrain: {param: v}, balance: {NodeName: {prop: v}}, bot: {...}}).
+## ({map: name, terrain: {param: v}, balance: {NodeName: {prop: v}}, bot: {...}});
+## the map defaults to the one the game ships (SimScenarios.MAPS).
 ## Returns {"run": Dictionary, "days": Array}. Deterministic per
 ## (run_seed, scenario) — timing lives in the caller, not the row.
 func run_one(run_seed: int, scenario: Dictionary = {},
@@ -150,20 +153,21 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	var scenario_name: String = String(scenario.get("name", "defaults"))
 
 	# --- world ---------------------------------------------------------------
-	var params := TerrainGenerationParams.new()
+	var map: String = scenario.get("map", SimScenarios.MAP_LEVEL1)
+	assert(map in SimScenarios.MAPS, "SimRunner: unknown map '%s'" % map)
+	var params := SimScenarios.terrain(map, run_seed)
 	var terrain_overrides: Dictionary = scenario.get("terrain", {})
 	for k: String in terrain_overrides:
 		if not (k in params):
 			push_warning("SimRunner: unknown terrain param '%s' (typo?)" % k)
 			continue
 		params.set(k, terrain_overrides[k])
-	params.seed = run_seed
 	# The Pathfinder is reused across runs, and traversal edges + cell
 	# penalties deliberately SURVIVE rebuild (they track live structures in
 	# the game) — scrub last run's ladders or they leak.
 	world.pathfinder.clear_all_cell_penalties()
 	world.pathfinder.clear_all_traversal_edges()
-	world.regenerate(params)
+	world.regenerate(params, SimScenarios.ecosystem(map))
 	var initial_grass: int = int(world.cell_census().get(0, 0))
 
 	# --- systems -------------------------------------------------------------
@@ -395,6 +399,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	var burning_end: int = FireManager.burning_count()
 	var run_row: Dictionary = {
 		"scenario": scenario_name,
+		"map": map,
 		"run_seed": run_seed,
 		"days": TimeManager.day_count,
 		"tokens_final": ResourceLedger.get_amount(&"tokens"),

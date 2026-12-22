@@ -1,6 +1,6 @@
 @tool
 extends SceneTree
-## Patches the service worker a Godot 4.6 web export generates, so a returning
+## Patches the service worker a Godot web export generates, so a returning
 ## player can never run one build's index.js against another build's index.wasm.
 ## CI runs it on every deploy (.github/workflows/deploy.yml):
 ##

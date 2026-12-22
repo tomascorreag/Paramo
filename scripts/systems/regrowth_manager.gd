@@ -124,11 +124,6 @@ extends Node
 const GROUP: StringName = &"regrowth"
 const SOURCE_GRASS: int = 0
 
-# Face neighbours in grid space, for reading which grass a dirt cell borders.
-const _FACE_DIRS: Array[Vector2i] = [
-	Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1),
-]
-
 ## Fraction of a cell's grass restored per completed day with zero rain.
 ## 0.15 ≈ a drought burn takes most of a 6-day season, matching the expected
 ## time under the per-day probability model this replaced.
@@ -263,7 +258,6 @@ var _rain_days: float = 0.0
 var _dirt_origin: Dictionary[Vector2i, Vector2i] = {}
 var _dirt_seeded: bool = false
 
-var _day_night: Node = null
 var _world_hooked: bool = false
 
 # Grass-length ladders, read off the atlas once per TileSet. Every ground layer
@@ -479,11 +473,7 @@ func trample_by_player(cell: Vector2i) -> void:
 
 
 func rain_intensity() -> float:
-	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(&"day_night_controller")
-	if _day_night != null and _day_night.has_method(&"get_rain_current_intensity"):
-		return float(_day_night.call(&"get_rain_current_intensity"))
-	return 0.0
+	return WeatherModel.rain_in(get_tree())
 
 
 func _process(delta: float) -> void:
@@ -494,13 +484,10 @@ func _process(delta: float) -> void:
 ## with _process disabled. Identical logic either way.
 func tick(delta: float) -> void:
 	_hook_world_once()
-	if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
-		return
-	if TimeManager.paused or TimeManager.seconds_per_game_day <= 0.0:
+	if not SeasonManager.is_clock_running():
 		return
 	_seed_dirt_once()
-	var game_day_delta: float = \
-			delta * TimeManager.time_scale / TimeManager.seconds_per_game_day
+	var game_day_delta: float = TimeManager.game_days(delta)
 	_days += game_day_delta
 	_rain_days += rain_intensity() * game_day_delta
 	_sweep(delta)
@@ -668,7 +655,7 @@ func _colonise_target(layer: TileMapLayer, kind: StringName, cell: Vector2i,
 
 func _tone_for(cell: Vector2i, grid: Object, ladder: GrassLadder,
 		tones: Array) -> int:
-	for d: Vector2i in _FACE_DIRS:
+	for d: Vector2i in DiamondCompass.FACE_DIRS:
 		var n = grid.get_tile(cell + d)
 		if n == null or n.layer == null:
 			continue

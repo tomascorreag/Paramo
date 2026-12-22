@@ -103,10 +103,8 @@ only rewrites `wind_intensity` when the clock moves. The director also sets
 `RegrowthManager.player_trample_fraction = 0`, since worn grass is a tile swap
 that would differ between a loop's first and last frame.
 
-**Ladders** are built after spawning with the same calls
-`TraversalPlacementController._place_ladder` makes (`Ladder.validate`,
-`configure`, `build` on a `StructurePlacer`), unpaid and without the spawn
-flash. Routes are planned before they exist by lending the pathfinder the
+**Ladders** are built after spawning from the `LadderBlueprint` the player's own
+placement uses, unpaid and without the spawn flash. Routes are planned before they exist by lending the pathfinder the
 ladder's traversal edge for the planning pass only.
 
 **Walk routes are kept clear of vegetation** (`CinematicShot.clear_walk_route`,

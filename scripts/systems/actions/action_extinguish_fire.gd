@@ -43,7 +43,7 @@ func _init() -> void:
 func _applies(ctx: ActionContext) -> bool:
 	# Available if any cell in the footprint is burning — you can douse a fire by
 	# clicking the tile next to it, not only the tile that's alight.
-	for cell in _footprint(ctx.cell):
+	for cell in TileGrid.block_around(ctx.cell, RADIUS):
 		if FireManager.is_burning(cell):
 			return true
 	return false
@@ -84,19 +84,7 @@ func _burning_cells_by_proximity(center: Vector2i) -> Array[Vector2i]:
 static func footprint_by_ring(center: Vector2i, radius: int = RADIUS) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for ring in range(radius + 1):
-		for dy in range(-radius, radius + 1):
-			for dx in range(-radius, radius + 1):
-				if maxi(absi(dx), absi(dy)) == ring:
-					out.append(center + Vector2i(dx, dy))
-	return out
-
-
-## The clicked cell plus every cell within RADIUS (Chebyshev). RADIUS 1 → the 3×3
-## block. Side-effect free. (Unordered variant of footprint_by_ring, kept for
-## _applies where order is irrelevant.)
-func _footprint(center: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for dy in range(-RADIUS, RADIUS + 1):
-		for dx in range(-RADIUS, RADIUS + 1):
-			out.append(center + Vector2i(dx, dy))
+		for cell in TileGrid.block_around(center, radius):
+			if TileGrid.chebyshev(center, cell) == ring:
+				out.append(cell)
 	return out

@@ -27,7 +27,7 @@ extends SceneTree
 ## is hardware-independent and is usually the number that matters on web. To
 ## attribute cost to a system, A/B it: disable it and re-run.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_scene.gd \
 ##       -- --scene res://scenes/maps/level1.tscn --frames 600
 

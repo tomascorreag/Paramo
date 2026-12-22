@@ -42,7 +42,6 @@ const SOURCE: StringName = &"visitors"
 @export var tokens_per_visitor: float = 4.0
 
 const REGROWTH_GROUP: StringName = &"regrowth"
-const DAY_NIGHT_GROUP: StringName = &"day_night_controller"
 
 ## How VisitorSpawner finds this node to hear `visitors_arrived`. The spawner is
 ## a SEPARATE node on purpose: the headless balance simulator instantiates THIS
@@ -52,7 +51,6 @@ const GROUP_NAME: StringName = &"visitor_flow"
 
 var _rain_integral: float = 0.0
 var _rain_elapsed: float = 0.0
-var _day_night: Node = null
 var _regrowth: Node = null
 
 
@@ -81,11 +79,7 @@ func appeal() -> float:
 
 
 func rain_intensity() -> float:
-	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(DAY_NIGHT_GROUP)
-	if _day_night != null and _day_night.has_method(&"get_rain_current_intensity"):
-		return float(_day_night.call(&"get_rain_current_intensity"))
-	return 0.0
+	return WeatherModel.rain_in(get_tree())
 
 
 func _process(delta: float) -> void:
@@ -95,12 +89,9 @@ func _process(delta: float) -> void:
 ## The frame body, public so the headless simulator can drive fixed-dt steps
 ## with _process disabled. Identical logic either way.
 func tick(delta: float) -> void:
-	if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
+	if not SeasonManager.is_clock_running():
 		return
-	if TimeManager.paused or TimeManager.seconds_per_game_day <= 0.0:
-		return
-	var game_day_delta: float = \
-			delta * TimeManager.time_scale / TimeManager.seconds_per_game_day
+	var game_day_delta: float = TimeManager.game_days(delta)
 	_rain_integral += rain_intensity() * game_day_delta
 	_rain_elapsed += game_day_delta
 

@@ -7,7 +7,7 @@ suite still have them, so a call like Image.create() works everywhere except the
 web build, where the script fails to parse. Run after a Godot upgrade or before
 trusting a new script on web:
 
-    python3 engine/find_deprecated_uses.py ../godot-4.6.1-src .
+    python3 engine/find_deprecated_uses.py ../godot-4.8-src .
 
 Scans scripts/, scenes/, resources/ (not scripts/tools/, which does not ship).
 Matching is by name, so a hit is a lead, not a verdict: ALLOW lists the ones
@@ -29,7 +29,7 @@ NOT_SHIPPED = (os.path.join("scripts", "tools"),)
 def deprecated_names(godot_src):
     names = {}
     for d, _, files in os.walk(godot_src):
-        if any(part in d for part in ("/thirdparty", "/editor", "/tests", "/.git")):
+        if any(part in d.replace(os.sep, "/") for part in ("/thirdparty", "/editor", "/language_server", "/tests", "/.git")):
             continue
         for f in files:
             if not f.endswith((".cpp", ".h")):

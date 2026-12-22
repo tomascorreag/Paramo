@@ -27,27 +27,16 @@ extends SceneTree
 
 # ----------------------------------------------------------------------------
 # Scenarios — each runs SEEDS_PER_SCENARIO seeds with the listed overrides
-# stacked on top of TerrainGenerationParams defaults. Empty overrides = bare
-# defaults. Designer adds presets here as new map types or stress modes
-# emerge.
+# stacked on top of TerrainGenerationParams defaults, or on ShippingMap's params
+# and ecosystem with "shipping": true. Empty overrides = bare defaults. Designer
+# adds presets here as new map types or stress modes emerge.
 # ----------------------------------------------------------------------------
 
 const SCENARIOS: Array = [
 	{"name": "defaults",          "overrides": {}},
 
-	# Mirror of scenes/maps/level1.tscn — keep in sync when level1 retunes.
-	{"name": "level1",            "overrides": {
-		"top_altitude": 32, "noise_frequency": 0.25, "noise_strength": 2.5,
-		"weight_n": 0.75, "weight_ne": 0.4, "weight_nw": 0.4,
-		"disc_radius_frac": 0.5, "disc_edge_frequency": 0.04,
-		"lake_radius": 4.5, "lake_jitter_strength": 1.0,
-		"lake_aspect_min": 0.75, "lake_aspect_max": 1.5,
-		"lake_apex_window_frac": 0.1, "lake_depth_hs": 6,
-		"lake_apron_radius": 6, "lake_apron_falloff_hs": 4,
-		"south_bias": 0.75, "max_drop_cubes": 6, "river_branch_chance": 0.25,
-		"silhouette_round_radius": 1, "silhouette_round_stickiness": 0.1,
-		"altitude_round_radius": 3, "corner_round_passes": 3,
-	}},
+	# The map the game ships, read from its .tres rather than from defaults.
+	{"name": "level1", "shipping": true, "overrides": {}},
 
 	# River walker stress.
 	{"name": "branch_zero",       "overrides": {"river_branch_chance": 0.0}},
@@ -646,14 +635,14 @@ func _init() -> void:
 		var name: String = scen["name"]
 		if scenario_filter != "" and name != scenario_filter:
 			continue
-		var overrides: Dictionary = scen["overrides"]
+		var ecosystem: EcosystemProfile = (
+				ShippingMap.ecosystem() if scen.get("shipping", false) else null)
 		var counts: Dictionary = {}
 		var examples: Array = []
 		for c in CHECKS:
 			counts[c["name"]] = 0
 		for s in seeds:
-			var params := _make_params(overrides)
-			params.seed = s
+			var params := _make_params(scen, s)
 			var grid: TerrainGrid = TerrainGenerator.generate(params)
 			# Object placement now lives on ObjectPainter (per-kind densities
 			# on WorldObjectData.tres), no longer in the generator. Run a
@@ -662,7 +651,7 @@ func _init() -> void:
 			# across harness runs even though runtime placement is randomized.
 			var obj_rng := RandomNumberGenerator.new()
 			obj_rng.seed = s ^ ObjectPainter.OBJECT_SEED_XOR
-			ObjectPainter.assign_object_kinds(grid, obj_rng)
+			ObjectPainter.assign_object_kinds(grid, obj_rng, ecosystem)
 			grand_total_grids += 1
 			for c in CHECKS:
 				var fails: Array = (c["fn"] as Callable).call(grid, params)
@@ -704,8 +693,12 @@ func _init() -> void:
 	quit(0 if grand_total_failures == 0 else 1)
 
 
-static func _make_params(overrides: Dictionary) -> TerrainGenerationParams:
+static func _make_params(scenario: Dictionary, run_seed: int) -> TerrainGenerationParams:
 	var p := TerrainGenerationParams.new()
+	if scenario.get("shipping", false):
+		p = ShippingMap.params(run_seed)
+	var overrides: Dictionary = scenario["overrides"]
 	for k in overrides:
 		p.set(k, overrides[k])
+	p.seed = run_seed
 	return p

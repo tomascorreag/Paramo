@@ -92,7 +92,6 @@ const RAIN_EXTINGUISH_THRESHOLD: float = 0.33
 # threshold and 1.0.
 const RAIN_EXTINGUISH_RATE_PER_SECOND: float = 0.8
 
-const DAY_NIGHT_GROUP: StringName = &"day_night_controller"
 const PROCEDURAL_WORLD_GROUP: StringName = &"procedural_world"
 
 # Source IDs in base_tileset.tres — kept in sync with TerrainPainter.
@@ -138,7 +137,6 @@ var _pathfinder: Node = null # Pathfinder (typed loosely to avoid autoload class
 var _grid: Object = null # TileGrid
 var _vfx_container: Node2D = null
 var _time_manager: Node = null
-var _day_night: Node = null # DayNightSceneController, for rain query
 var _climate: Node = null # ClimateController, for the dryness ignition multiplier
 
 # cell -> { "vfx": BurningCellVFX, "age": float, "fuel": float, "fuel_max": float,
@@ -374,7 +372,6 @@ func _refresh_grid_and_vfx() -> void:
 		# Fall back to the Pathfinder's scene root — the user may not have
 		# wired a VFXContainer on a custom map yet.
 		_vfx_container = _pathfinder.get_parent() as Node2D
-	_day_night = get_tree().get_first_node_in_group(DAY_NIGHT_GROUP)
 	# A world regeneration replaces the terrain under every live fire, so it IS a
 	# wipe (unlike graph_changed). Connected here rather than in _ready because
 	# the autoload outlives scenes and ProceduralWorld only exists inside one.
@@ -422,22 +419,30 @@ func _prune_stale_burns() -> void:
 		return
 	for cell: Vector2i in _burning.keys():
 		var entry: Dictionary = _burning[cell]
-		var layer := entry.get("grass_layer") as TileMapLayer
-		var alive: bool = is_instance_valid(layer) and layer.is_inside_tree()
+		var layer := _live(entry, "grass_layer") as TileMapLayer
+		var alive: bool = layer != null and layer.is_inside_tree()
 		if alive and _grid != null and _grid.get_tile(cell) == null:
 			alive = false
 		if alive:
 			continue
-		var vfx := entry.get("vfx") as BurningCellVFX
-		if is_instance_valid(vfx):
+		var vfx := _live(entry, "vfx") as BurningCellVFX
+		if vfx != null:
 			vfx.queue_free()
 		_burning.erase(cell)
+
+
+# A node held by a burn entry, or null once it is gone. A plant can be removed,
+# trampled or built over while it burns, and casting a freed object with `as` is an
+# error that stops the caller, so nothing reads those keys directly.
+static func _live(entry: Dictionary, key: String) -> Object:
+	var held: Variant = entry.get(key)
+	return held if is_instance_valid(held) else null
 
 
 # --- Per-frame loop --------------------------------------------------------
 
 func _process(delta: float) -> void:
-	# Same gates sim_tick applies, checked BEFORE _rain_intensity(): the rain
+	# Same gates sim_tick applies, checked BEFORE the rain query: the rain
 	# lookup is a validity check + dynamic call, and paying it every frame on
 	# the title screen / pause / planning (where sim_tick would discard it) is
 	# the only game-side cost the sim extraction added. Duplicating two cheap
@@ -446,7 +451,7 @@ func _process(delta: float) -> void:
 		return
 	if _time_manager != null and bool(_time_manager.get(&"paused")):
 		return
-	sim_tick(delta, _rain_intensity())
+	sim_tick(delta, WeatherModel.rain_in(get_tree()))
 
 
 ## One fire step at an explicit rain intensity. The frame path above and the
@@ -541,12 +546,12 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 		fuel -= FireDynamics.fuel_consumed(intensity, delta)
 		entry["fuel"] = fuel
 
-		var vfx: BurningCellVFX = entry.get("vfx") as BurningCellVFX
-		if vfx != null and is_instance_valid(vfx):
+		var vfx: BurningCellVFX = _live(entry, "vfx") as BurningCellVFX
+		if vfx != null:
 			vfx.set_state(intensity, fuel_frac)
 
-		var frj: Node = entry.get("frailejon") as Node
-		if frj != null and is_instance_valid(frj) and frj.has_method(&"set_burn_amount"):
+		var frj: Node = _live(entry, "frailejon") as Node
+		if frj != null and frj.has_method(&"set_burn_amount"):
 			# Char the plant as its tile's fuel is consumed (reaches 1 at burnout).
 			frj.call(&"set_burn_amount", 1.0 - fuel_frac)
 
@@ -728,17 +733,17 @@ func _extinguish(cell: Vector2i) -> void:
 	# node has left _burning, so nothing drives it again — begin_douse self-drives
 	# the fade in _process, like the smoulder tail. The grass is repainted below
 	# now; the shrinking flame + its overlay cover the swap until it frees.
-	var vfx: BurningCellVFX = entry.get("vfx") as BurningCellVFX
-	if is_instance_valid(vfx):
+	var vfx: BurningCellVFX = _live(entry, "vfx") as BurningCellVFX
+	if vfx != null:
 		vfx.begin_douse()
 
-	var grass_layer: TileMapLayer = entry.get("grass_layer") as TileMapLayer
+	var grass_layer: TileMapLayer = _live(entry, "grass_layer") as TileMapLayer
 	var grass_coord: Vector2i = entry.get("grass_coord", Vector2i(-1, -1))
 	if grass_layer != null and grass_coord.x >= 0:
 		grass_layer.set_cell(cell, SOURCE_GRASS, grass_coord, 0)
 
-	var frj: Node = entry.get("frailejon") as Node
-	if is_instance_valid(frj) and frj.has_method(&"clear_burn_material"):
+	var frj: Node = _live(entry, "frailejon") as Node
+	if frj != null and frj.has_method(&"clear_burn_material"):
 		frj.call(&"clear_burn_material")
 
 	_burning.erase(cell)
@@ -756,28 +761,21 @@ func _complete_burn(cell: Vector2i) -> void:
 	# tile keeps smoking for a few seconds, then frees itself. It leaves _burning
 	# now, so nothing here will drive it again — the tail is self-driving, and
 	# _on_graph_changed wipes it by group if the map reloads mid-smoulder.
-	var vfx: BurningCellVFX = entry.get("vfx") as BurningCellVFX
-	if is_instance_valid(vfx):
+	var vfx: BurningCellVFX = _live(entry, "vfx") as BurningCellVFX
+	if vfx != null:
 		vfx.begin_smoulder()
 
-	var frj: Node = entry.get("frailejon") as Node
-	if is_instance_valid(frj):
+	var frj: Node = _live(entry, "frailejon") as Node
+	if frj != null:
 		frj.queue_free()
 
 	var grass_coord: Vector2i = entry.get("grass_coord", Vector2i(-1, -1))
-	var grass_layer: TileMapLayer = entry.get("grass_layer") as TileMapLayer
+	var grass_layer: TileMapLayer = _live(entry, "grass_layer") as TileMapLayer
 	_burning.erase(cell)
 	tile_burned.emit(cell, grass_coord, grass_layer)
 
 
 # --- Probability terms -----------------------------------------------------
-
-func _rain_intensity() -> float:
-	if _day_night != null and is_instance_valid(_day_night) \
-			and _day_night.has_method(&"get_rain_current_intensity"):
-		return float(_day_night.call(&"get_rain_current_intensity"))
-	return 0.0
-
 
 # Dryness scaling from the scene's ClimateController. Fallback 1.0 keeps
 # scenes without one (tests, tools) at the pre-climate ignition rate.
@@ -877,12 +875,8 @@ static func _scan_dirt_walkable_by_kind(tile_set: TileSet) -> Dictionary:
 	var src: TileSetAtlasSource = tile_set.get_source(SOURCE_DIRT) as TileSetAtlasSource
 	if src == null:
 		return out
-	var walk_layer_id: int = -1
-	var kind_layer_id: int = -1
-	for i in tile_set.get_custom_data_layers_count():
-		match tile_set.get_custom_data_layer_name(i):
-			_WALKABLE_LAYER: walk_layer_id = i
-			_TILE_KIND_LAYER: kind_layer_id = i
+	var walk_layer_id: int = tile_set.get_custom_data_layer_by_name(_WALKABLE_LAYER)
+	var kind_layer_id: int = tile_set.get_custom_data_layer_by_name(_TILE_KIND_LAYER)
 	if kind_layer_id < 0:
 		push_warning(
 			"FireManager: dirt source has no '%s' custom data layer — "

@@ -676,7 +676,10 @@ func test_the_endpoint_step_asks_for_the_button_the_game_commits_on() -> void:
 	assert_true(src.contains("mb.button_index != MOUSE_BUTTON_LEFT"),
 			"the endpoint commit is no longer a left click; the FTUE glyph says "
 			+ "it is")
-	assert_true(src.contains("mb.button_index == MOUSE_BUTTON_RIGHT"),
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	assert_true(TraversalPlacementController._is_cancel(right),
 			"a right click on the endpoint no longer cancels")
 	for step: Dictionary in TutorialController._STEPS:
 		if step["id"] == &"build_endpoint":

@@ -94,7 +94,7 @@ the `PUBLISHED` songs and prepends a "do not edit" banner:
 
 ```bash
 # from the project root:
-"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path . --headless --script res://scripts/tools/sync_music.gd
+$G --path . --headless --script res://scripts/tools/sync_music.gd
 ```
 
 Add a song to `scripts/tools/sync_music.gd`'s `PUBLISHED` list to publish it. See

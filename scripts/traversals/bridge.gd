@@ -45,10 +45,6 @@ const MAX_LENGTH: int = 20
 @export var base_altitude: int = 0
 
 
-var _placer: StructurePlacer
-var _pathfinder: Pathfinder
-
-
 # ----------------------------------------------------------------------------
 # Configuration & build
 # ----------------------------------------------------------------------------
@@ -73,8 +69,7 @@ static func configure(
 ## any partially-painted tiles are rolled back and the caller should free the
 ## node.
 func build() -> bool:
-	if _placer == null or _pathfinder == null:
-		push_error("Bridge.build(): not configured — call Bridge.configure() first.")
+	if not _is_configured():
 		return false
 
 	var plan := plan_tiles(origin_cell, far_cell, base_altitude)
@@ -82,28 +77,12 @@ func build() -> bool:
 		push_error("Bridge.build(): invalid geometry between %s and %s." % [origin_cell, far_cell])
 		return false
 
-	var painted_ok: int = 0
-	for entry in plan:
-		if _placer.paint(entry["cell"], entry["kind"], entry["altitude"]):
-			_record(entry["cell"], entry["altitude"])
-			painted_ok += 1
-	if painted_ok != plan.size():
-		for rec in _painted:
-			_placer.erase(rec["cell"], rec["altitude"])
-		_painted.clear()
-		push_warning("Bridge.build(): partial paint failure — rolled back.")
+	if not _paint_plan(plan):
 		return false
-
+	# Rebuild starts a fresh TileGrid with no occupants, so claim after it.
 	_pathfinder.rebuild()
-	# Rebuild produced a fresh TileGrid with no occupants; register ours on
-	# the new grid and subscribe to grid_rebuilt so future rebuilds (other
-	# placements, removals) re-register automatically.
-	_register_with_grid()
-
-	# Anchor position at the origin cell's altitude-lifted world pos. Useful
-	# later for attaching animations, SFX, or per-bridge decoration.
-	var base_world := _pathfinder.cell_to_world(origin_cell)
-	global_position = base_world + Vector2(0.0, -base_altitude * Pathfinder.HALF_STEP_PX)
+	claim_cells()
+	_stand_at(origin_cell, base_altitude)
 	return true
 
 
@@ -140,17 +119,6 @@ static func plan_tiles(origin: Vector2i, far: Vector2i, base_altitude: int) -> A
 # ----------------------------------------------------------------------------
 # Pure helpers (testable without a tree)
 # ----------------------------------------------------------------------------
-
-# Returns one of Vector2i(±1, 0) or Vector2i(0, ±1) when from->to is a straight
-# cardinal-diagonal line; Vector2i.ZERO otherwise (same cell or non-diagonal).
-static func _step_direction(from: Vector2i, to: Vector2i) -> Vector2i:
-	var d := to - from
-	if d == Vector2i.ZERO:
-		return Vector2i.ZERO
-	if d.x != 0 and d.y != 0:
-		return Vector2i.ZERO
-	return Vector2i(signi(d.x), signi(d.y))
-
 
 # Entry stair rises toward the deck (toward far_cell).
 # Per tile_slots compass:
@@ -242,28 +210,9 @@ static func find_candidates(
 	blocked_cells: Dictionary = {},
 	player_cell: Vector2i = Pathfinder.NO_CELL,
 ) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	if grid == null:
-		return out
-	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
-	for dir: Vector2i in dirs:
-		for step in range(2, max_scan + 1):
-			var candidate: Vector2i = origin + dir * step
-			if validate(origin, candidate, grid, blocked_cells, MAX_LENGTH, player_cell) == Result.OK:
-				out.append(candidate)
-				break
-	return out
+	return _nearest_per_cardinal(origin, 2, max_scan, func(far: Vector2i) -> bool:
+		return validate(origin, far, grid, blocked_cells, MAX_LENGTH, player_cell) == Result.OK)
 
 
 static func result_name(r: int) -> String:
-	match r:
-		Result.OK: return "OK"
-		Result.NOT_WALKABLE_ORIGIN: return "NOT_WALKABLE_ORIGIN"
-		Result.NOT_WALKABLE_FAR: return "NOT_WALKABLE_FAR"
-		Result.ALTITUDE_MISMATCH: return "ALTITUDE_MISMATCH"
-		Result.NOT_DIAGONAL: return "NOT_DIAGONAL"
-		Result.TOO_SHORT: return "TOO_SHORT"
-		Result.TOO_LONG: return "TOO_LONG"
-		Result.SAME_CELL: return "SAME_CELL"
-		Result.OCCUPIED: return "OCCUPIED"
-	return "UNKNOWN"
+	return _name_in(Result, r)

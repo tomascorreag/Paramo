@@ -7,6 +7,13 @@ seconds and opened in any SD tool (Stella reads XMILE; PySD runs it). It is
 **not** the ground truth: `balance_sim.gd` runs the real per-cell rules, and
 every claim the model makes about the game gets checked there (see Insights).
 
+**Which mountain:** every constant, fit and insight below was measured on the sim's
+`legacy` map, not on the one the game ships, which has about 1/45 of the fires
+([balance-sim](balance-sim.md)). `measure_xmile_params.gd` on level1 gives
+ignition_share 0.035 against 0.415, grass cells 770 against 1238 and spread
+neighbours 2.83 against 3.42 (6 seeds). The model has not been refitted; to
+reproduce the numbers here, pass `--map legacy` to both Godot tools.
+
 Stocks: Dryness, Water, Tokens, Deficit, Trail, Fences, three fire stages
 (Kindling, Flaming, Smouldering), a six-stage Charred chain and one Flora
 stock per species (espeletia, calamagrostis, chusquea, cortaderia, hypericum,
@@ -19,9 +26,9 @@ uv run scripts/tools/sim/run_xmile.py --sim DIR [DIR...] --holdout DIR [DIR...] 
 uv run scripts/tools/sim/run_xmile.py --sim sim_out/xm_fit --sweep player_douse_per_day=0,6,12      # dose-response
 uv run scripts/tools/sim/run_xmile.py --sim sim_out/xm_fit --sensitivity 0.2                         # +/-20% screen
 uv run scripts/tools/sim/fire_constants.py                              # DERIVED fire constants from FireDynamics
-G=../Godot_v4.6.1-stable_64/Godot_v4.6.1-stable_win64_console.exe
-$G --path . --headless --script res://scripts/tools/sim/measure_xmile_params.gd -- --runs 12 --seed0 1000   # terrain -> sim_out/xm_terrain.csv
-$G --path . --headless --script res://scripts/tools/sim/balance_sim.gd -- --runs 12 --seed0 1000 --scenario no_bot --per-day --trace 4 --out sim_out/xm_fit
+G="${GODOT:-../Godot_v4.6.1-stable_64/Godot_v4.8-stable_win64_console.exe}"
+$G --path . --headless --script res://scripts/tools/sim/measure_xmile_params.gd -- --map legacy --runs 12 --seed0 1000   # terrain -> sim_out/xm_terrain.csv
+$G --path . --headless --script res://scripts/tools/sim/balance_sim.gd -- --map legacy --runs 12 --seed0 1000 --scenario no_bot --per-day --trace 4 --out sim_out/xm_fit
 $G ... balance_sim.gd -- ... --fire-salt 1 --out sim_out/xm_fit_r1      # same weather/terrain, different fire luck
 $G ... balance_sim.gd -- ... --set RegrowthManager.trample_per_step=0.0 # any exported knob, no scenario needed
 $G ... balance_sim.gd -- --scenario defaults ... --bot step_seconds=0.225   # any BotPolicy property

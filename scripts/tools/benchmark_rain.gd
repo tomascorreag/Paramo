@@ -25,7 +25,7 @@ extends SceneTree
 ## pixel would cover a block of screen pixels, making neighbouring fragments
 ## take identical branches — that artificial coherence would flatter the result.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_rain.gd \
 ##       -- --ref res://scripts/tools/rain_reference.gdshader
 

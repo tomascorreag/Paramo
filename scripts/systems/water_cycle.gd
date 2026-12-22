@@ -22,7 +22,6 @@ extends Node
 
 ## DayNightSceneController's group. It owns the weather state machine and is the
 ## only thing that knows the live rain intensity.
-const DAY_NIGHT_GROUP: StringName = &"day_night_controller"
 
 const WATER: StringName = &"water"
 
@@ -51,7 +50,6 @@ const COMMIT_INTERVAL: float = 0.5
 ## comes from rain" has to be legible in the number, not just true in the math.
 @export var rain_per_game_day_at_full: float = 30.0
 
-var _day_night: Node = null
 var _fog_accum: float = 0.0
 var _rain_accum: float = 0.0
 var _commit_accum: float = 0.0
@@ -74,11 +72,7 @@ func rate_per_game_day() -> float:
 ## Live rain intensity in [0, 1], or 0.0 when no DayNightSceneController is
 ## reachable (a bare test scene, or the title screen).
 func rain_intensity() -> float:
-	if _day_night == null or not is_instance_valid(_day_night):
-		_day_night = get_tree().get_first_node_in_group(DAY_NIGHT_GROUP)
-	if _day_night != null and _day_night.has_method(&"get_rain_current_intensity"):
-		return float(_day_night.call(&"get_rain_current_intensity"))
-	return 0.0
+	return WeatherModel.rain_in(get_tree())
 
 
 func _process(delta: float) -> void:
@@ -91,14 +85,12 @@ func tick(delta: float) -> void:
 	# The run spine gates accrual, not visibility: this node lives in the
 	# gameplay scene, which is also up behind the title screen and during the
 	# planning phase. Neither should fill the reserve.
-	if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
-		return
-	if TimeManager.paused or TimeManager.seconds_per_game_day <= 0.0:
+	if not SeasonManager.is_clock_running():
 		return
 
 	# Same conversion TimeManager uses to advance time_of_day, so water and the
 	# clock can never drift apart.
-	var game_day_delta: float = delta * TimeManager.time_scale / TimeManager.seconds_per_game_day
+	var game_day_delta: float = TimeManager.game_days(delta)
 	var rain: float = rain_intensity()
 	_fog_accum += gain_for(game_day_delta, 0.0, base_per_game_day, 0.0)
 	_rain_accum += gain_for(game_day_delta, rain, 0.0, rain_per_game_day_at_full)

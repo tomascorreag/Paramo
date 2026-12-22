@@ -25,7 +25,7 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (there is nothing to
 ## measure without a GPU to compile for).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_fire_reveal.gd
 ##
 ## Args:

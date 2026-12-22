@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Build Paramo's size-stripped web export template from Godot source.
 #
-#   engine/build_web_template.sh <godot-4.6.1-stable source dir>
+#   engine/build_web_template.sh <godot-4.8-stable source dir>
 #
-# Needs emscripten on PATH (Godot 4.6 CI pins 4.0.11: `emsdk install 4.0.11`)
+# Needs emscripten on PATH (Godot 4.8 CI pins 6.0.12: `emsdk install 6.0.12`)
 # and SCons >= 4. Writes engine/templates/web_nothreads_release.zip, which the
 # "Web" and "Web Profile" presets point at via custom_template/release.
 set -euo pipefail
 
 GODOT_SRC="${1:?usage: $0 <godot source dir>}"
 ENGINE_DIR="$(cd "$(dirname "$0")" && pwd)"
-EXPECTED_TAG="4.6.1-stable"
+EXPECTED_TAG="4.8-stable"
 
 tag="$(git -C "$GODOT_SRC" describe --tags --exact-match 2>/dev/null || true)"
 if [[ "$tag" != "$EXPECTED_TAG" ]]; then

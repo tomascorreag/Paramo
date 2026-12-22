@@ -18,8 +18,12 @@ extends SceneTree
 #   ... -- --scenario no_bot --set RegrowthManager.base_recovery_per_day=0.2
 #   # trace rows every 4 ticks for design/paramo_sim.xmile (run_xmile.py --sim):
 #   ... -- --scenario no_bot --per-day --trace 4 --out sim_out/xm_fit
-#   # paint parity check (SimWorld vs the game's ProceduralWorld path):
+#   # parity check: is a sim seed the same mountain level1 builds at that seed?
 #   ... -- --verify-paint
+#   # the pre-2026-12-22 terrain, to reproduce an older number:
+#   ... -- --map legacy
+#
+# Runs are on level1's terrain and ecosystem (ShippingMap) unless --map says otherwise.
 #
 # Sharding: runs are seeded seed0..seed0+runs-1, so several OS processes with
 # disjoint --seed0 ranges are embarrassingly parallel; concat the CSVs.
@@ -33,7 +37,6 @@ extends SceneTree
 #    as compile-time identifiers here.
 # ============================================================================
 
-const PARITY_SCENE: String = "res://scenes/maps/procedural_test.tscn"
 const DEFAULT_OUT: String = "sim_out"
 
 const _AUTOLOADS: Array = [
@@ -61,6 +64,7 @@ func _run() -> int:
 	var runs: int = 10
 	var seed0: int = 1
 	var scenario_name: String = "defaults"
+	var map: String = SimScenarios.MAP_LEVEL1
 	var out_dir: String = DEFAULT_OUT
 	var per_day: bool = false
 	# --trace N: one row every N ticks (4 = one real second = 1/240 day) into
@@ -84,6 +88,9 @@ func _run() -> int:
 			"--scenario":
 				i += 1
 				scenario_name = args[i]
+			"--map":
+				i += 1
+				map = args[i]
 			"--out":
 				i += 1
 				out_dir = args[i]
@@ -135,7 +142,11 @@ func _run() -> int:
 		push_error("balance_sim: unknown scenario '%s'. Known: %s"
 				% [scenario_name, SimScenarios.SCENARIOS.keys()])
 		return 1
+	if map not in SimScenarios.MAPS:
+		push_error("balance_sim: unknown map '%s'. Known: %s" % [map, SimScenarios.MAPS])
+		return 1
 	var scenario: Dictionary = SimScenarios.get_scenario(scenario_name)
+	scenario["map"] = map
 	if fire_salt != 0:
 		scenario["fire_seed_salt"] = fire_salt
 	if not bot_sets.is_empty():
@@ -203,17 +214,17 @@ func _run() -> int:
 				runner.get(&"TRACE_COLUMNS"), trace_rows)
 		print("csv: %s" % out_abs.path_join("trace.csv"))
 
-	_print_summary(scenario_name, run_rows, total_s, out_abs, per_day)
+	_print_summary("%s on %s" % [scenario_name, map], run_rows, total_s, out_abs, per_day)
 	return 0
 
 
 # --- summary -----------------------------------------------------------------
 
-func _print_summary(scenario_name: String, rows: Array, total_s: float,
+func _print_summary(title: String, rows: Array, total_s: float,
 		out_abs: String, per_day: bool) -> void:
 	print("")
 	print("=== %s: %d run(s) in %.1f s (%.1f runs/min) ===" % [
-			scenario_name, rows.size(), total_s,
+			title, rows.size(), total_s,
 			60.0 * rows.size() / maxf(total_s, 0.001)])
 	for col in ["grass_frac_end", "grass_frac_min", "appeal_min", "rain_frac",
 			"dryness_mean", "tokens_final", "water_final", "charred_end",
@@ -268,12 +279,16 @@ func _write_csv(path: String, columns: PackedStringArray, rows: Array) -> void:
 	f.close()
 
 
-# --- paint parity: SimWorld vs the game's ProceduralWorld path ---------------
+# --- parity: SimWorld vs level1's own ProceduralWorld ------------------------
 
+# The two sides get their terrain and ecosystem separately, the game's from
+# level1.tscn and the sim's from ShippingMap, so this also fails if the sim is
+# pointed at a different mountain. Taking the sim's params from the scene hid
+# exactly that until 2026-12-22.
 func _verify_paint(seeds: int) -> int:
-	var packed: PackedScene = load(PARITY_SCENE)
+	var packed: PackedScene = load(ShippingMap.SCENE)
 	if packed == null:
-		push_error("balance_sim: cannot load %s" % PARITY_SCENE)
+		push_error("balance_sim: cannot load %s" % ShippingMap.SCENE)
 		return 1
 	# Deliberately NOT added to the tree: a tile census needs no _ready side
 	# effects, and out-of-tree the spawned occupants can't crash on
@@ -281,9 +296,12 @@ func _verify_paint(seeds: int) -> int:
 	var scene_root: Node = packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	var pw: Node = _find_by_script(scene_root, "procedural_world.gd")
 	if pw == null:
-		push_error("balance_sim: no ProceduralWorld in %s" % PARITY_SCENE)
+		push_error("balance_sim: no ProceduralWorld in %s" % ShippingMap.SCENE)
 		scene_root.free()
 		return 1
+	# The game keeps no reference to its TerrainGrid; it hands it out while building.
+	var game_grid: Array[TerrainGrid] = [null]
+	pw.connect(&"grid_generated", func(g: TerrainGrid) -> void: game_grid[0] = g)
 
 	var world: SimWorld = SimWorld.new()
 	world.name = "SimWorldParity"
@@ -295,7 +313,7 @@ func _verify_paint(seeds: int) -> int:
 		var run_seed: int = 1000 + s
 		pw.set(&"seed_override", run_seed)
 		pw.call(&"regenerate")
-		var params: TerrainGenerationParams = pw.call(&"_resolve_params")
+		var params := SimScenarios.terrain(SimScenarios.MAP_LEVEL1, run_seed)
 		var game_layers: Array = pw.get(&"ground_layers")
 		# SimWorld hard-codes the layer stack that mirrors procedural_base.tscn;
 		# if the scene grows or shrinks its stack the comparison below would
@@ -311,12 +329,20 @@ func _verify_paint(seeds: int) -> int:
 		var game_map: Dictionary = SimWorld.cell_map_of(
 				game_layers, params.width, params.height)
 
-		world.regenerate(params)
+		world.regenerate(params, SimScenarios.ecosystem(SimScenarios.MAP_LEVEL1))
 		var sim_map: Dictionary = world.cell_map()
+		var game_objects: Dictionary = _object_map(game_grid[0])
+		var sim_objects: Dictionary = _object_map(world.grid)
 
-		if sim_map == game_map:
-			print("seed %d: paint parity OK — %d cells identical, census %s" % [
-					run_seed, sim_map.size(), world.cell_census()])
+		if sim_map == game_map and sim_objects == game_objects:
+			print("seed %d: parity OK — %d cells and %d objects identical, %s, census %s" % [
+					run_seed, sim_map.size(), sim_objects.size(),
+					world.grid.ecosystem.id, world.cell_census()])
+		elif sim_map == game_map:
+			failures += 1
+			print("seed %d: OBJECT MISMATCH — game %d (%s) vs sim %d (%s)" % [
+					run_seed, game_objects.size(), game_grid[0].ecosystem.id,
+					sim_objects.size(), world.grid.ecosystem.id])
 		else:
 			failures += 1
 			var diffs: Array = []
@@ -334,6 +360,17 @@ func _verify_paint(seeds: int) -> int:
 	world.free()
 	print("--- paint parity: %s ---" % ("PASS" if failures == 0 else "FAIL"))
 	return 0 if failures == 0 else 1
+
+
+# Every plant and rock the grid holds: cell -> kind.
+func _object_map(grid: TerrainGrid) -> Dictionary:
+	var out: Dictionary = {}
+	for y in grid.height:
+		for x in grid.width:
+			var kind: StringName = grid.at(x, y).object_kind
+			if kind != &"":
+				out[Vector2i(x, y)] = kind
+	return out
 
 
 func _find_by_script(node: Node, script_name: String) -> Node:

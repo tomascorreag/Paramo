@@ -128,6 +128,12 @@ func start_run() -> void:
 	season_started.emit(season_index, current_profile())
 
 
+## Whether game time is passing in a run: the gate on every system that accrues over
+## the day. False behind the title screen, which already has the world loaded.
+func is_clock_running() -> bool:
+	return phase == Phase.ACTIVE and TimeManager.is_running()
+
+
 ## The currently active (or just-ended) season's profile.
 func current_profile() -> SeasonProfile:
 	if season_cycle.is_empty():

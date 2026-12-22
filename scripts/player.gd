@@ -80,8 +80,7 @@ var _contacts_passed: int = 0
 # pinned to the shadow's own max extent (+ 1 px) so the lerp range stays
 # within visible territory — no point lerping through values past where the
 # shape would draw anyway.
-const _SHADOW_CUTOFF_CELL_W: float = 32.0
-const _SHADOW_CUTOFF_HALF_W: float = 16.0
+#
 # "No clip" sentinel pinned just past the shadow's current visual extent
 # (recomputed each tick from the live shadow_length, which DayNightController
 # drives over the day cycle). Caching it once at _ready was wrong: when the
@@ -395,19 +394,6 @@ func _push_shadow_cell_state() -> void:
 	_shadow_material.set_shader_parameter(&"roughness", _pathfinder.roughness_at(current_cell))
 
 
-# First mismatching neighbor in (deltas.x, deltas.y, deltas.z) sets the cutoff
-# at its near edge. 0.25 threshold tolerates float noise on half-integer
-# altitudes; sentinel deltas (empty / non-walkable, e.g. 99.0) also trip it.
-func _cutoff_from_deltas(deltas: Vector3) -> float:
-	if absf(deltas.x) > 0.25:
-		return _SHADOW_CUTOFF_HALF_W
-	if absf(deltas.y) > 0.25:
-		return _SHADOW_CUTOFF_HALF_W + _SHADOW_CUTOFF_CELL_W
-	if absf(deltas.z) > 0.25:
-		return _SHADOW_CUTOFF_HALF_W + 2.0 * _SHADOW_CUTOFF_CELL_W
-	return _shadow_no_clip()
-
-
 # Pixel extent the shadow currently reaches along its taper. Read live from
 # the shader uniform every call because DayNightController drives
 # shadow_length over the day cycle — caching at _ready would let cutoff_x
@@ -443,18 +429,15 @@ func _tick_shadow_cutoff(delta: float) -> void:
 	# Compared against cached inputs rather than driven from a step hook, so it
 	# cannot miss an edge that some other code path moves the player through
 	# (a teleport, snap_to_start, a world regeneration).
-	var slen_v: Variant = _shadow_material.get_shader_parameter(&"shadow_length")
-	var dir_sign: int = 1
-	if (typeof(slen_v) == TYPE_FLOAT or typeof(slen_v) == TYPE_INT) and float(slen_v) < 0.0:
-		dir_sign = -1
+	var dir_sign: int = ShadowTaper.direction(_shadow_material)
 	if _pathfinder != null \
 			and (current_cell != _shadow_cutoff_cell or dir_sign != _shadow_cutoff_sign):
 		_shadow_cutoff_cell = current_cell
 		_shadow_cutoff_sign = dir_sign
 		var deltas: Vector3 = _pathfinder.shadow_altitude_deltas(current_cell, dir_sign)
-		_shadow_cutoff_target = _cutoff_from_deltas(deltas)
+		_shadow_cutoff_target = ShadowTaper.cutoff(deltas, _shadow_no_clip())
 	# Match player iso step speed: one cell-width per step_duration.
-	var speed_px_per_sec: float = _SHADOW_CUTOFF_CELL_W / maxf(_step_duration_effective, 0.001)
+	var speed_px_per_sec: float = ShadowTaper.CELL_W / maxf(_step_duration_effective, 0.001)
 	if _shadow_cutoff_target > _shadow_cutoff_current:
 		# Extending: move outward at step speed.
 		_shadow_cutoff_current = minf(

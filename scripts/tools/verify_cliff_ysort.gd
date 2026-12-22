@@ -22,7 +22,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1.../Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/verify_cliff_ysort.gd -- --out /tmp/cliff
 ##
 ## Args: --out <dir>  --seed <n>  --tol <n>   (tol = max allowed channel delta)

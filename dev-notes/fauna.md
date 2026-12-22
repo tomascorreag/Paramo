@@ -1,6 +1,6 @@
 # Fauna
 
-`...` = `"../Godot_v4.6.1-stable_64/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 
 One species so far: the conejo de páramo. Presentation only: animals trample
 nothing, eat nothing and are not in the balance simulator, so no fauna change

@@ -1,5 +1,5 @@
 class_name CameraTrap
-extends WorldOccupant
+extends CellProp
 
 # ============================================================================
 # CameraTrap
@@ -16,10 +16,8 @@ extends WorldOccupant
 #
 # The card lives on this node: removing the camera discards its pictures.
 #
-# Rendering follows rock.gd (altitude lift on the sprite offset, the shadow
-# reparented for its own y-sort). Unlike a rock it does NOT block its cell: a
-# one-cell tripod that could wall the player in would need the traversal
-# validators, for nothing.
+# Unlike a rock it does NOT block its cell: a one-cell tripod that could wall the
+# player in would need the traversal validators, for nothing.
 #
 # ============================================================================
 
@@ -55,18 +53,13 @@ var faces_right: bool = false
 ## day: int (1-based), time: float (0..1), seen: bool}.
 var captures: Array[Dictionary] = []
 
-@onready var _sprite: Sprite2D = $Sprite2D
-@onready var _shadow: Sprite2D = $Shadow
-
 var _glow: FlashGlow
 var _marker: TrapMarker
-var _lift: float = 0.0
 var _poll_left: float = 0.0
 var _cooldown_left: float = 0.0
 # Instance ids of the animals already photographed on their current visit.
 var _inside: Dictionary = {}
 var _taken: int = 0
-var _pathfinder: Pathfinder
 var _fauna: Node
 var _flash_tween: Tween
 
@@ -76,10 +69,7 @@ func _ready() -> void:
 	var tex: Texture2D = _TEX_RIGHT if faces_right else _TEX_LEFT
 	_sprite.texture = tex
 	_shadow.texture = tex
-	_pathfinder = get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-	if _pathfinder != null:
-		_lift = -_pathfinder.altitude_center(cell) * Pathfinder.HALF_STEP_PX
-	_sprite.offset.y += _lift
+	_settle()
 
 	_glow = FlashGlow.new()
 	_glow.position.y = _lift + _LENS_PX
@@ -89,27 +79,6 @@ func _ready() -> void:
 	_marker.position.y = _sprite.offset.y - 7.0
 	add_child(_marker)
 	_refresh_marker()
-
-	_setup_shadow()
-	_claim_cell()
-	if _pathfinder != null:
-		_pathfinder.grid_rebuilt.connect(_claim_cell)
-
-
-func _exit_tree() -> void:
-	if is_instance_valid(_shadow):
-		_shadow.queue_free()
-	if is_instance_valid(_pathfinder) and _pathfinder.grid() != null:
-		_pathfinder.grid().clear_occupant(cell, self)
-
-
-# A rebuild makes a fresh grid, so the claim is renewed on every one.
-func _claim_cell() -> void:
-	if not is_inside_tree() or is_queued_for_deletion() or _pathfinder == null:
-		return
-	var grid := _pathfinder.grid()
-	if grid != null and grid.occupant_at(cell) != self:
-		grid.set_occupant(cell, self)
 
 
 # --- Watching ---------------------------------------------------------------
@@ -150,8 +119,7 @@ func watch(animals: Array) -> void:
 func sees(a: Animal) -> bool:
 	if a == null or not is_instance_valid(a) or not a.is_out():
 		return false
-	var d: Vector2i = a.current_cell - cell
-	if maxi(absi(d.x), absi(d.y)) > RANGE:
+	if TileGrid.chebyshev(a.current_cell, cell) > RANGE:
 		return false
 	if _pathfinder == null:
 		return true
@@ -235,42 +203,14 @@ func _refresh_marker() -> void:
 		_marker.visible = unseen_count() > 0
 
 
-func _setup_shadow() -> void:
-	var mat := _shadow.material as ShaderMaterial
-	var voff: float = float(mat.get_shader_parameter(&"visual_y_offset")) + _lift
-	mat.set_shader_parameter(&"visual_y_offset", voff)
-	# The lift is in the shader, so the engine's cull rect has to be told.
-	ShadowCull.cover_offset(_shadow, voff)
-	remove_child(_shadow)
-	get_parent().add_child.call_deferred(_shadow)
-	_shadow.add_to_group(&"shadow")
-	_position_shadow.call_deferred()
-	if _pathfinder == null:
-		return
-	mat.set_shader_parameter(&"roughness", _pathfinder.roughness_at(cell))
-	var length: Variant = mat.get_shader_parameter(&"shadow_length")
-	var toward: int = -1 if length != null and float(length) < 0.0 else 1
-	var deltas: Vector3 = _pathfinder.shadow_altitude_deltas(cell, toward)
-	var cutoff: float = 1000000.0
-	if absf(deltas.x) > 0.25:
-		cutoff = 16.0
-	elif absf(deltas.y) > 0.25:
-		cutoff = 48.0
-	elif absf(deltas.z) > 0.25:
-		cutoff = 80.0
-	mat.set_shader_parameter(&"cutoff_x", cutoff)
-
-
-func _position_shadow() -> void:
-	if is_instance_valid(_shadow):
-		_shadow.global_position = Vector2(
-				roundf(global_position.x), roundf(global_position.y - 1.0))
-
-
-# --- Occupant interface (TileGrid / Pathfinder duck-typed) ------------------
+# --- Occupant interface -----------------------------------------------------
 
 func occupant_kind() -> StringName:
 	return KIND
+
+
+func is_built() -> bool:
+	return true
 
 
 ## Walked around when there is a way round, stepped past when there is not.
