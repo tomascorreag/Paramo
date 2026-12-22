@@ -86,6 +86,15 @@ var bounds_clip: Rect2i = Rect2i()
 # demand (ClickToMoveController) can ignore it.
 signal graph_changed
 
+# A fresh TileGrid replaced the old one, so every occupant claim is gone. This is
+# what every occupant (plants, rocks, traversals, camera traps) re-registers on:
+# hanging hundreds of them off graph_changed cost 0.59 ms per signal, and a fence
+# run emits one per tile.
+# Emitted BEFORE graph_changed, so its listeners see the claims back in place.
+# It does NOT mean a new world: a bridge rebuilds too. For that, listen to
+# ProceduralWorld.grid_generated.
+signal grid_rebuilt
+
 
 const _NEIGHBOR_DIRS: Array[Vector2i] = [
 	Vector2i( 1,  0),
@@ -215,6 +224,7 @@ func rebuild() -> void:
 		var walk_count := _grid.walkable_cells().size()
 		print("Pathfinder: built grid with %d walkable cells." % walk_count)
 
+	grid_rebuilt.emit()
 	graph_changed.emit()
 
 

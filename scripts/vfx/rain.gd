@@ -23,6 +23,8 @@ const PARAM_LANTERN_COLOR: StringName = &"lantern_color"
 const LANTERN_FAR_OFFSCREEN := Vector2(-100000.0, -100000.0)
 
 @onready var _rect: ColorRect = $RainRect
+var _buffer: SubViewport
+var _quad: Sprite2D
 var _mat: ShaderMaterial
 var _vp_size: Vector2 = Vector2(480, 270)
 var _ambient: CanvasModulate
@@ -33,6 +35,7 @@ var _lantern_lookup_done: bool = false
 func _ready() -> void:
 	add_to_group(GROUP)
 	_mat = _rect.material as ShaderMaterial
+	_build_buffer()
 	# The shader's world_px math spans the LOGICAL viewport (window/N, see
 	# DisplayManager), which is almost never the authored 480x270 — track the
 	# real rect and follow resizes, or the pattern desyncs from the camera.
@@ -53,10 +56,41 @@ func _ready() -> void:
 	call_deferred(&"_resolve_lantern")
 
 
+# Rain is drawn at LOGICAL resolution and upscaled. The shader snaps to logical
+# pixels but would run once per DEVICE pixel on the window's canvas, repeating
+# identical work N x N times (16x at scale 4): 55-70% of the web frame on an
+# Intel iGPU. See dev-notes/performance.md, "Rain, measured wet".
+#
+# UPDATE_WHEN_VISIBLE, not ALWAYS: the buffer then costs nothing whenever the
+# quad is not drawn, whether set_amount hid it or a tool hid the whole layer.
+#
+# The quad is a Sprite2D because a Control's position snaps to whole pixels,
+# which would throw away the sub-pixel shift _process gives it.
+func _build_buffer() -> void:
+	_buffer = SubViewport.new()
+	_buffer.transparent_bg = true
+	_buffer.disable_3d = true
+	_buffer.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(_buffer)
+	_rect.reparent(_buffer, false)
+	_quad = Sprite2D.new()
+	_quad.centered = false
+	_quad.texture = _buffer.get_texture()
+	_quad.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_quad.material = blend
+	add_child(_quad)
+
+
 func _update_viewport_size() -> void:
 	_vp_size = get_viewport().get_visible_rect().size
+	# One spare pixel each way: the quad is shifted up-left by the camera's
+	# fraction of a pixel, and would otherwise bare the far edges.
+	var px := Vector2i(_vp_size.ceil()) + Vector2i.ONE
+	_buffer.size = px
 	if _mat != null:
-		_mat.set_shader_parameter(PARAM_VIEWPORT, _vp_size)
+		_mat.set_shader_parameter(PARAM_VIEWPORT, Vector2(px))
 
 
 func _resolve_lantern() -> void:
@@ -74,7 +108,10 @@ func _process(_delta: float) -> void:
 	var cam: Camera2D = get_viewport().get_camera_2d()
 	if cam != null:
 		var center: Vector2 = cam.get_screen_center_position()
-		cam_off = center - _vp_size * 0.5
+		var exact: Vector2 = center - _vp_size * 0.5
+		# The buffer holds whole world pixels; the fraction goes on the quad.
+		cam_off = exact.floor()
+		_quad.position = cam_off - exact
 		_mat.set_shader_parameter(PARAM_CAMERA, cam_off)
 
 	if _ambient != null:
@@ -113,7 +150,9 @@ func set_amount(amount: float) -> void:
 	# during the idle majority of play. The epsilon re-shows it the instant a
 	# storm ramps up (RAMPING_UP writes amount > 0 the same frame).
 	if _rect != null:
-		_rect.visible = a > 0.001
+		var wet: bool = a > 0.001
+		_rect.visible = wet
+		_quad.visible = wet
 	if _mat == null:
 		return
 	_mat.set_shader_parameter(PARAM_AMOUNT, a)

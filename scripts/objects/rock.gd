@@ -84,13 +84,13 @@ func _ready() -> void:
 
 	# Register as cell occupant. blocks_movement() returns true so TileGrid
 	# treats this cell as unwalkable and Pathfinder routes around. Subscribe
-	# to graph_changed so a future rebuild re-registers us.
+	# to grid_rebuilt so a future rebuild re-registers us.
 	if pf != null:
 		var grid := pf.grid()
 		if grid != null:
 			grid.set_occupant(cell, self)
-		if not pf.graph_changed.is_connected(_on_graph_changed):
-			pf.graph_changed.connect(_on_graph_changed)
+		if not pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
+			pf.grid_rebuilt.connect(_on_grid_rebuilt)
 
 
 func _exit_tree() -> void:
@@ -108,11 +108,11 @@ func _exit_tree() -> void:
 			grid.clear_occupant(cell, self)
 
 
-func _on_graph_changed() -> void:
+func _on_grid_rebuilt() -> void:
 	if not is_inside_tree():
 		return
 	# Skip re-registration when this rock is already queued for deletion.
-	# remove_rock() calls Pathfinder.rebuild() which emits graph_changed
+	# remove_rock() calls Pathfinder.rebuild() which emits grid_rebuilt
 	# synchronously while the queue_free'd Rock is still in the tree; without
 	# this guard the dying rock would re-claim its cell on the fresh grid and
 	# leave it unwalkable until the deferred free runs.

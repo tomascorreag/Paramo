@@ -31,7 +31,7 @@ extends Node2D
 # Each element: { "cell": Vector2i, "altitude": int }
 var _painted: Array[Dictionary] = []
 
-# Set true once _register_with_grid has connected to graph_changed. Avoids
+# Set true once _register_with_grid has connected to grid_rebuilt. Avoids
 # double-connecting if a subclass calls register more than once.
 var _grid_signal_connected: bool = false
 
@@ -116,7 +116,7 @@ func occupied_cells() -> Array[Vector2i]:
 # Subclasses (and their override-of-build) call this AFTER any pathfinder
 # rebuild that landed them on a fresh TileGrid. Registers the structure as
 # occupant on every cell from `occupied_cells()` and connects to
-# Pathfinder.graph_changed so future rebuilds re-register automatically.
+# Pathfinder.grid_rebuilt so future rebuilds re-register automatically.
 func _register_with_grid() -> void:
 	var pf := _get_pathfinder()
 	if pf == null:
@@ -127,8 +127,8 @@ func _register_with_grid() -> void:
 	for cell in occupied_cells():
 		grid.set_occupant(cell, self)
 	if not _grid_signal_connected:
-		if not pf.graph_changed.is_connected(_on_graph_changed):
-			pf.graph_changed.connect(_on_graph_changed)
+		if not pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
+			pf.grid_rebuilt.connect(_on_grid_rebuilt)
 		_grid_signal_connected = true
 
 
@@ -145,21 +145,22 @@ func _clear_grid_occupants() -> void:
 
 # Symmetric counterpart to _register_with_grid's connect. Called from despawn()
 # BEFORE queue_free so the post-despawn pathfinder.rebuild() can't fire
-# _on_graph_changed on this dying node and re-register it as occupant on the
+# _on_grid_rebuilt on this dying node and re-register it as occupant on the
 # fresh grid (leaving a dangling freed reference behind).
 func _disconnect_from_pathfinder() -> void:
 	if not _grid_signal_connected:
 		return
 	var pf := _get_pathfinder()
-	if pf != null and pf.graph_changed.is_connected(_on_graph_changed):
-		pf.graph_changed.disconnect(_on_graph_changed)
+	if pf != null and pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
+		pf.grid_rebuilt.disconnect(_on_grid_rebuilt)
 	_grid_signal_connected = false
 
 
-# graph_changed fires on rebuild and on traversal-edge changes. The new grid
-# (post-rebuild) has no occupants, so we re-register every claim. Idempotent
-# when the grid already has us — set_occupant returns true silently.
-func _on_graph_changed() -> void:
+# A rebuilt grid has no occupants, so we re-register every claim. Not hung off
+# graph_changed, which every edit emits: set_occupant bumps structure_version even
+# when the grid already has us, so each standing fence dropped the edge cache once
+# per tile of a new run.
+func _on_grid_rebuilt() -> void:
 	if not is_inside_tree():
 		return
 	var pf := _get_pathfinder()

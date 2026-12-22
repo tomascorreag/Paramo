@@ -36,11 +36,23 @@ extends Node2D
 const PROFILER := "res://scripts/debug/profile_web.gd"
 
 
-func _ready() -> void:
-	if OS.has_feature("web") and not OS.has_feature("profiling"):
+## The seed goes in on the way DOWN the tree, before ProceduralWorld._ready reads
+## it, so the pinned map is the only one ever generated.
+func _enter_tree() -> void:
+	var q: Dictionary = _flags()
+	if not q.has("seed"):
 		return
-	var q: Dictionary = _query()
-	if not q.has("profile"):
+	var pw := find_child("ProceduralWorld", true, false)
+	if pw == null:
+		push_error("web_profile_boot: no ProceduralWorld, seed not applied.")
+		return
+	pw.set(&"randomize_seed_on_ready", false)
+	pw.set(&"seed_override", int(q["seed"]))
+
+
+func _ready() -> void:
+	var q: Dictionary = _flags()
+	if q.is_empty():
 		return
 	var probe: Node = load(PROFILER).new()
 	if q.has("fires"):
@@ -58,11 +70,22 @@ func _ready() -> void:
 	# boot flag rather than a block toggle because flipping y_sort_enabled after
 	# the tiles are painted may not rebuild the layer's CanvasItems at all —
 	# which is exactly why the in-run probe's answer could not be trusted.
-	if q.has("ysort"):
-		probe.set(&"ground_ysort", int(q["ysort"]) != 0)
+	# Here is still before the paint: regenerate_async waits a frame first.
+	if q.has("ysort") and int(q["ysort"]) == 0:
+		probe.set(&"ground_ysort", false)
+		for l: Node in find_children("Ground*", "TileMapLayer", true, false):
+			(l as TileMapLayer).y_sort_enabled = false
 	# Deferred: _ready runs while the map is still building its own tree, and the
 	# harness starts by walking that tree.
 	get_tree().root.add_child.call_deferred(probe)
+
+
+## The flags, or nothing if this launch is not a profiling one.
+func _flags() -> Dictionary:
+	if OS.has_feature("web") and not OS.has_feature("profiling"):
+		return {}
+	var q: Dictionary = _query()
+	return q if q.has("profile") else {}
 
 
 ## Flags from the URL on web, from the command line elsewhere, normalised to one

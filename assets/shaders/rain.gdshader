@@ -49,7 +49,8 @@ render_mode blend_premul_alpha;
 // noon). Multiplied with rain_color before adding to the screen.
 //
 // --- PERFORMANCE NOTES -----------------------------------------------------
-// This shader is fill-bound: it runs over the whole 480x270 viewport and the
+// This shader is fill-bound: it runs over a logical-resolution buffer (window/N,
+// see RainLayer._build_buffer; never draw it straight to the window) and the
 // loop nest is dominated by sin()-based hashing. Three structural rules keep
 // the cost down. Breaking any of them silently multiplies the per-pixel work,
 // so preserve them when editing:

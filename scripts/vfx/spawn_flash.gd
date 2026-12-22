@@ -29,8 +29,8 @@ extends Node2D
 ##    cannot arrive. Every node of one construction shares ONE material and
 ##    ONE tween, so the gradient runs across the whole thing. A pathfinder
 ##    rebuild while a cell is bare would drop an ingested tile (a bridge deck)
-##    from the grid, so a graph change during the flash is answered with one
-##    more rebuild after the repaint.
+##    from the grid, so a rebuild during the flash is answered with ONE more
+##    after the whole run is repainted (never one per cell).
 ##
 ## Tweens are NODE-bound (host.create_tween), so they freeze with the world
 ## under the pause menu / journal instead of finishing behind it.
@@ -173,9 +173,18 @@ static func flash_layer_cells(entries: Array[Dictionary], near_cell: Vector2i) -
 	var leader: SpawnFlash = nodes[0]
 	var tw := placed_tween(leader, mat, worlds[lo], worlds[hi], nodes.size())
 	tw.finished.connect(func() -> void:
+		# Repaint the WHOLE run, then rebuild once. A rebuild per cell cost 8 of
+		# them in one frame for an 8-tile fence, each but the last with cells
+		# still bare.
+		var stale: Pathfinder = null
+		for n: SpawnFlash in nodes:
+			if is_instance_valid(n) and n._repaint():
+				stale = n._pathfinder
 		for n: SpawnFlash in nodes:
 			if is_instance_valid(n):
-				n._finish())
+				n.queue_free()
+		if stale != null:
+			stale.rebuild())
 	return nodes
 
 
@@ -186,7 +195,7 @@ var _src_id: int = -1
 var _coords: Vector2i
 var _restored: bool = false
 ## A Pathfinder rebuild happened while the cell was bare; see the header.
-var _graph_changed_meanwhile: bool = false
+var _rebuilt_meanwhile: bool = false
 var _pathfinder: Pathfinder
 ## Sorting: the node's y IS its y-sort key, and it must land just in front of
 ## where the tile sorts. A tile sorts at cell y + the LAYER's y_sort_origin +
@@ -213,16 +222,23 @@ func _ready() -> void:
 	_layer.erase_cell(_cell)
 	_pathfinder = get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	if _pathfinder != null:
-		_pathfinder.graph_changed.connect(_on_graph_changed)
+		# Not graph_changed: a fence or a plant emits that too, and leaves the grid
+		# that ingested this tile in place. Only a new grid read the bare cell.
+		_pathfinder.grid_rebuilt.connect(_on_grid_rebuilt)
 
 
-func _on_graph_changed() -> void:
-	_graph_changed_meanwhile = true
+func _on_grid_rebuilt() -> void:
+	_rebuilt_meanwhile = true
 
 
-func _finish() -> void:
+# Give the tile back. True if a rebuild missed it and the caller owes one.
+func _repaint() -> bool:
+	if _restored:
+		return false
+	var stale: bool = _rebuilt_meanwhile
+	_rebuilt_meanwhile = false
 	_restore_tile()
-	queue_free()
+	return stale and is_instance_valid(_pathfinder)
 
 
 # Also on the way out of the tree, so a scene change or an early free mid-flash
@@ -236,15 +252,15 @@ func _restore_tile() -> void:
 		return
 	_restored = true
 	if _pathfinder != null and is_instance_valid(_pathfinder) \
-			and _pathfinder.graph_changed.is_connected(_on_graph_changed):
-		_pathfinder.graph_changed.disconnect(_on_graph_changed)
+			and _pathfinder.grid_rebuilt.is_connected(_on_grid_rebuilt):
+		_pathfinder.grid_rebuilt.disconnect(_on_grid_rebuilt)
 	if _layer == null or not is_instance_valid(_layer) or _src_id < 0:
 		return
 	# Only refill a cell that is still bare: something that painted it meanwhile
 	# (a fence turning on a neighbour's build) knows better than our snapshot.
 	if _layer.get_cell_source_id(_cell) == -1:
 		_layer.set_cell(_cell, _src_id, _coords)
-	if _graph_changed_meanwhile and _pathfinder != null and is_instance_valid(_pathfinder):
+	if _rebuilt_meanwhile and _pathfinder != null and is_instance_valid(_pathfinder):
 		_pathfinder.rebuild()
 
 

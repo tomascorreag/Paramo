@@ -1007,3 +1007,55 @@ func test_nearest_reachable_falls_back_to_a_neighbour() -> void:
 func test_nearest_reachable_returns_no_cell_when_nothing_qualifies() -> void:
 	var got := Visitor.nearest_reachable({}, Vector2i(1, 1), Vector2i(0, 0), pf)
 	assert_eq(got, Pathfinder.NO_CELL)
+
+
+# ---------------------------------------------------------------------------
+# A rebuilt grid is not a new world
+# ---------------------------------------------------------------------------
+
+# What Bridge.build does to the graph: same ground, a NEW TileGrid instance.
+func _swap_grid(size: Vector2i) -> void:
+	pf._grid = TileGrid.new()
+	_inject_rect(Vector2i(0, 0), size)
+	pf.graph_changed.emit()
+
+
+func _leaving() -> int:
+	return _visitors().filter(
+			func(v: Visitor) -> bool: return v._state == Visitor.State.LEAVING).size()
+
+
+func _crowd_of(count: int) -> void:
+	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	player.current_cell = Vector2i(4, 4)
+	spawner = _make_spawner()
+	spawner.request_visitors(count + 2)
+	for _i in count:
+		spawner._process(0.016)
+	assert_eq(_visitors().size(), count, "precondition: a crowd on the map")
+
+
+func test_a_grid_rebuild_keeps_the_crowd_and_the_queue() -> void:
+	_crowd_of(3)
+	var entry := spawner.entry_cell()
+	_swap_grid(Vector2i(8, 8))
+	spawner._process(0.0)
+	assert_eq(_leaving(), 0, "building a bridge must not send anyone home")
+	assert_eq(spawner.entry_cell(), entry)
+	assert_gt(spawner.pending_count(), 0, "nor cancel the arrivals still owed")
+
+
+func test_a_regenerated_world_sends_the_crowd_home() -> void:
+	_crowd_of(3)
+	spawner._on_world_generated()
+	assert_eq(_leaving(), 0, "the old grid is still live until the rebuild")
+	_swap_grid(Vector2i(8, 8))
+	assert_eq(_leaving(), 3)
+	assert_eq(spawner.pending_count(), 0)
+
+
+func test_the_entry_moves_when_a_rebuild_removes_its_ground() -> void:
+	_crowd_of(1)
+	assert_eq(spawner.entry_cell().y, 7)
+	_swap_grid(Vector2i(8, 6))
+	assert_eq(spawner.entry_cell().y, 5, "the trailhead was on the part that went")

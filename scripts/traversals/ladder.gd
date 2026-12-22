@@ -128,9 +128,7 @@ func build() -> bool:
 	_pathfinder.add_traversal_edge(origin_cell, top_cell)
 	# Register as occupant on origin and top (both cells the ladder claims —
 	# see occupied_cells override). No pathfinder rebuild here, so we register
-	# on the existing grid; graph_changed (which add_traversal_edge emits)
-	# would also re-register us via the base handler — but only if connected
-	# first, so do an explicit registration.
+	# on the existing grid.
 	_register_with_grid()
 
 	# Anchor at origin's altitude-lifted world pos (parity with Bridge).

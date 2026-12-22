@@ -79,7 +79,8 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - 44% of the web frame is 18 ground `TileMapLayer`s. Overdraw, tile materials, draw-call submission and empty layers are excluded by measurement; the lever is fewer canvas items.
 - Y-sort on the ground layers is ~15% of the web frame and must be A/B'd at paint time (`?ysort=0`), not by flipping the flag afterwards.
 - Do not A/B a web change by exporting twice; sequential runs are not paired (5.00 vs 11.20 ms on the same seed). Add a probe row to `profile_web.gd`.
-- Anything hanging off `Pathfinder.graph_changed` must be O(1) per frame, not per signal; a fence run emits it once per tile.
+- Anything hanging off `Pathfinder.graph_changed` must be O(1) per frame, not per signal; a fence run emits it once per tile. Every occupant (plants, rocks, traversals, camera traps) re-claims on `grid_rebuilt`, never on `graph_changed`. A new grid is not a new world (a bridge rebuilds); that is `ProceduralWorld.grid_generated`.
+- Judge "runs in any browser" on an integrated GPU, not the discrete one: rain at device resolution was 55-70% of the iGPU's web frame and invisible on an RTX card. A shader that snaps to logical pixels belongs in a logical-resolution buffer, as `RainLayer` does. Read `profile_web.gd`'s `load:` line (fires in view, rain) before any row; its runs before 2026-12-21 priced hidden rain and off-screen fires.
 - Shader `instance uniform`s come from one fixed global pool (4096), so they are wrong for anything there are hundreds of. `MODEL_MATRIX` resolves per item under `gl_compatibility` and is the safe way to vary a shared material per instance.
 
 **VFX and shaders** ([vfx](dev-notes/vfx.md))
@@ -173,7 +174,7 @@ tests/     GUT (test_*.gd)      dev-notes/  findings      design/  GDD, roadmap,
 
 ### Display: one integer upscale at window resolution
 
-`DisplayManager` is the whole display boundary. There is no SubViewport; the window rasterizes everything at its own resolution under CANVAS_ITEMS stretch, and the manager locks the scale to an integer N (1080p → 4×, 2160p → 8×) by setting `content_scale_size = window_size / N` on every resize. 480×270 is only the design reference used to pick N. Consequences: fill scales with the window (1440×810 is 1.17M fragments per fullscreen pass, not 130k); `content_scale_factor` is inert; the low-res SubViewport work is on another branch and its symbols don't resolve here.
+`DisplayManager` is the whole display boundary. There is no game-wide SubViewport (only the rain has a logical-resolution one, `RainLayer`); the window rasterizes everything else at its own resolution under CANVAS_ITEMS stretch, and the manager locks the scale to an integer N (1080p → 4×, 2160p → 8×) by setting `content_scale_size = window_size / N` on every resize. 480×270 is only the design reference used to pick N. Consequences: fill scales with the window (1440×810 is 1.17M fragments per fullscreen pass, not 130k); `content_scale_factor` is inert; the low-res SubViewport work is on another branch and its symbols don't resolve here.
 
 ## Colour palette
 

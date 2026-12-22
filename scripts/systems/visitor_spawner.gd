@@ -250,9 +250,8 @@ var _group_anchors: Array[Vector2i] = []
 var _group_party: VisitorParty = null
 ## Edge-detects closing time; the sweep home must fire once, not every frame.
 var _was_open: bool = true
-## Instance id, not the TileGrid itself — a reference here would keep the whole
-## previous grid alive for the sake of an identity comparison.
-var _grid_stamp: int = 0
+## A regeneration was announced; the next graph_changed carries its grid.
+var _new_world: bool = false
 
 
 func _ready() -> void:
@@ -263,6 +262,9 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_pathfinder.graph_changed.connect(_on_graph_changed)
+	var pw := get_tree().get_first_node_in_group(&"procedural_world")
+	if pw != null and pw.has_signal(&"grid_generated"):
+		pw.connect(&"grid_generated", _on_world_generated)
 
 	_flow = get_tree().get_first_node_in_group(VisitorFlow.GROUP_NAME)
 	if _flow == null:
@@ -593,41 +595,56 @@ func _on_visitor_despawned(v: Visitor) -> void:
 	_live.erase(v)
 
 
-# The graph changed. A fresh TileGrid instance means the world was REBUILT
-# (ProceduralWorld regenerating), not merely edited — the old cells are gone, so
-# the derived entry and every walker on it are stale and the crowd is sent home.
-# An edit in place (a fence going up) only needs the reachable set refreshed;
-# each Visitor re-paths off the same signal.
+# ProceduralWorld is generating a new map. Only noted here: the old grid stays
+# live while the new terrain paints over many frames, so forgetting the entry now
+# would let it be re-derived from the OLD world. The rebuild that follows acts.
+func _on_world_generated(_terrain: Variant = null) -> void:
+	_new_world = true
+
+
+# The graph changed. A new TileGrid instance alone does NOT mean a new world: a
+# bridge rebuilds the grid too, and reading that as a regeneration sent every
+# visitor home whenever the player built one. An edit only needs the reachable
+# set refreshed; each Visitor re-paths off the same signal.
 func _on_graph_changed() -> void:
 	if _pathfinder == null:
 		return
+	if _new_world:
+		_new_world = false
+		_forget_world()
+		return
+	# A removed bridge can take the trailhead with it. Terrain only: a fence or a
+	# plant standing on it is not a reason to move the trailhead.
 	var grid := _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	var rebuilt: bool = stamp != _grid_stamp
-	_grid_stamp = stamp
-
-	if rebuilt:
+	if _entry != Pathfinder.NO_CELL and grid != null \
+			and not grid.is_terrain_walkable(_entry):
 		_entry = Pathfinder.NO_CELL
 		_set_reach({})
-		_reach_dirty = false
-		_pending = 0
-		_group_left = 0
-		# Cells from the old world. Cleared rather than left for _spawn_one's
-		# walkability check to catch: a cell index that happens to be walkable in
-		# the NEW world too would pass that check while meaning nothing.
-		_group_goal = Pathfinder.NO_CELL
-		_group_anchors = []
-		_group_party = null
-		VisitorStanding.clear()
-		for v in _live:
-			if is_instance_valid(v):
-				v.begin_leaving()
-		return
 
 	# Deferred to tick(): the flood fill is O(grid) and a fence run fires this
 	# signal once per tile. Each Visitor defers its own response the same way, so
 	# a 20-tile run costs one refresh instead of twenty.
 	_reach_dirty = true
+
+
+# The cells are all gone, so the derived entry and every walker are stale: drop
+# what was cached from the old world and send the crowd home.
+func _forget_world() -> void:
+	_entry = Pathfinder.NO_CELL
+	_set_reach({})
+	_reach_dirty = false
+	_pending = 0
+	_group_left = 0
+	# Cleared rather than left for _spawn_one's walkability check to catch: a cell
+	# index that happens to be walkable in the NEW world too would pass that check
+	# while meaning nothing.
+	_group_goal = Pathfinder.NO_CELL
+	_group_anchors = []
+	_group_party = null
+	VisitorStanding.clear()
+	for v in _live:
+		if is_instance_valid(v):
+			v.begin_leaving()
 
 
 ## Rebuild the cached reachable set and hand it to the crowd. Called from tick,

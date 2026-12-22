@@ -296,6 +296,13 @@ any unrelated change.
 
 **Anything hanging off `graph_changed` must stay O(1) per frame, not per signal.**
 
+**A new `TileGrid` is not a new world.** The spawner used to compare grid instance
+ids and send the whole crowd home on a mismatch, but a bridge rebuilds the grid
+too, so building one emptied the mountain (8 of 8 visitors). `FireManager` had the
+same bug and put out every fire. A regeneration is announced by
+`ProceduralWorld.grid_generated`; the spawner notes it and acts on the rebuild that
+follows, because the old grid stays live while the new terrain paints.
+
 ## Balance results (paired seeds)
 
 Read anything downstream of fire with 12+ **paired** seeds — at 8 seeds the same

@@ -88,12 +88,15 @@ var visitors: int = 8
 ## Pin the map so two runs are comparable. -1 leaves level1's shipped
 ## randomize_seed_on_ready alone (a different mountain every launch).
 var map_seed: int = -1
-## Paint the ground layers with Y-sort on (default) or off. Applied BEFORE
-## generation, then the world is regenerated, because the flag only changes how
-## tiles are grouped into CanvasItems at PAINT time.
+## Paint the ground layers with Y-sort on (default) or off. The flag only changes
+## how tiles are grouped into CanvasItems at PAINT time.
+##
+## Both are APPLIED by web_profile_boot.gd, before the boot generation, and only
+## reported here. This harness used to regenerate the world itself once the random
+## boot map had settled, and the first map leaked into the second: the player's
+## cell and the opening camera stayed on it, and its plants re-claimed cells on
+## the new grid. Two runs of one seed then had different views, plants and fires.
 var ground_ysort: bool = true
-
-var _prepared: bool = false
 
 var _map: Node = null
 var _pathfinder: Pathfinder = null
@@ -117,6 +120,9 @@ var _block_frames: int = 0
 var _samples: Array[float] = []
 var _last_us: int = 0
 var _results: Array = []
+## Least rain seen at the end of any block. Reported, because a rain layer the
+## weather quietly dried reads as "rain is free".
+var _driest: float = 1.0
 
 var _lines: Array[String] = []
 
@@ -140,21 +146,6 @@ func _process(_delta: float) -> void:
 				_say("FAILED: the map never settled.")
 				set_process(false)
 			return
-		# ONLY NOW, with the BOOT generation finished. ProceduralWorld._ready
-		# calls regenerate_async(), a coroutine that paints across many frames,
-		# and there is NO guard against a second generation starting while it
-		# runs. Calling regenerate() at frame 1 — which is what this did — left
-		# two generations interleaving their paints, so the same pinned seed
-		# produced 3362 tiles on one run and 2903 on the next. That looked like
-		# "the seed is not honoured" and was really a race.
-		if not _prepared:
-			_prepared = true
-			if _prepare():
-				# Wait for the SECOND generation the same way as the first.
-				_painted = false
-				_grid_stamp = 0
-				_stable_since = _frames
-				return
 		_load_the_map()
 		_measure_clock()
 		_plan()
@@ -206,6 +197,7 @@ func _begin_block(i: int) -> void:
 
 func _end_block() -> void:
 	var b: Dictionary = _blocks[_block_i]
+	_driest = minf(_driest, _rain_amount())
 	(b["apply"] as Callable).call(false)
 	_samples.sort()
 	var sum: float = 0.0
@@ -552,10 +544,16 @@ func _report() -> void:
 	_say("render target %dx%d (%.2f Mpx), scale x%d, clock tick %.0f us"
 			% [win.x, win.y, float(win.x * win.y) / 1e6,
 			int(DisplayManager.current_scale), _clock_tick_us])
-	_say("load: %d fires, %d visitors" % [_burning(), _crowd()])
+	_say("load: %d fires (%d in view), %d visitors, rain %.2f"
+			% [_burning(), _fires_in_view(), _crowd(), _driest])
+	if (fires > 0 and _fires_in_view() == 0) or (visitors > 0 and _crowd() == 0):
+		_say("  WARNING: no fire in view, or no visitors, though they were asked for.")
+	if _driest < 0.99:
+		_say("  WARNING: rain was not held at full for every block, so the rain row")
+		_say("  and every frame total here are for a thinner or HIDDEN rain pass.")
 	# THE RUN'S OWN CONFIGURATION, re-stated here because _report() clears _lines
 	# before building the blob that gets POSTed — so the setup messages printed
-	# during _prepare() reach the browser console and NOT the report. Two arms of
+	# during the settle reach the browser console and NOT the report. Two arms of
 	# an A/B that do not record which arm they are cannot be compared, and that
 	# is exactly what the first y-sort A/B produced.
 	var g: Array = _ground_layers()
@@ -987,8 +985,9 @@ func _slope(xs: Array[float], ys: Array[float]) -> float:
 ## fixed 60 that reads fine on desktop returns either 0 or one whole quantum in a
 ## browser, i.e. noise dressed as a number.
 func _census() -> void:
+	_hold_rain(false)
 	_say("")
-	_say("--- script _process, by script, summed over instances ---")
+	_say("--- script _process, by script, summed over instances (dry) ---")
 	# Un-freeze the fire sim, frozen for the fill blocks above: its per-frame cost
 	# is the single biggest script row in this project and leaving it out would
 	# make the table quietly wrong.
@@ -1044,42 +1043,6 @@ func _census() -> void:
 # Map setup
 # ----------------------------------------------------------------------------
 
-## Applies the boot-time flags and, if either was given, REGENERATES the world so
-## the tiles are painted under the new settings. Returns true if a regeneration
-## was started.
-##
-## Both flags have to act before painting, for different reasons:
-##   seed   level1 ships randomize_seed_on_ready, so without pinning it the two
-##          arms of an A/B are two different mountains.
-##   ysort  the flag changes how TileMapLayer groups tiles into CanvasItems, and
-##          that grouping is built as the tiles are painted. Setting it
-##          afterwards is what made the in-run probe untrustworthy.
-func _prepare() -> bool:
-	if map_seed < 0 and ground_ysort:
-		return false
-
-	if not ground_ysort:
-		var n: int = 0
-		for l: TileMapLayer in _ground_layers():
-			l.y_sort_enabled = false
-			n += 1
-		_say("ground y_sort DISABLED on %d layers (before paint)" % n)
-
-	var pw := get_tree().get_first_node_in_group(&"procedural_world")
-	if pw == null:
-		_say("no ProceduralWorld — flags applied without regenerating")
-		return false
-	if map_seed >= 0:
-		pw.set(&"randomize_seed_on_ready", false)
-		pw.set(&"seed_override", map_seed)
-		_say("map seed pinned to %d" % map_seed)
-	if not pw.has_method(&"regenerate"):
-		return false
-	_say("regenerating the world under the new settings...")
-	pw.call_deferred(&"regenerate")
-	return true
-
-
 func _settled() -> bool:
 	_pathfinder = get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
 	if _pathfinder == null:
@@ -1116,6 +1079,7 @@ func _load_the_map() -> void:
 	var intro := _node("TitleIntro")
 	if intro != null:
 		intro.free()
+	_camera_to_player()
 
 	var seasons := get_node_or_null(^"/root/SeasonManager")
 	if seasons != null:
@@ -1131,13 +1095,8 @@ func _load_the_map() -> void:
 		_spawner.set(&"stagger_seconds", 0.2)
 		_spawner.call(&"request_visitors", visitors)
 
-	# Rain on: it is one of the layers being A/B'd and a hidden-by-weather rain
-	# layer would measure as free.
-	var rain := _node("RainLayer")
-	if rain != null and rain.has_method(&"set_amount"):
-		rain.call(&"set_amount", 1.0)
-
 	_light_fires()
+	_hold_rain(true)
 	# FREEZE THE FIELD. Fire spreads, and `_roll_spread` calls `_ignite` directly
 	# rather than through `can_ignite`, so MAX_CONCURRENT_BURNING does not bound
 	# it (measured: a run of this tool asking for 40 fires reached 199 across its
@@ -1154,6 +1113,64 @@ func _load_the_map() -> void:
 	_measure_vsync_floor()
 
 
+## End the opening pan on the player. Freeing the intro leaves the camera parked
+## over the summit lake for the whole run, a view the game never plays from.
+func _camera_to_player() -> void:
+	var player := get_tree().get_first_node_in_group(&"player")
+	if player != null and player.has_method(&"_finish_opening_pan"):
+		player.call(&"_finish_opening_pan")
+	# Snap: the pan's end hands over to a SMOOTHED camera, which would still be
+	# gliding across from the lake through the first timed blocks.
+	var cam := get_viewport().get_camera_2d()
+	if cam != null:
+		cam.reset_smoothing()
+
+
+## Fires whose cell is inside the camera's view. A fire off screen is culled, so
+## this and not the total is what the fire rows price.
+func _fires_in_view() -> int:
+	var cam := get_viewport().get_camera_2d()
+	if cam == null:
+		return 0
+	var size: Vector2 = get_viewport().get_visible_rect().size / cam.zoom
+	var view := Rect2(cam.get_screen_center_position() - size * 0.5, size)
+	var n: int = 0
+	for f: Node in _by_script(_node("World"), "burning_cell_vfx"):
+		if view.has_point((f as Node2D).global_position):
+			n += 1
+	return n
+
+
+## Full rain for the timed blocks: it is one of the layers being A/B'd, and a
+## hidden-by-weather rain layer measures as free.
+##
+## Held through the controller's debug override, NOT by writing the RainLayer:
+## the controller pushes the weather's own amount every frame, so a direct write
+## lasted one frame and every rain number before 2026-12-21 was taken DRY.
+##
+## Released before the census. The override is real weather to the simulation, and
+## the census un-freezes FireManager, whose rain rule would put out the very fires
+## the fire rows are priced on.
+func _hold_rain(on: bool) -> void:
+	var weather := get_tree().get_first_node_in_group(&"day_night_controller")
+	if weather != null and weather.has_method(&"set_rain_override"):
+		if on:
+			weather.call(&"set_rain_override", 1.0)
+		else:
+			weather.call(&"clear_rain_override")
+			weather.call(&"reset_weather_dry")
+	# Immediately, too: the controller only pushes on its next frame, and a scene
+	# without one has nobody else to do it.
+	var rain := _node("RainLayer")
+	if rain != null:
+		rain.call(&"set_amount", 1.0 if on else 0.0)
+
+
+func _rain_amount() -> float:
+	var rain := _node("RainLayer")
+	return float(rain.call(&"get_amount")) if rain != null else 0.0
+
+
 func _light_fires() -> void:
 	var fire := get_node_or_null(^"/root/FireManager")
 	if fire == null or _pathfinder == null:
@@ -1164,12 +1181,21 @@ func _light_fires() -> void:
 	var cells: Array = _pathfinder.compute_reachable_set(anchor).keys()
 	if cells.is_empty():
 		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20260810
-	var tries: int = 0
-	while int(fire.call(&"burning_count")) < fires and tries < 20000:
-		tries += 1
-		fire.call(&"ignite", cells[rng.randi_range(0, cells.size() - 1)])
+	# Nearest the player first, so they are IN VIEW. Scattered over the map (as
+	# they were until 2026-12-21) nearly all of them were off screen and culled,
+	# and the fire rows priced nothing. The tie-break makes the order total: the
+	# set can come from the pathfinder's cache, keyed in whatever order it was
+	# first flooded.
+	var player := get_tree().get_first_node_in_group(&"player")
+	var from: Vector2i = player.current_cell if player != null else anchor
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da: int = (a - from).length_squared()
+		var db: int = (b - from).length_squared()
+		return da < db if da != db else a < b)
+	for cell: Vector2i in cells:
+		if int(fire.call(&"burning_count")) >= fires:
+			break
+		fire.call(&"ignite", cell)
 
 
 ## The refresh interval, taken from the engine rather than guessed, so a 120 Hz

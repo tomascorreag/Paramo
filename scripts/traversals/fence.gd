@@ -291,13 +291,10 @@ func _refresh_neighbours() -> void:
 				(occ as Fence).refresh_art()
 
 
-# A pathfinder rebuild hands back a grid with no occupants, so the base class
-# re-registers us — but our ART also depends on that registry, and every fence
-# re-registers in an arbitrary order. Refresh after re-registering so a fence
-# that read the grid before its neighbour got back onto it corrects itself.
-func _on_graph_changed() -> void:
-	super._on_graph_changed()
-	refresh_art()
+# No art refresh on a pathfinder rebuild, on purpose. A rebuild changes no fence's
+# neighbours, and fences re-register one at a time: one that looked before its
+# neighbour was back turned to face nobody, and a bridge left 5 of 32 standing
+# posts facing the wrong way. Builds and despawns refresh their own neighbours.
 
 
 # ----------------------------------------------------------------------------

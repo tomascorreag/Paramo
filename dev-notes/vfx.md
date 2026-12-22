@@ -50,6 +50,11 @@ has re-grown a `TIME`.
 claims some branch is provably dead — nearly impossible to eyeball, since a
 mistake costs a few splash pixels one frame in fifty.
 
+`RainLayer` draws it into a logical-resolution `SubViewport` and upscales; drawn
+straight to the window it was 55-70% of the web frame on an integrated GPU
+([performance](performance.md)). The camera's fraction of a pixel goes on the quad,
+which is a `Sprite2D` because a `Control` snaps its position to whole pixels.
+
 **`verify_rain_equivalence.gd`** renders the current shader and a reference copy
 to two SubViewports **in the same frame** (their `TIME` built-in must match — you
 cannot compare across runs) and diffs the readback across 11 uniform sets,
@@ -398,7 +403,7 @@ The palette rule (CLAUDE.md) locks authored RGB to palette2. The ARRIVAL respect
 ### Two hosts, because plants and structures are different things
 
 - **Plants carry the flash in their own material.** `wind.gdshader` includes the file, discards unrevealed fragments and applies `_flash` on its final sample, so a swaying plant keeps swaying while it flashes (defaults reveal 1 / flash 0 = inert). `Frailejon._begin_flash` DUPLICATES the species' shared sway material per plant for the length of the tween and hands the shared one back in `_end_flash`; a species with no sway material gets a bare `flash.gdshader`. No instance uniforms (the 4096-pool trap). Burning wins: `apply_burn_material` kills a running flash first, and `_end_flash` only restores over a material that is still its own. `test_spawn_flash.gd` pins the handshake.
-- **Structures are tiles on a shared layer**, one material per layer and no way to hide a cell, so each painted cell gets a `SpawnFlash` node under its layer that ERASES the cell, draws the tile's atlas region itself, and REPAINTS the cell when the tween ends or on leaving the tree early (only if the cell is still bare: a fence turned by a neighbour's build knows better). Every node of one construction shares ONE material and ONE tween, so the gradient runs across the whole thing; `flash_built` takes the traversals and the first-clicked cell. A fence RUN is flashed after every fence is down, since each build turns its neighbours' art. A `Pathfinder.graph_changed` during the flash sets a flag and the repaint is followed by one `rebuild()`, because a rebuild while a bridge deck's cell is bare would drop it from the grid.
+- **Structures are tiles on a shared layer**, one material per layer and no way to hide a cell, so each painted cell gets a `SpawnFlash` node under its layer that ERASES the cell, draws the tile's atlas region itself, and REPAINTS the cell when the tween ends or on leaving the tree early (only if the cell is still bare: a fence turned by a neighbour's build knows better). Every node of one construction shares ONE material and ONE tween, so the gradient runs across the whole thing; `flash_built` takes the traversals and the first-clicked cell. A fence RUN is flashed after every fence is down, since each build turns its neighbours' art. A `Pathfinder` rebuild during the flash sets a flag, and once the WHOLE run is repainted one `rebuild()` follows (one per cell was an 82 ms frame; a mere `graph_changed` with the same grid costs nothing), because a rebuild while a bridge deck's cell is bare would drop it from the grid.
 
 ### Two things measured on the way, both of which the fire overlay gets differently
 

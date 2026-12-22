@@ -96,7 +96,7 @@ func build() -> bool:
 
 	_pathfinder.rebuild()
 	# Rebuild produced a fresh TileGrid with no occupants; register ours on
-	# the new grid and subscribe to graph_changed so future rebuilds (other
+	# the new grid and subscribe to grid_rebuilt so future rebuilds (other
 	# placements, removals) re-register automatically.
 	_register_with_grid()
 

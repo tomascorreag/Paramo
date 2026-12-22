@@ -93,7 +93,7 @@ func _ready() -> void:
 	_setup_shadow()
 	_claim_cell()
 	if _pathfinder != null:
-		_pathfinder.graph_changed.connect(_claim_cell)
+		_pathfinder.grid_rebuilt.connect(_claim_cell)
 
 
 func _exit_tree() -> void:
@@ -103,7 +103,7 @@ func _exit_tree() -> void:
 		_pathfinder.grid().clear_occupant(cell, self)
 
 
-# A rebuild makes a fresh grid, so the claim is renewed on every graph change.
+# A rebuild makes a fresh grid, so the claim is renewed on every one.
 func _claim_cell() -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or _pathfinder == null:
 		return

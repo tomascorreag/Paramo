@@ -277,3 +277,75 @@ func test_flash_on_empty_cells_spawns_nothing() -> void:
 	var layer := _layer_with_one_tile()
 	assert_eq(SpawnFlash.flash_layer_cells(_one(layer, Vector2i(9, 9)), Vector2i.ZERO).size(), 0)
 	assert_eq(SpawnFlash.flash_layer_cells(_one(null, Vector2i.ZERO), Vector2i.ZERO).size(), 0)
+
+
+# ---------------------------------------------------------------------------
+# Structures: what the flash owes the pathfinder
+# ---------------------------------------------------------------------------
+
+const _RUN: Array[Vector2i] = [Vector2i(3, 4), Vector2i(3, 6), Vector2i(3, 8)]
+
+
+# A live Pathfinder over a layer whose tiles are walkable ground (a bridge deck).
+func _pathfinder_over(layer: TileMapLayer) -> Pathfinder:
+	var ts := layer.tile_set
+	ts.add_custom_data_layer()
+	ts.set_custom_data_layer_name(0, "tile_kind")
+	ts.set_custom_data_layer_type(0, TYPE_STRING)
+	var src := ts.get_source(0) as TileSetAtlasSource
+	src.get_tile_data(Vector2i.ZERO, 0).set_custom_data_by_layer_id(0, "FLAT")
+	layer.set_meta("altitude", 0)
+	for c: Vector2i in _RUN:
+		layer.set_cell(c, 0, Vector2i.ZERO)
+	var pf := Pathfinder.new()
+	pf.tile_map_layers = [layer]
+	add_child_autofree(pf)
+	return pf
+
+
+func _flash_run(layer: TileMapLayer) -> void:
+	var entries: Array[Dictionary] = []
+	for c: Vector2i in _RUN:
+		entries.append({"layer": layer, "cell": c})
+	SpawnFlash.flash_layer_cells(entries, _RUN[0])
+
+
+func test_a_rebuild_mid_flash_is_answered_once_for_the_whole_run() -> void:
+	var layer := _layer_with_one_tile()
+	var pf := _pathfinder_over(layer)
+	_flash_run(layer)
+	pf.rebuild()
+	assert_null(pf.get_tile(_RUN[1]), "precondition: the rebuild missed the bare cells")
+	watch_signals(pf)
+	await wait_seconds(SpawnFlash.reveal_time(3) + SpawnFlash.SETTLE + 0.1)
+	assert_signal_emit_count(pf, "grid_rebuilt", 1)
+	for c: Vector2i in _RUN:
+		assert_not_null(pf.get_tile(c), "cell %s is back in the grid" % c)
+
+
+func test_an_edit_mid_flash_costs_no_rebuild() -> void:
+	# A second fence, a plant, a ladder: the signal fires, the grid stays.
+	var layer := _layer_with_one_tile()
+	var pf := _pathfinder_over(layer)
+	_flash_run(layer)
+	pf.notify_graph_changed()
+	watch_signals(pf)
+	await wait_seconds(SpawnFlash.reveal_time(3) + SpawnFlash.SETTLE + 0.1)
+	assert_signal_emit_count(pf, "grid_rebuilt", 0)
+
+
+func test_plants_reclaim_on_a_rebuild_and_ignore_an_edit() -> void:
+	var layer := _layer_with_one_tile()
+	var pf := _pathfinder_over(layer)
+	var data := PlantObjectData.new()
+	data.variants = [_ICON]
+	data.casts_shadow = false
+	var plant: Frailejon = _PLANT_SCENE.instantiate()
+	plant.data = data
+	plant.cell = _RUN[0]
+	add_child_autofree(plant)
+	var version: int = pf.grid().structure_version
+	pf.notify_graph_changed()
+	assert_eq(pf.grid().structure_version, version, "an edit must not cost work per plant")
+	pf.rebuild()
+	assert_eq(pf.grid().occupant_at(_RUN[0]), plant, "a fresh grid gets the claim back")

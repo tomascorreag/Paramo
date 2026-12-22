@@ -139,21 +139,21 @@ func _ready() -> void:
 
 	# Register as occupant on TileGrid. Pathfinder pulls walk_penalty() from
 	# this node during step-cost calc, so the controller doesn't need to
-	# write into _cell_penalties separately. Subscribe to graph_changed so
+	# write into _cell_penalties separately. Subscribe to grid_rebuilt so
 	# any future Pathfinder.rebuild() (e.g., a bridge built after planting)
 	# re-registers us on the fresh grid.
 	if pf != null:
 		var grid := pf.grid()
 		if grid != null:
 			grid.set_occupant(cell, self)
-		if not pf.graph_changed.is_connected(_on_graph_changed):
-			pf.graph_changed.connect(_on_graph_changed)
+		if not pf.grid_rebuilt.is_connected(_on_grid_rebuilt):
+			pf.grid_rebuilt.connect(_on_grid_rebuilt)
 
 
 func _exit_tree() -> void:
 	if is_instance_valid(_shadow):
 		_shadow.queue_free()
-	# Clear occupant claim. The Pathfinder.graph_changed signal auto-disconnects
+	# Clear occupant claim. The Pathfinder.grid_rebuilt signal auto-disconnects
 	# when we free, so no manual disconnect is needed.
 	var pf := get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	if pf != null:
@@ -162,12 +162,12 @@ func _exit_tree() -> void:
 			grid.clear_occupant(cell, self)
 
 
-func _on_graph_changed() -> void:
+func _on_grid_rebuilt() -> void:
 	if not is_inside_tree():
 		return
 	# Skip re-registration when already dying (same guard as Rock): a
 	# remove/burnout queue_frees us, and a rebuild in that same frame emits
-	# graph_changed synchronously — without this the dying plant re-claims
+	# grid_rebuilt synchronously — without this the dying plant re-claims
 	# its cell on the fresh grid until the deferred free lands.
 	if is_queued_for_deletion():
 		return
@@ -282,7 +282,7 @@ func trample(amount: float) -> void:
 		_trample_damage -= data.trample_resistance
 		if growth_stage <= 0:
 			# Flattened. queue_free defers to end of frame; is_queued_for_deletion
-			# keeps _on_graph_changed from re-claiming the cell in the meantime.
+			# keeps _on_grid_rebuilt from re-claiming the cell in the meantime.
 			queue_free()
 			return
 		set_growth_stage(growth_stage - 1)
