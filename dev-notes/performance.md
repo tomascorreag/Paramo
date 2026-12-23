@@ -105,7 +105,8 @@ will look like.
   asymmetric edges over 1233 cells).
 - **`compute_reachable_set` 0.8-1.2 ms**, asked once per player step by
   `UXOverlay`. Same component cache: the whole landmass is one component, so
-  walking inside it is now a dictionary lookup.
+  walking inside it is a dictionary lookup, 1.3 µs. (Until 2026-12-22 the fill never
+  registered its own component, so this held only after a failed `find_path`.)
 - `RegrowthManager`'s day pass was 0.4-0.7 ms at ~170 damaged cells — **replaced**
   rather than optimised; see [vegetation.md](vegetation.md).
 - `TileGrid.can_transition` allocated two `Array[int]` per call. Replaced by

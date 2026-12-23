@@ -71,10 +71,6 @@ func _refresh() -> void:
 	var mat := material as ShaderMaterial
 	if _page == null or _content == null or mat == null or _photo.size == Vector2i.ZERO:
 		return
-	var page_mat := _page.material as ShaderMaterial
-	var sub := _page.get_node_or_null(^"SubViewport") as SubViewport
-	if page_mat == null or sub == null:
-		return
 	# Where this rect sits in BOOK space: the page's origin plus the content's
 	# inset plus the photo, grown by the padding.
 	var book := photo_rect_in_book()
@@ -86,18 +82,7 @@ func _refresh() -> void:
 	var tex_photo := Rect2i(Vector2i(_content.position) + _photo.position, _photo.size)
 	var tex_rect := Rect2i(tex_photo.position - Vector2i(PAD_X_PX, PAD_Y_PX),
 			tex_photo.size + 2 * Vector2i(PAD_X_PX, PAD_Y_PX))
-	# The page's own curve textures and geometry, so the two cannot drift.
-	mat.set_shader_parameter(&"curve_top_tex", page_mat.get_shader_parameter(&"curve_top_tex"))
-	mat.set_shader_parameter(&"curve_bottom_tex", page_mat.get_shader_parameter(&"curve_bottom_tex"))
-	mat.set_shader_parameter(&"amp_top_px", _page.amplitude_top_px)
-	mat.set_shader_parameter(&"amp_bottom_px", _page.amplitude_bottom_px)
-	mat.set_shader_parameter(&"tex_h_px", float(sub.size.y))
-	mat.set_shader_parameter(&"tex_w_px", float(sub.size.x))
-	mat.set_shader_parameter(&"content_top_px", _content.position.y)
-	mat.set_shader_parameter(&"content_h_px", _content.size.y)
-	mat.set_shader_parameter(&"row_block_px", _page.row_block_px)
-	mat.set_shader_parameter(&"col_block_px", _page.col_block_px)
-	mat.set_shader_parameter(&"flip_x", _page.flip_x)
+	_page.write_warp(mat)
 	mat.set_shader_parameter(&"rect_x_px", float(tex_rect.position.x))
 	mat.set_shader_parameter(&"rect_y_px", float(tex_rect.position.y))
 	mat.set_shader_parameter(&"rect_w_px", float(tex_rect.size.x))

@@ -84,17 +84,10 @@ var _failures: int = 0
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	for i: int in range(args.size()):
-		match args[i]:
-			"--out":
-				if i + 1 < args.size():
-					_out_dir = args[i + 1].rstrip("/") + "/"
-			"--verbose":
-				_verbose = true
-			"--spread":
-				if i + 1 < args.size():
-					_spread = args[i + 1]
+	if ToolArgs.has("--out"):
+		_out_dir = ToolArgs.out_dir("user://")
+	_verbose = ToolArgs.has("--verbose")
+	_spread = ToolArgs.value("--spread", _spread)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -115,7 +108,7 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 1:
-		_open_instantly(_journal)
+		ToolStage.open_journal(_journal)
 		if _spread == "bitacora":
 			# One render per PAIR: the even positions of the ring.
 			var ids: PackedStringArray = _journal.call(&"browsable_species")
@@ -171,14 +164,6 @@ func _is_exempt(p: Vector2i) -> bool:
 		if r.has_point(p):
 			return true
 	return false
-
-
-func _open_instantly(journal: CanvasLayer) -> void:
-	journal.visible = true
-	var book := journal.get_node("Book") as Control
-	book.offset_top = 0.0
-	book.offset_bottom = 0.0
-	(journal.get_node("Dim") as ColorRect).modulate.a = 0.0
 
 
 func _audit(label: String) -> int:

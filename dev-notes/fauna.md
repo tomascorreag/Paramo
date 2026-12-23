@@ -97,6 +97,11 @@ stochastically, capped by `max_per_map`. Homes drawn ∝ suitability,
 `generation_finished`, on its own rng stream (seed ^ `SEED_XOR_FAUNA`): drawing
 from the object stream would reshuffle every plant.
 
+`FaunaSpawner.abundance_scale` multiplies the count and the cap, for testing;
+1 is the researched abundance. **It is 5 in `gameplay_base.tscn` since
+2026-12-23, for a playtest: put it back to 1 before shipping.** MEASURED at 5×
+(desktop): 20–23 rabbits, 30–36 µs per frame. `report_fauna` and GUT plan at 1.
+
 ### Conejo numbers and where they come from
 
 | Field | Value | Source |
@@ -135,34 +140,34 @@ cannot bob it in and out. `FaunaSpawner.environment()` reads `TimeManager`,
 `SeasonManager.current_profile().is_dry` and the day/night controller's rain
 by node path, computed once per species per frame.
 
-### Appearing and disappearing: off screen only
+### Appearing and disappearing: `AnimalSpeciesData.appearance`
 
-There is no burrow art, so a rabbit dissolving in view reads as a glitch.
-An animal only appears or vanishes outside the camera's world rect
-(`FaunaSpawner.view_rect()`: the viewport's canvas transform, not a camera
-node, grown by 32 px; cells tested with the altitude lift, as in
-`TutorialController._cell_screen_uv`).
+Out of the camera's view every animal simply appears and vanishes. The view is
+`FaunaSpawner.view_rect()`: the viewport's canvas transform, not a camera node,
+grown by 32 px; cells are tested with the altitude lift. In view it depends on
+the species:
 
-- **Going in:** the moment it wants in and its cell is out of view, it is
-  gone, wherever it stands. In view, it walks home if home is out of view,
-  else to the cheapest-to-reach out-of-view cell within walk cost 14, and
-  vanishes as soon as it is out of view. Nothing in reach: it stays out and
-  retries every 2 s. While heading in it ignores the player.
-- **Coming out:** only at its home cell, only while home is out of view.
-  With home on screen it waits, so the fraction out lags the curve while
-  the player stands near a burrow.
-- At generation everything is behind the loading screen, so spawn sets
-  state directly.
-- Hiding sets `visible` on the animal and `shadow_color.a` = 0 on its
-  shadow: the shadow is a sibling, and `DayNightSceneController` owns its
-  `visible` and `shadow_opacity`.
+- **`FADE`** (default; the conejo): small animals. Going in, it walks home and
+  fades out there over 0.5 s, or fades where it stands if there is no way home.
+  Coming out, it fades in at home, but not while the player is within
+  `flee_distance` of it. A fade out can turn back.
+- **`OFF_SCREEN`**: large animals, whose fade would read as a glitch. Going in,
+  it walks home if home is out of view, else to the cheapest-to-reach
+  out-of-view cell within walk cost 14, and vanishes on leaving the frame.
+  Nothing in reach: it stays out and retries every 2 s. Coming out, it waits
+  until home is out of view, so the fraction out lags the curve near a burrow.
+  No species uses it yet.
 
-Check: `preview_fauna` aims the view at one rabbit's home through a
-24-hour sweep and errors if any appearance or disappearance is in view.
-Measured (level1, wet season): 9 of 9 out of view, with 5027 animal-frames
-in view during the sweep; a run whose watched rabbit never came out
-exercises nothing, so read the in-view count. GUT holds the same rules on a
-synthetic view (`test_fauna.gd`).
+While heading in, an animal ignores the player; a flight already under way
+finishes first. The fade is `modulate.a` on the animal and `shadow_color.a` on
+its shadow: the shadow is a sibling, and `DayNightSceneController` owns its
+`visible` and `shadow_opacity`.
+
+Check: `preview_fauna` aims the view at the keenest animal's home through a
+24-hour sweep and exits 1 if one pops in view (an `OFF_SCREEN` animal coming or
+going at all, a `FADE` one jumping in opacity). Conejo, level1, two maps at 5×
+abundance: 14 of 73 comings and goings in view, 0 pops. The `OFF_SCREEN` rules
+are held by `test_fauna.gd` on a synthetic view.
 
 ### Conejo values
 
@@ -204,15 +209,17 @@ to 16:00.
 ### Not modelled
 
 - Diet (leaves, twigs, bark), the páramo eagle as predator, salt.
-- Burrows are the home cell, not a drawn burrow; going in happens off screen.
+- Burrows are the home cell, not a drawn burrow; going in is a fade.
 - The game's seasons are wet/dry alternating, not Quito's calendar, so the
   paper's seasons map onto `SeasonProfile.is_dry` directly.
 - No journal/bitácora entry, no inspect.
 
 ## Camera trap
 
-`CameraTrap` (`scripts/objects/camera_trap.gd`), a one-cell structure: 30 tokens
-to unlock, 1 to place. It polls `FaunaSpawner.live()` every 0.25 s and
+`CameraTrap` (`scripts/objects/camera_trap.gd`), a one-cell structure: owned
+from the start (`UnlockState.starts_unlocked`, set in `gameplay_base.tscn` since
+2026-12-23; drop it there and it costs 30 tokens to unlock), 1 token to place.
+The FTUE's planting step ignores a trap placed meanwhile. It polls `FaunaSpawner.live()` every 0.25 s and
 photographs an animal that is out, within 3 cells (Chebyshev) and 4 half-steps
 of altitude, in any direction; the drawn facing is cosmetic. One picture per
 visit, 15 s between pictures, 12 on the card (the oldest is dropped). Range,

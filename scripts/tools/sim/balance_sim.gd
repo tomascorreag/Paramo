@@ -39,14 +39,6 @@ extends SceneTree
 
 const DEFAULT_OUT: String = "sim_out"
 
-const _AUTOLOADS: Array = [
-	["DisplayManager", "res://scripts/systems/display_manager.gd"],
-	["TimeManager", "res://scripts/systems/time_manager.gd"],
-	["Debug", "res://scripts/systems/debug.gd"],
-	["FireManager", "res://scripts/systems/fire_manager.gd"],
-	["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-	["SeasonManager", "res://scripts/systems/season_manager.gd"],
-]
 
 var _ran: bool = false
 
@@ -132,8 +124,6 @@ func _run() -> int:
 			_:
 				push_warning("balance_sim: unknown arg '%s'" % args[i])
 		i += 1
-
-	_install_autoloads()
 
 	if verify_paint:
 		return _verify_paint(mini(runs, 3))
@@ -382,17 +372,3 @@ func _find_by_script(node: Node, script_name: String) -> Node:
 		if found != null:
 			return found
 	return null
-
-
-func _install_autoloads() -> void:
-	for entry in _AUTOLOADS:
-		if root.has_node(NodePath(entry[0])):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_error("balance_sim: missing autoload script %s" % entry[1])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = entry[0]
-		root.add_child(node)

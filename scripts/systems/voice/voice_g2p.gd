@@ -36,7 +36,9 @@ const WH: Dictionary = {
 const ACCENTED: Dictionary = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u"}
 const PUNCT: String = ".,;:!?¿¡…-—"
 
-const EN_DICT: Dictionary = {
+## The long vowel a silent final e gives: "make", "bike".
+const _MAGIC_E: Dictionary[String, String] = {"a": "ey j", "e": "iy", "i": "aa j", "o": "ax w", "u": "j uw"}
+const EN_DICT: Dictionary[String, String] = {
 	"the": "dh ax", "a": "ax", "i": "aa j", "you": "j uw", "to": "t uw", "of": "ax v", "and": "ae n d",
 	"is": "ih z", "are": "aa", "was": "w ao z", "what": "w ao t", "one": "w ah n", "two": "t uw",
 	"have": "h ae v", "do": "d uw", "does": "d ah z", "said": "s eh d", "there": "dh eh aX",
@@ -329,7 +331,7 @@ static func english_word(w: String, ci0: int) -> Array[Dictionary]:
 					out.append(_phone("j", ci0 + i))
 				i += 1; continue
 			if i == magic_idx:
-				for s: String in {"a": "ey j", "e": "iy", "i": "aa j", "o": "ax w", "u": "j uw"}[c].split(" "):
+				for s: String in _MAGIC_E[c].split(" "):
 					out.append(_phone(s, ci0 + i))
 				i += 1; continue
 			if c == "a" and (rest.begins_with("all") or rest.begins_with("alk") or _last_sym(out) == "w"):

@@ -24,14 +24,6 @@ extends SceneTree
 # are reached by node path, never as compile-time identifiers.
 # ============================================================================
 
-const _AUTOLOADS: Array = [
-	["DisplayManager", "res://scripts/systems/display_manager.gd"],
-	["TimeManager", "res://scripts/systems/time_manager.gd"],
-	["Debug", "res://scripts/systems/debug.gd"],
-	["FireManager", "res://scripts/systems/fire_manager.gd"],
-	["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-	["SeasonManager", "res://scripts/systems/season_manager.gd"],
-]
 const _DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var _ran: bool = false
@@ -47,27 +39,14 @@ func _process(_delta: float) -> bool:
 
 func _run() -> int:
 	var runs: int = 12
-	var seed0: int = 1000
-	var map: String = SimScenarios.MAP_LEVEL1
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		match args[i]:
-			"--runs":
-				i += 1
-				runs = maxi(1, int(args[i]))
-			"--seed0":
-				i += 1
-				seed0 = int(args[i])
-			"--map":
-				i += 1
-				map = args[i]
-		i += 1
+	var seed0: int = ToolArgs.value("--seed0", 1000)
+	var map: String = ToolArgs.value("--map", SimScenarios.MAP_LEVEL1)
+	if ToolArgs.has("--runs"):
+		runs = maxi(1, int(ToolArgs.value("--runs", "")))
 	if map not in SimScenarios.MAPS:
 		push_error("measure_xmile_params: unknown map '%s'. Known: %s" % [map, SimScenarios.MAPS])
 		return 1
 
-	_install_autoloads()
 	var fm: Node = root.get_node("FireManager")
 	fm.set_process(false)
 	fm.set(&"spawn_vfx", false)
@@ -89,7 +68,6 @@ func _run() -> int:
 	print("seed," + ",".join(keys))
 
 	for r in runs:
-		world.pathfinder.clear_all_cell_penalties()
 		world.pathfinder.clear_all_traversal_edges()
 		world.regenerate(SimScenarios.terrain(map, seed0 + r), SimScenarios.ecosystem(map))
 		fm.call(&"reset_to_world", world.pathfinder)
@@ -160,13 +138,3 @@ func _run() -> int:
 	fm.call(&"detach_world")
 	world.free()
 	return 0
-
-
-func _install_autoloads() -> void:
-	for entry in _AUTOLOADS:
-		if root.has_node(NodePath(entry[0])):
-			continue
-		var node := Node.new()
-		node.set_script(load(entry[1]) as Script)
-		node.name = entry[0]
-		root.add_child(node)

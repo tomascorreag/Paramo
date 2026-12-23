@@ -98,6 +98,20 @@ extends WorldObjectData
 ## `wind_region` per instance whenever the growth stage changes.
 @export var wind_material: ShaderMaterial = null
 
+@export_group("Shop")
+## The glyph the radial menu sows this species with. Null means the player cannot buy or
+## sow it: the grasses colonise, they are not planted.
+@export var sow_icon: Texture2D = null
+
+## One-time price in tokens (UnlockState). At or under the frailejón's: the shrubs are the
+## cheap ground cover a restoration crew sows first, and the other Espeletia are the
+## frailejón of a different mountain.
+@export var unlock_price: float = 10.0
+
+## Translation key of the tutorial's planting line for this species. Empty falls back to
+## the step's generic line.
+@export var build_hint_key: StringName = &""
+
 @export_group("Bitacora")
 ## Latin binomial, printed on the journal's bitacora page under the common
 ## name. Capitalised genus is botanical convention; it is NOT a translation

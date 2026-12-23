@@ -1,5 +1,7 @@
 extends GutTest
 
+const RainStub := preload("res://tests/fixtures/rain_stub.gd")
+
 # Guards the tourism economy: the daily visitor model (pure static), the
 # one-lump-per-day banking discipline, and the appeal/rain wiring.
 #
@@ -9,18 +11,6 @@ extends GutTest
 const TOKENS: StringName = &"tokens"
 
 var _flow: VisitorFlow
-
-
-class RainStub:
-	extends Node
-
-	var intensity: float = 0.0
-
-	func _ready() -> void:
-		add_to_group(&"day_night_controller")
-
-	func get_rain_current_intensity() -> float:
-		return intensity
 
 
 class AppealStub:

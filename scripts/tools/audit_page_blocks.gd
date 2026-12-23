@@ -55,15 +55,12 @@ func _initialize() -> void:
 		push_error("audit_page_blocks needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--gap" and i + 1 < argv.size():
-			_gap = int(argv[i + 1])
-			_gap_set = true
-		if argv[i] == "--species" and i + 1 < argv.size():
-			_species = argv[i + 1].split(",", false)
-		if argv[i] == "--locale" and i + 1 < argv.size():
-			_locale = argv[i + 1]
+	if ToolArgs.has("--gap"):
+		_gap = int(ToolArgs.value("--gap", ""))
+		_gap_set = true
+	if ToolArgs.has("--species"):
+		_species = ToolArgs.value("--species", "").split(",", false)
+	_locale = ToolArgs.value("--locale", _locale)
 
 
 func _process(_delta: float) -> bool:

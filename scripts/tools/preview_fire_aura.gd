@@ -68,15 +68,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size() - 1:
-		match argv[i]:
-			"--out": _out_dir = argv[i + 1]
-			"--settle": _settle = int(argv[i + 1])
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	# save_png needs the directory to exist.
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_settle = ToolArgs.value("--settle", _settle)
 
 	# Pin fps so the temporal smoothing settles in a predictable frame count
 	# (a=1-exp(-dt/tau) crawls if dt is a sub-millisecond vsync-off frame).

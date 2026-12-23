@@ -8,7 +8,7 @@ enum Kind {
 	WALK_TO,        ## walk the pathfinder's route to `cell`
 	WAIT,           ## stand for `seconds`
 	FACE,           ## turn to `facing` on the spot
-	INSPECT,        ## identify the plant on `cell` (toast, voice, gold flash) as the verb does
+	INSPECT,        ## identify the plant on `cell` (toast, voice, flash) as the verb does
 	OPEN_JOURNAL,   ## raise the book; on `species` (the bitácora) if set, else the run spread
 	CLOSE_JOURNAL,  ## lower the book
 	SNAPSHOT,       ## save this frame as cinematics_out/<shot name>[_<species>].png

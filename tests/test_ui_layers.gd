@@ -80,32 +80,6 @@ func test_palette_with_alpha_keeps_rgb() -> void:
 
 # --- PixelUI -------------------------------------------------------------------
 
-func test_frame_stylebox_has_unit_margins() -> void:
-	var sb := PixelUI.frame_stylebox(Palette.BORDER, Palette.PANEL_BG)
-	assert_is(sb, StyleBoxTexture)
-	assert_eq(sb.texture_margin_left, 1.0)
-	assert_eq(sb.texture_margin_top, 1.0)
-	assert_eq(sb.texture_margin_right, 1.0)
-	assert_eq(sb.texture_margin_bottom, 1.0)
-
-
-func test_frame_stylebox_is_cached() -> void:
-	var a := PixelUI.frame_stylebox(Palette.ACCENT, Palette.SURFACE)
-	var b := PixelUI.frame_stylebox(Palette.ACCENT, Palette.SURFACE)
-	assert_same(a, b, "identical (border, fill) must return the cached instance")
-
-
-func test_atlas_stylebox_margins_and_cache() -> void:
-	var region := Rect2(0, 16, 16, 16)
-	var a := PixelUI.atlas_stylebox(region, 4, Palette.PANEL_BG)
-	assert_is(a, StyleBoxTexture)
-	assert_eq(a.texture_margin_left, 4.0)
-	assert_eq(a.texture_margin_top, 4.0)
-	assert_eq(a.texture_margin_right, 4.0)
-	assert_eq(a.texture_margin_bottom, 4.0)
-	var b := PixelUI.atlas_stylebox(region, 4, Palette.PANEL_BG)
-	assert_same(a, b, "identical (region, margin, tint) must return the cached instance")
-
 
 func test_make_icon_fill_is_nearest() -> void:
 	var tex := PlaceholderTexture2D.new()

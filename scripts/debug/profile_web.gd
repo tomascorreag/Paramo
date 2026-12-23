@@ -1117,8 +1117,8 @@ func _load_the_map() -> void:
 ## over the summit lake for the whole run, a view the game never plays from.
 func _camera_to_player() -> void:
 	var player := get_tree().get_first_node_in_group(&"player")
-	if player != null and player.has_method(&"_finish_opening_pan"):
-		player.call(&"_finish_opening_pan")
+	if player != null:
+		(player.get_node(^"Camera2D") as PlayerCamera).finish_pan()
 	# Snap: the pan's end hands over to a SMOOTHED camera, which would still be
 	# gliding across from the lake through the first timed blocks.
 	var cam := get_viewport().get_camera_2d()

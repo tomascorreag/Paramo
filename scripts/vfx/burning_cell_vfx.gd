@@ -94,7 +94,7 @@ const DOUSE_SECONDS: float = 0.7
 # Each burning cell casts a warm flickering PointLight2D so fire reads as a real
 # light source against the night CanvasModulate, like the player lantern. Kept
 # smaller and flickering (vs the lantern's larger steady glow) so it reads as
-# living flame. See scripts/systems/player_light_controller.gd for the lantern.
+# living flame. See scripts/entities/player/player_light_controller.gd for the lantern.
 
 # Palette index 12 #FDD179 (col_hi from fire.gdshader, col_yellow from
 # fire_blobs.gdshader). Hotter than col_mid so it survives multiplication into
@@ -196,7 +196,7 @@ var _douse_from: float = 0.0
 
 # Called by FireManager before add_child. `layer` is the TileMapLayer the
 # grass tile sat on (= the layer the dirt was just painted onto). `atlas_src`
-# is the grass source (SOURCE_GRASS) from base_tileset. `atlas_coords` is the
+# is the grass source (TileSlots.SOURCE_GRASS) from base_tileset. `atlas_coords` is the
 # atlas coord that was painted at this cell — used to copy the exact grass
 # variant into the overlay.
 func setup(

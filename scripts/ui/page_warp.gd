@@ -142,6 +142,18 @@ func _refresh() -> void:
 	_curve_tex_top = _bake_curve(_curve_tex_top, curve_top, page_w)
 	_curve_tex_bottom = _bake_curve(_curve_tex_bottom, curve_bottom, page_w)
 
+	write_warp(mat)
+	queue_redraw()
+
+
+## Hands this page's bend to `mat`. The page's own material and every
+## JournalPhotoFloat laid over it take it from here, so a photograph cannot bend
+## differently from the paper under it.
+func write_warp(mat: ShaderMaterial) -> void:
+	var sub := sub_viewport()
+	var flat := content()
+	if sub == null or flat == null:
+		return
 	mat.set_shader_parameter(&"curve_top_tex", _curve_tex_top)
 	mat.set_shader_parameter(&"curve_bottom_tex", _curve_tex_bottom)
 	mat.set_shader_parameter(&"amp_top_px", amplitude_top_px)
@@ -153,4 +165,3 @@ func _refresh() -> void:
 	mat.set_shader_parameter(&"tex_w_px", float(sub.size.x))
 	mat.set_shader_parameter(&"col_block_px", col_block_px)
 	mat.set_shader_parameter(&"flip_x", flip_x)
-	queue_redraw()

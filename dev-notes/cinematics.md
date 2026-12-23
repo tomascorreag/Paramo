@@ -48,7 +48,7 @@ Cell axes: x runs down-right (SE), y down-left (SW). Facing: 0 SW, 1 SE, 2 NE, 3
 
 Day shot (14.0 s): the a18 highland plateau (peat, moss, dry tussocks, below
 the summit lake). From (24,12) walk NE, turn NW and identify the planted
-frailejón at (23,8) (toast, gold flash), walk a loop home over
+frailejón at (23,8) (toast, flash), walk a loop home over
 (26,8)/(26,10)/(24,10). No journal. At 8× the plateau's north-east side is
 close to the map edge; the edge check below is what keeps it off screen.
 Morning (`time_of_day 0.34`: shadow length ≈ −19 px at opacity ≈ 0.44, against

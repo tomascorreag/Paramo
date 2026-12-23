@@ -1,9 +1,9 @@
 class_name FlashGlow
 extends Node2D
 
-## The light a flash throws on the ground and air around it: white for a camera
-## trap's picture, gold for a species identified for the first time
-## (DiscoveryBurst).
+## The light a camera flash throws on the ground and air around it: a camera
+## trap's picture, or a plant being identified
+## (Frailejon.play_photo_flash).
 ##
 ## Additive and UNSHADED: CanvasModulate is the night here, and a shaded glow
 ## would be dimmed exactly when it should be brightest.
@@ -29,14 +29,16 @@ func _init() -> void:
 	visible = false
 
 
-## Full brightness now (`strength` of it), gone after `seconds`.
-func fire(seconds: float, strength: float = 1.0) -> void:
+## Full brightness now (`strength` of it), gone after `seconds`. The tween is
+## returned so a one-off can free the glow when it ends.
+func fire(seconds: float, strength: float = 1.0) -> Tween:
 	visible = true
 	modulate.a = strength
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, seconds).set_ease(Tween.EASE_OUT) \
 			.set_trans(Tween.TRANS_CUBIC)
 	tw.tween_callback(func() -> void: visible = false)
+	return tw
 
 
 func _draw() -> void:

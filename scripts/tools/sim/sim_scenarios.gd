@@ -89,7 +89,7 @@ const SCENARIOS: Dictionary = {
 	# delta against "defaults" is the number to weigh it against. It also removes
 	# the waypoint stops, hence every regroup barrier.
 	"no_wander": {
-		"balance": {"VisitorSpawner": {"wander_chance": 0.0}},
+		"balance": {"VisitorSpawner": {"profile:wander_chance": 0.0}},
 	},
 	# Parties still detour, but members no longer wait for each other at the
 	# waypoints. Isolates the regrouping barrier from the noise it rides on.

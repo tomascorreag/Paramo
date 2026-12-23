@@ -1,0 +1,617 @@
+class_name TileInteractionController
+extends Node
+
+## Handles right-click tile interactions via a radial icon menu driven by an
+## ActionRegistry: every right-click builds an ActionContext, asks the
+## registry which TileActions are available for that cell, groups them by
+## `action.group` into submenus, and shows only the resulting entries.
+## Empty availability -> no menu, UXOverlay flashes denied.
+
+const GROUP_NAME: StringName = &"tile_interaction_controller"
+
+# Prefix for submenu-group pseudo-ids. Keeps the group id namespace disjoint
+# from TileAction.id so `_on_item_selected` can't mistake a stale submenu-
+# parent click for a missing action (even if an action is ever registered
+# with id == &"build").
+const _GROUP_ID_PREFIX: String = "group:"
+
+# Visuals for submenu group nodes — rendered as parent items on the wheel
+# whose submenu children are the individual TileActions in that group.
+const _GROUP_ICONS: Dictionary = {
+	&"plant": preload("res://assets/sprites/UX/icons/group_plant.tres"),
+	&"build": preload("res://assets/sprites/UX/icons/group_build.tres"),
+}
+
+const _CENTER_ICON: Texture2D = preload("res://assets/sprites/UX/icons/center.tres")
+
+
+@export var pathfinder: Pathfinder
+@export var player: Player
+@export var world: Node2D
+@export var traversal_placement_controller: TraversalPlacementController
+
+var _pending_cell: Vector2i
+
+# Walk-then-act state. When an action is selected on a tile the player can't
+# reach from where it stands, the player walks to a reachable neighbour and the
+# action fires on arrival. `_pending_action` != null means a walk is in flight;
+# `_process` watches player.is_moving() drop to false to detect arrival.
+var _pending_action: TileAction
+var _pending_target: Vector2i
+
+var _menu: RadialMenu
+var _menu_layer: CanvasLayer
+var _registry: ActionRegistry
+var _interaction_accept: Callable
+
+var _ux_overlay: UXOverlay
+var _camera_trap_scene: PackedScene
+
+# --- Toast (used by ActionInspect) ------------------------------------------
+var _toast_layer: CanvasLayer
+var _toast_label: Label
+var _toast_tween: Tween
+
+
+func _enter_tree() -> void:
+	add_to_group(GROUP_NAME)
+
+
+func _ready() -> void:
+	if pathfinder == null:
+		pathfinder = get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
+	if player == null:
+		player = get_tree().get_first_node_in_group(&"player") as Player
+
+	_ux_overlay = get_tree().get_first_node_in_group(UXOverlay.GROUP_NAME) as UXOverlay
+	if traversal_placement_controller == null:
+		traversal_placement_controller = get_tree().get_first_node_in_group(
+			TraversalPlacementController.GROUP_NAME
+		) as TraversalPlacementController
+	_camera_trap_scene = load("res://scenes/objects/camera_trap.tscn")
+
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.layer = UILayers.RADIAL_MENU
+	add_child(_menu_layer)
+
+	_registry = ActionRegistry.new()
+	for action: TileAction in _all_actions():
+		_registry.register(action)
+
+	# General interaction-target rule, shared by the right-click handler and
+	# UXOverlay hover: resolve the topmost cell that is walkable OR has an
+	# available action. No tile-type special-casing.
+	_interaction_accept = func(c: Vector2i) -> bool:
+		return pathfinder.is_terrain_walkable(c) or has_any_action(c)
+
+
+# Every verb, in the order the wheel lists them. One plant action per sellable
+# species: which of them the radial actually shows is decided by the unlock (and
+# the unlock by the run's ecosystem — UnlockState.is_available), so an absent
+# species is simply never unlockable rather than special-cased here.
+static func _all_actions() -> Array[TileAction]:
+	const TRASH: Texture2D = preload("res://assets/sprites/UX/icons/trash.tres")
+	var out: Array[TileAction] = [ActionInspect.new()]
+	for plant: PlantObjectData in ObjectRegistry.sowable():
+		out.append(ActionPlantSpecies.new(plant.id, plant.sow_icon))
+	out.append_array([
+		ActionRemove.new(&"remove_frailejon", Frailejon,
+				preload("res://assets/sprites/UX/icons/trowel.tres")),
+		ActionBuildTraversal.new(&"bridge", preload("res://assets/sprites/UX/icons/bridge.tres")),
+		ActionBuildTraversal.new(&"ladder", preload("res://assets/sprites/UX/icons/ladder.tres")),
+		ActionBuildTraversal.new(&"fence", preload("res://assets/sprites/UX/icons/fence.tres"), true),
+		ActionBuildCameraTrap.new(),
+		ActionViewCameraTrap.new(),
+		ActionRemove.new(&"remove_bridge", Bridge, TRASH),
+		ActionRemove.new(&"remove_ladder", Ladder, TRASH),
+		ActionRemove.new(&"remove_fence", Fence, TRASH),
+		ActionRemove.new(&"remove_rock", Rock,
+				preload("res://assets/sprites/UX/icons/pickaxe.tres")),
+		ActionRemove.new(&"remove_camera_trap", CameraTrap, TRASH, true),
+		ActionExtinguishFire.new(),
+		# Debug-only: gates itself on Debug.enabled, so the F3 toggle works live.
+		ActionIgniteFire.new(),
+	])
+	return out
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if pathfinder == null or player == null:
+		return
+	if traversal_placement_controller and traversal_placement_controller.is_placing():
+		return
+	if not (event is InputEventMouseButton):
+		return
+
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_RIGHT or not mb.pressed:
+		return
+
+	# Right-click while the player is moving = brake: stop where it is and drop
+	# any in-flight walk-then-act, WITHOUT opening a menu. During walk-then-act
+	# this is the ONLY way out — ClickToMoveController refuses left-clicks. The pending action
+	# must be cancelled before the movement ends so the arrival poll (_process)
+	# doesn't fire it. A second right-click, now that the player is static,
+	# brings up the action menu normally (handled below).
+	if player.is_moving():
+		player.stop()
+		_cancel_pending()
+		get_viewport().set_input_as_handled()
+		return
+
+	# The action menu is the door to every placement, so gating it here is the
+	# whole of "no building before the FTUE's build step". Below the brake above
+	# on purpose: stopping a walk is part of the movement the FTUE has already
+	# taught by then. Not consumed, for the same reason as click-to-move.
+	# INSPECT opens the same menu earlier with only the magnifier in it (below).
+	var build_allowed := TutorialGate.allows(TutorialGate.Action.BUILD)
+	if not build_allowed and not TutorialGate.allows(TutorialGate.Action.INSPECT):
+		return
+
+	# Resolve the cell under the cursor with the general interaction rule: the
+	# topmost cell that is walkable OR has an available action — so water /
+	# burning tiles resolve with no tile-type special-casing here.
+	var cell := pathfinder.resolve_click(
+			pathfinder.screen_to_world(mb.position), _interaction_accept)
+	if cell == Pathfinder.NO_CELL:
+		return
+
+	var ctx := _build_context(cell)
+	var actions := _registry.available_for(ctx)
+	if not build_allowed:
+		var inspect_only: Array[TileAction] = []
+		for a in actions:
+			if a.id == &"inspect":
+				inspect_only.append(a)
+		actions = inspect_only
+	if actions.is_empty():
+		# Resolved a tile (e.g. one you can move to) but no action applies —
+		# flash so the player knows the click registered.
+		if _ux_overlay:
+			_ux_overlay.flash_denied(cell)
+		get_viewport().set_input_as_handled()
+		return
+
+	var items := _assemble_menu_items(actions, ctx)
+
+	_pending_cell = cell
+	var tile_screen := get_viewport().get_canvas_transform() * pathfinder.cell_visual_center(cell)
+	_show_action_menu(tile_screen, items)
+	get_viewport().set_input_as_handled()
+
+
+## Callable(cell) -> bool used to resolve right-click / hover targets. A cell is
+## a valid interaction target if it's walkable terrain (movable, plantable, …)
+## OR at least one action is available on it (water to fill, fire to put out, …).
+## The single general rule — no tile-type branches. Exposed so UXOverlay resolves
+## hover cells by the exact same rule the right-click handler uses.
+func interaction_accept() -> Callable:
+	return _interaction_accept
+
+
+## True while the player walks to perform an action picked from the menu.
+func is_walk_committed() -> bool:
+	return _pending_action != null
+
+
+## True iff at least one registered action is available on `cell`. This is the
+## gate: any available action makes the tile interactable (opens the menu / shows
+## a reticle). Availability is each action's own call over the four inputs
+## (proximity, occupants, tile type, inventory).
+func has_any_action(cell: Vector2i) -> bool:
+	if _registry == null:
+		return false
+	return not _registry.available_for(_build_context(cell)).is_empty()
+
+
+## True iff right-clicking `cell` would offer at least one non-debug action
+## (plant, build, remove, identify, extinguish, …). Used by UXOverlay to choose
+## between the solid and dim circle rows. Proximity is enforced by each action,
+## so far cells return false naturally.
+##
+## Inspect used to be excluded here as a dev-only readout. It identifies a plant
+## into the journal now, which is as real a verb as planting one — and the cells
+## it applies to already carried the trowel, so the reticle does not change.
+func has_meaningful_action(cell: Vector2i) -> bool:
+	if _registry == null:
+		return false
+	for action in _registry.available_for(_build_context(cell)):
+		if not action.debug_only:
+			return true
+	return false
+
+
+# ---------------------------------------------------------------------------
+# Registry-driven menu assembly
+# ---------------------------------------------------------------------------
+
+func _build_context(cell: Vector2i) -> ActionContext:
+	var ctx := ActionContext.new()
+	ctx.cell = cell
+	ctx.tile = pathfinder.get_tile(cell)
+	ctx.player_cell = player.current_cell
+	ctx.player = player
+	ctx.tile_interaction = self
+	ctx.traversal = traversal_placement_controller
+	ctx.pathfinder = pathfinder
+	ctx.unlocks = _unlocks_node()
+	ctx.flora_codex = _flora_codex_node()
+	# Cached BFS from the player's cell — lets is_offerable answer "can the player
+	# reach a cell to act from?" without a per-action flood fill.
+	ctx.reachable = pathfinder.reachable_from(player.current_cell)
+	return ctx
+
+
+# The scene's UnlockState, resolved lazily by group (it sits beside this
+# controller in gameplay_base but _ready order is not guaranteed). Null in
+# scenes without the token economy — actions treat that as all-unlocked.
+var _unlocks: UnlockState = null
+
+func _unlocks_node() -> UnlockState:
+	if _unlocks == null or not is_instance_valid(_unlocks):
+		_unlocks = get_tree().get_first_node_in_group(UnlockState.GROUP) as UnlockState
+	return _unlocks
+
+
+# The scene's FloraCodex, on the same lazy group lookup and the same null rule:
+# a scene without one has no discovery system, and ActionInspect treats every
+# species as already known there.
+var _codex: FloraCodex = null
+
+func _flora_codex_node() -> FloraCodex:
+	if _codex == null or not is_instance_valid(_codex):
+		_codex = get_tree().get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
+	return _codex
+
+
+# Partitions actions into top-level entries (group == &"") and submenu-wrapped
+# groups (group != &""). Group order follows registration order; within a
+# group, actions also keep registration order.
+#
+# Each entry carries "enabled" (from TileAction.is_enabled) so the wheel can dim
+# an action the player can't currently pay for rather than hiding it. A group
+# wrapper is enabled if ANY child is — dimming a submenu whose contents are
+# usable would hide working actions behind a dead-looking icon.
+func _assemble_menu_items(actions: Array[TileAction], ctx: ActionContext) -> Array[Dictionary]:
+	var top: Array[Dictionary] = []
+	var groups: Dictionary[StringName, Array] = {}
+	var group_order: Array[StringName] = []
+	for a in actions:
+		var entry := {
+			"id": String(a.id),
+			# icon_for, not icon: inspect answers with a different glyph over a
+			# plant the journal has not recorded yet.
+			"icon": a.icon_for(ctx),
+			"enabled": a.is_enabled(ctx),
+		}
+		if a.group == &"":
+			top.append(entry)
+		else:
+			if not groups.has(a.group):
+				groups[a.group] = []
+				group_order.append(a.group)
+			groups[a.group].append(entry)
+
+	for group_id in group_order:
+		var submenu: Array = groups[group_id]
+		var any_enabled: bool = false
+		for entry: Dictionary in submenu:
+			if entry.get("enabled", true):
+				any_enabled = true
+				break
+		top.append({
+			"id": _GROUP_ID_PREFIX + String(group_id),
+			"icon": _GROUP_ICONS.get(group_id),
+			"enabled": any_enabled,
+			"submenu": submenu,
+		})
+	return top
+
+
+func _show_action_menu(screen_pos: Vector2, items: Array[Dictionary]) -> void:
+	_close_menu()
+
+	_menu = RadialMenu.new()
+	_menu.center_icon_texture = _CENTER_ICON
+	_menu_layer.add_child(_menu)
+	_menu.item_selected.connect(_on_item_selected)
+	_menu.closed.connect(_on_menu_closed)
+	_menu.open(screen_pos, items)
+	if _ux_overlay:
+		_ux_overlay.lock_at(_pending_cell)
+
+
+func _close_menu() -> void:
+	if _menu and is_instance_valid(_menu):
+		_menu.item_selected.disconnect(_on_item_selected)
+		_menu.closed.disconnect(_on_menu_closed)
+		_menu.queue_free()
+		_menu = null
+		# A walk-then-act has already swapped the lock for its committed pin.
+		if _ux_overlay and _pending_action == null:
+			_ux_overlay.unlock()
+
+
+func _on_item_selected(id: String) -> void:
+	# Submenu-parent pseudo-ids should never reach here (RadialMenu only emits
+	# item_selected for leaves), but guard in case the contract changes.
+	if id.begins_with(_GROUP_ID_PREFIX):
+		return
+	var action := _registry.find(StringName(id))
+	if action == null:
+		return
+	var ctx := _build_context(_pending_cell)
+	# State may have shifted between menu open and item click (player moved,
+	# a structure got removed externally, etc.). Re-check reachability-aware
+	# offerability against fresh context before doing anything.
+	if not action.is_offerable(ctx):
+		_deny(_pending_cell)
+		return
+	# Affordability is re-checked separately: the wheel dims an unaffordable
+	# action, but that snapshot is taken when the menu opens, and the balance can
+	# move before the click lands.
+	if not action.is_enabled(ctx):
+		_deny(_pending_cell)
+		return
+	# Already standing next to the target -> act immediately (unchanged UX). A
+	# traversal build acts immediately from anywhere: it opens the second click
+	# now, and TraversalPlacementController walks the player over once it is aimed.
+	if action.is_available(ctx) or action.executes_from_afar:
+		action.execute(ctx)
+		if _ux_overlay:
+			_ux_overlay.unlock()
+		return
+	# Otherwise walk to the nearest reachable standing cell and act on arrival.
+	var approach := _best_approach_path(action, ctx)
+	if approach.size() < 2:
+		_deny(_pending_cell)
+		return
+	approach.remove_at(0)  # drop the start cell; player already stands there
+	_pending_action = action
+	_pending_target = _pending_cell
+	player.follow_path(approach)
+	# The menu's lock becomes the committed pin: the live circle on the target
+	# for the whole walk. The menu's `closed` signal can't tear it down
+	# (unlock is a no-op outside LOCKED).
+	if _ux_overlay:
+		_ux_overlay.unlock()
+		_ux_overlay.pin_destination(_pending_target, true)
+
+
+func _on_menu_closed() -> void:
+	_menu = null
+	if _ux_overlay and _pending_action == null:
+		_ux_overlay.unlock()
+
+
+# ---------------------------------------------------------------------------
+# Walk-then-act
+# ---------------------------------------------------------------------------
+
+# Watch for the pending walk to end. is_moving() stays true between steps and
+# while a path is queued, so a single true->false transition means the player
+# either arrived or the path aborted — either way, re-check and act (or deny).
+func _process(delta: float) -> void:
+	_update_toast_position(delta, false)
+	if _pending_action == null:
+		return
+	if player == null or player.is_moving():
+		return
+	var action := _pending_action
+	var target := _pending_target
+	_pending_action = null  # clear first so unlock/close guards see no pending
+	var ctx := _build_context(target)
+	# is_enabled as well as is_available: the walk takes real time, and a costed
+	# action the player could afford when they clicked may be unaffordable by the
+	# time they arrive.
+	if action.is_available(ctx) and action.is_enabled(ctx):
+		action.execute(ctx)
+		# Player.arrived releases the pin too, but its frame order against this
+		# _process is not fixed; release_destination is idempotent.
+		if _ux_overlay:
+			_ux_overlay.release_destination()
+	else:
+		_deny(target)
+
+
+# Shortest reachable approach path to a cell this action can be performed from.
+# Returns the full path (start included) or [] when no standing cell is reachable.
+func _best_approach_path(action: TileAction, ctx: ActionContext) -> Array[Vector2i]:
+	return pathfinder.shortest_path_to_any(player.current_cell, action.standing_cells(ctx))
+
+
+func _cancel_pending() -> void:
+	if _pending_action == null:
+		return
+	_pending_action = null
+	if _ux_overlay:
+		_ux_overlay.release_destination()
+
+
+# Clear any lock or walk pin and flash a denied reticle on `cell`. flash_denied
+# only renders in HOVER state, so both must be dropped first.
+func _deny(cell: Vector2i) -> void:
+	if _ux_overlay == null:
+		return
+	_ux_overlay.unlock()
+	_ux_overlay.release_destination()
+	if _ux_overlay.has_method(&"flash_denied"):
+		_ux_overlay.flash_denied(cell)
+
+
+# ---------------------------------------------------------------------------
+# Actions called via ActionContext (previously private)
+# ---------------------------------------------------------------------------
+
+func plant_species(cell: Vector2i, kind: StringName) -> void:
+	var data: WorldObjectData = ObjectRegistry.data_for(kind)
+	if not (data is PlantObjectData):
+		push_warning("TileInteractionController.plant_species: '%s' is not a plant kind." % kind)
+		return
+	# Charge at commit — 1 token AND 1 water, one cell (see UnlockState:
+	# planting is the only placement that spends the reserve). Instancing never
+	# fails after this point (no validate step — _applies already vetted the
+	# cell), so no refund path is needed.
+	if not _pay_for(kind):
+		return
+
+	# Natural ground cover on the cell (the action accepted it via
+	# is_displaceable) is evicted by TileGrid.set_occupant when the new plant
+	# claims the cell in its _ready — nothing to do here.
+	var plant: Frailejon = ObjectPainter.plant_scene().instantiate()
+	plant.cell = cell
+	# The scene's authored `data` is the frailejón; every other species is the
+	# same scene with its own .tres swapped in before _ready (the rock pattern).
+	plant.data = data
+
+	_stand(plant)
+
+
+## Stand a camera trap on `cell`, its lens pointing away from the player. Same
+## shape as plant_species: pay at commit, and nothing after that can fail.
+func place_camera_trap(cell: Vector2i) -> void:
+	if not _pay_for(CameraTrap.KIND):
+		return
+	var trap: CameraTrap = _camera_trap_scene.instantiate()
+	trap.cell = cell
+	trap.faces_right = player == null \
+			or pathfinder.cell_to_world(cell).x >= player.global_position.x
+	_stand(trap)
+
+
+# One cell's price for `type`. True for free: no token economy in the scene.
+func _pay_for(type: StringName) -> bool:
+	var unlocks := _unlocks_node()
+	return unlocks == null or unlocks.try_pay_placement(type)
+
+
+# Put a configured prop on its cell. The node goes to the cell's altitude-0 point,
+# its sort key; it lifts its own art and claims the cell in _ready. The player did
+# this, so it gets the arrival flash, growing away from where they stand; the
+# scatter at load does not.
+func _stand(prop: CellProp) -> void:
+	world.add_child(prop)
+	prop.global_position = pathfinder.cell_to_world(prop.cell)
+	prop.play_placed_flash(
+		player.global_position if player != null else prop.global_position)
+
+
+func view_camera_trap(trap: CameraTrap) -> void:
+	get_tree().call_group(CameraTrapViewer.GROUP, &"open", trap)
+
+
+## Take down whatever stands on `cell`: a structure, a plant, a rock, a camera.
+## Refuses a structure the player stands on, which would strand them; ActionRemove
+## does not offer it, and this protects scripted callers too.
+func remove_at(cell: Vector2i) -> void:
+	var grid := pathfinder.grid() if pathfinder != null else null
+	var occupant := (grid.occupant_at(cell) if grid != null else null) as WorldOccupant
+	if occupant == null:
+		return
+	if occupant is Traversal:
+		var traversal := occupant as Traversal
+		if player != null and traversal.occupies_cell(player.current_cell):
+			push_warning("TileInteractionController: the player stands on the %s at %s."
+					% [traversal.occupant_kind(), cell])
+		elif traversal_placement_controller != null:
+			traversal_placement_controller.remove_traversal(traversal)
+		return
+	# Now, not when the node leaves the tree at the end of the frame, so every query
+	# until then sees the cell free.
+	occupant.release_cells()
+	occupant.queue_free()
+	# ANNOUNCE, don't rebuild: it blocked through its claim alone and painted no
+	# terrain, so a rebuild would spend 18.7 ms on an identical grid. The emit is
+	# what refreshes the reachability the action menu and UXOverlay read.
+	if occupant.blocks_movement():
+		pathfinder.notify_graph_changed()
+
+
+func begin_traversal(origin: Vector2i, kind: StringName) -> void:
+	if traversal_placement_controller == null:
+		push_warning("TileInteractionController: no TraversalPlacementController wired.")
+		return
+	traversal_placement_controller.begin(origin, kind)
+
+
+# ---------------------------------------------------------------------------
+# Toast (used by ActionInspect)
+# ---------------------------------------------------------------------------
+
+## Names something at the bottom of the screen for `duration` seconds, then
+## fades. `key` is a TRANSLATION KEY, and it is assigned to the Label as-is: a
+## Control re-translates whatever sits in `text` on
+## NOTIFICATION_TRANSLATION_CHANGED, so the toast follows a locale change for
+## free, where `tr(key)` would freeze it in the language it was raised in.
+## Print one already-translated line at the bottom of the screen for `duration`
+## seconds, then fade it.
+##
+## Takes TEXT, not a translation key, because its one caller composes a sentence
+## from two keys (a phrasing template and a species name) and there is no key
+## that names the result. The cost is the usual one: a Label holding a finished
+## string does not re-translate itself on a locale change. That is accepted here
+## and nowhere else — the line is on screen for 2.5s and the locale is chosen at
+## the title screen, so the window in which it could go stale does not occur in
+## play. Anything longer-lived must store the KEY and let Control translate it.
+func show_message(text: String, duration: float) -> void:
+	_ensure_toast()
+	_toast_label.text = text
+	_toast_label.modulate.a = 1.0
+	var was_visible: bool = _toast_label.visible
+	_toast_label.visible = true
+	# A fresh caption appears where it belongs; one already up slides there.
+	_update_toast_position(0.0, not was_visible)
+	if _toast_tween and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(duration)
+	_toast_tween.tween_property(_toast_label, "modulate:a", 0.0, 0.35)
+	_toast_tween.tween_callback(func() -> void: _toast_label.visible = false)
+
+
+## The toast's resting gap to the bottom of the screen, and its box height.
+const _TOAST_BOTTOM_PX: float = 8.0
+const _TOAST_HEIGHT_PX: float = 20.0
+## How fast a caption rides up over (or back down from) the FTUE strip.
+const _TOAST_LIFT_SPEED: float = 8.0
+var _toast_lift: float = _TOAST_BOTTOM_PX
+
+
+## While the FTUE strip is up the caption sits ABOVE it (the strip is at the
+## bottom of the screen, exactly where the caption goes), and slides back down
+## when the strip leaves. Pulled from the tutorial's `caption_floor` rather
+## than pushed, so nothing here exists when there is no tutorial.
+func _update_toast_position(delta: float, snap: bool) -> void:
+	if _toast_label == null or not is_instance_valid(_toast_label) or not _toast_label.visible:
+		return
+	var target: float = _TOAST_BOTTOM_PX
+	var tut := get_tree().get_first_node_in_group(TutorialController.GROUP) as TutorialController
+	if tut != null:
+		target = maxf(target, tut.caption_floor())
+	if snap:
+		_toast_lift = target
+	else:
+		_toast_lift = lerpf(_toast_lift, target, 1.0 - exp(-_TOAST_LIFT_SPEED * delta))
+	# Whole pixels: the label's text is a pixel font.
+	var bottom: float = -roundf(_toast_lift)
+	_toast_label.offset_bottom = bottom
+	_toast_label.offset_top = bottom - _TOAST_HEIGHT_PX
+
+
+func _ensure_toast() -> void:
+	if _toast_layer != null and is_instance_valid(_toast_layer):
+		return
+	_toast_layer = CanvasLayer.new()
+	_toast_layer.layer = UILayers.TOAST
+	add_child(_toast_layer)
+	_toast_label = Label.new()
+	_toast_label.add_theme_color_override(&"font_color", Palette.TEXT)
+	_toast_label.add_theme_color_override(&"font_shadow_color", Palette.with_alpha(Palette.SHADOW, 0.85))
+	_toast_label.add_theme_constant_override(&"shadow_offset_x", 1)
+	_toast_label.add_theme_constant_override(&"shadow_offset_y", 1)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_toast_label.offset_top = -28.0
+	_toast_label.offset_bottom = -8.0
+	_toast_label.visible = false
+	_toast_layer.add_child(_toast_label)

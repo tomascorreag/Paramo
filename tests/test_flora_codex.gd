@@ -23,7 +23,7 @@ const _ICON: Texture2D = preload("res://icon.svg")
 # terrain, which this test has no use for.
 class _StubGrid extends TileGrid:
 	var occupants: Dictionary = {}
-	func occupant_at(cell: Vector2i) -> Node2D:
+	func occupant_at(cell: Vector2i) -> WorldOccupant:
 		return occupants.get(cell)
 
 
@@ -47,11 +47,11 @@ func before_each() -> void:
 # TimeManager). occupant_kind() reads data.id, which is all inspect asks.
 func _plant(kind: StringName) -> Frailejon:
 	var p := autofree(Frailejon.new()) as Frailejon
-	p.data = ObjectPainter.data_for(kind) as PlantObjectData
+	p.data = ObjectRegistry.plant_for(kind)
 	return p
 
 
-func _ctx(cell: Vector2i, occupants: Dictionary, codex: Node = null) -> ActionContext:
+func _ctx(cell: Vector2i, occupants: Dictionary, codex: FloraCodex = null) -> ActionContext:
 	var pf := autofree(_StubPathfinder.new()) as _StubPathfinder
 	for c: Vector2i in occupants:
 		pf.stub_grid.occupants[c] = occupants[c]
@@ -104,7 +104,7 @@ func test_inspect_ignores_occupants_that_are_not_plants() -> void:
 	var a := ActionInspect.new()
 	var cell := Vector2i(2, 2)
 	var rock := autofree(Rock.new()) as Rock
-	rock.data = ObjectPainter.data_for(&"rock")
+	rock.data = ObjectRegistry.data_for(&"rock")
 	assert_false(a.is_available(_ctx(cell, {cell: rock}, _codex)),
 		"a rock is not a journal entry")
 
@@ -128,6 +128,24 @@ func test_executing_inspect_records_the_species() -> void:
 	var cell := Vector2i(1, 1)
 	a.execute(_ctx(cell, {cell: _plant(&"cortaderia")}, _codex))
 	assert_true(_codex.is_known(&"cortaderia"))
+
+
+# Records what the action asks of the plant; the look is test_spawn_flash.gd's.
+class _PhotoPlant extends Frailejon:
+	var photos: Array[bool] = []
+	func play_photo_flash(known: bool = false) -> void:
+		photos.append(known)
+
+
+func test_a_known_species_is_photographed_as_known() -> void:
+	var a := ActionInspect.new()
+	var cell := Vector2i(1, 1)
+	var plant := autofree(_PhotoPlant.new()) as _PhotoPlant
+	plant.data = ObjectRegistry.plant_for(&"cortaderia")
+	var ctx := _ctx(cell, {cell: plant}, _codex)
+	a.execute(ctx)
+	a.execute(ctx)
+	assert_eq(plant.photos, [false, true] as Array[bool])
 
 
 func test_grasses_are_recorded_even_though_the_page_has_no_room_for_them() -> void:
@@ -164,7 +182,7 @@ func test_every_plant_names_itself() -> void:
 	for kind: StringName in [&"frailejon", &"espeletia_barclayana",
 			&"espeletia_hartwegiana", &"hypericum", &"arcytophyllum",
 			&"calamagrostis", &"chusquea", &"cortaderia"]:
-		var data: WorldObjectData = ObjectPainter.data_for(kind)
+		var data: WorldObjectData = ObjectRegistry.data_for(kind)
 		assert_ne(String(data.name_key), "", "%s needs a name_key" % kind)
 	assert_eq(a.id, &"inspect")
 

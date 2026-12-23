@@ -272,6 +272,33 @@ func test_controller_places_charges_and_removes() -> void:
 	assert_true(placed.is_queued_for_deletion())
 
 
+func test_the_game_starts_with_the_trap_and_nothing_else_unlocked() -> void:
+	var base: Node = (load("res://scenes/templates/gameplay_base.tscn") as PackedScene).instantiate()
+	var owned: Array[StringName] = (base.get_node("UnlockState") as UnlockState).starts_unlocked
+	base.free()
+	assert_eq(owned, [CameraTrap.KIND] as Array[StringName])
+	var unlocks := UnlockState.new()
+	unlocks.starts_unlocked = owned
+	add_child_autofree(unlocks)
+	unlocks._unlocked[&"fence"] = true
+	unlocks._on_season_started(0, null)
+	assert_true(unlocks.is_unlocked(CameraTrap.KIND), "a new run still has it")
+	assert_false(unlocks.is_unlocked(&"fence"), "and only it")
+
+
+func test_placing_the_trap_does_not_finish_the_tutorials_planting_step() -> void:
+	var tutorial := TutorialController.new()
+	autofree(tutorial)
+	tutorial._running = true
+	tutorial._bought_type = &"frailejon"
+	tutorial._on_placed(CameraTrap.KIND, 1)
+	assert_eq(tutorial._step_progress, 0)
+	assert_false(tutorial._completion_pending)
+	tutorial._on_placed(&"frailejon", 1)
+	assert_true(tutorial._completion_pending or tutorial._step_progress > 0,
+			"the plant it asked for does")
+
+
 # --- The viewer -------------------------------------------------------------
 
 func _viewer() -> CameraTrapViewer:

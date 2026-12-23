@@ -11,7 +11,7 @@ extends GutTest
 const _ICON: Texture2D = preload("res://icon.svg")
 const _WIND: Shader = preload("res://assets/shaders/wind.gdshader")
 const _FLASH: Shader = preload("res://assets/shaders/flash.gdshader")
-const _PLANT_SCENE: PackedScene = preload("res://scenes/tools/frailejon.tscn")
+const _PLANT_SCENE: PackedScene = preload("res://scenes/objects/frailejon.tscn")
 
 var _shared_wind: ShaderMaterial
 
@@ -107,42 +107,80 @@ func test_species_without_sway_gets_plain_flash_shader() -> void:
 	var sprite := _sprite_of(plant)
 	assert_null(sprite.material, "precondition: no material on a non-swaying species")
 
-	plant.play_discovery_flash()
+	plant.play_photo_flash()
 	assert_eq((sprite.material as ShaderMaterial).shader, _FLASH)
 	assert_eq(
 		(sprite.material as ShaderMaterial).get_shader_parameter(&"flash_color"),
-		SpawnFlash.DISCOVER_COLOR)
+		SpawnFlash.BUILD_COLOR)
 
-	await wait_seconds(SpawnFlash.RISE + SpawnFlash.HOLD + SpawnFlash.DISCOVER_SETTLE + 0.1)
+	await wait_seconds(SpawnFlash.PHOTO_DELAY + SpawnFlash.PHOTO_HOLD + SpawnFlash.PHOTO_SETTLE + 0.1)
 	assert_null(sprite.material, "back to no material")
 	assert_null(plant.material)
 
 
-func test_discovery_goes_off_once_and_cleans_up() -> void:
+func test_photo_goes_off_once_and_cleans_up() -> void:
 	var plant := _spawn_plant(_shared_wind)
 	plant.play_placed_flash(Vector2.ZERO)
-	assert_eq(_bursts(plant).size(), 0, "planting has no burst")
-	plant.play_discovery_flash()
-	var bursts := _bursts(plant)
-	assert_eq(bursts.size(), 1)
+	assert_eq(_glows(plant).size(), 0, "planting throws no light")
+	plant.play_photo_flash()
+	assert_eq(_glows(plant).size(), 0, "nothing until the delay is over")
+	assert_eq(_shutters(plant).size(), 0)
+	await wait_seconds(SpawnFlash.PHOTO_DELAY + 0.05)
+	var glows := _glows(plant)
+	assert_eq(glows.size(), 1)
+	assert_eq(_shutters(plant).size(), 1, "heard on the frame it is seen")
+	assert_almost_eq(db_to_linear(_shutters(plant)[0].volume_db),
+		SpawnFlash.SHUTTER_VOLUME, 0.001)
 	var sprite := _sprite_of(plant)
-	assert_eq(bursts[0].position, (sprite.offset + sprite.position).round(),
+	assert_eq(glows[0].position, (sprite.offset + sprite.position).round(),
 		"on the drawn plant, altitude lift included")
-	await wait_seconds(DiscoveryBurst.DURATION + 0.15)
-	assert_eq(_bursts(plant).size(), 0, "freed by its own tween")
+	assert_eq(float((sprite.material as ShaderMaterial).get_shader_parameter(&"flash_amount")),
+		1.0, "white at once, no fade in")
+	await wait_seconds(SpawnFlash.PHOTO_GLOW + 0.05)
+	assert_eq(_glows(plant).size(), 0, "freed by its own tween")
+	assert_true(plant.is_flashing(), "the plant is still white after the light around it is gone")
 
 
-func test_a_burning_plant_gets_no_burst() -> void:
+func test_a_known_species_gets_a_weaker_photo() -> void:
+	var plant := _spawn_plant(_shared_wind)
+	plant.play_photo_flash(true)
+	var mat := _sprite_of(plant).material as ShaderMaterial
+	await wait_seconds(SpawnFlash.PHOTO_DELAY + 0.05)
+	assert_almost_eq(float(mat.get_shader_parameter(&"flash_amount")),
+		SpawnFlash.PHOTO_KNOWN, 0.001)
+	assert_almost_eq(db_to_linear(_shutters(plant)[0].volume_db),
+		SpawnFlash.SHUTTER_VOLUME_KNOWN, 0.001)
+	assert_between(_glows(plant)[0].modulate.a, 0.01, SpawnFlash.PHOTO_KNOWN)
+
+
+func test_catching_fire_during_the_delay_cancels_the_photo() -> void:
+	var plant := _spawn_plant(_shared_wind)
+	plant.play_photo_flash()
+	plant.apply_burn_material()
+	await wait_seconds(SpawnFlash.PHOTO_DELAY + 0.1)
+	assert_eq(_glows(plant).size(), 0)
+	assert_eq(_shutters(plant).size(), 0)
+
+
+func test_a_burning_plant_throws_no_light() -> void:
 	var plant := _spawn_plant(_shared_wind)
 	plant.apply_burn_material()
-	plant.play_discovery_flash()
-	assert_eq(_bursts(plant).size(), 0)
+	plant.play_photo_flash()
+	assert_eq(_glows(plant).size(), 0)
 
 
-func _bursts(plant: Node) -> Array[DiscoveryBurst]:
-	var out: Array[DiscoveryBurst] = []
+func _shutters(plant: Node) -> Array[AudioStreamPlayer]:
+	var out: Array[AudioStreamPlayer] = []
 	for c: Node in plant.get_children():
-		if c is DiscoveryBurst and not c.is_queued_for_deletion():
+		if c is AudioStreamPlayer and not c.is_queued_for_deletion():
+			out.append(c)
+	return out
+
+
+func _glows(plant: Node) -> Array[FlashGlow]:
+	var out: Array[FlashGlow] = []
+	for c: Node in plant.get_children():
+		if c is FlashGlow and not c.is_queued_for_deletion():
 			out.append(c)
 	return out
 
@@ -165,7 +203,7 @@ func test_flash_refused_while_burning() -> void:
 	var plant := _spawn_plant(_shared_wind)
 	plant.apply_burn_material()
 	var burn := _sprite_of(plant).material
-	plant.play_discovery_flash()
+	plant.play_photo_flash()
 	assert_false(plant.is_flashing())
 	assert_eq(_sprite_of(plant).material, burn)
 
@@ -175,11 +213,11 @@ func test_second_flash_replaces_first_cleanly() -> void:
 	var sprite := _sprite_of(plant)
 	plant.play_placed_flash(Vector2.ZERO)
 	var first := sprite.material
-	plant.play_discovery_flash()
+	plant.play_photo_flash()
 	assert_ne(sprite.material, first, "a fresh copy per flash")
 	assert_eq(float((sprite.material as ShaderMaterial).get_shader_parameter(&"reveal_amount")),
 		1.0, "discovery does not inherit the arrival")
-	await wait_seconds(SpawnFlash.RISE + SpawnFlash.HOLD + SpawnFlash.DISCOVER_SETTLE + 0.1)
+	await wait_seconds(SpawnFlash.PHOTO_DELAY + SpawnFlash.PHOTO_HOLD + SpawnFlash.PHOTO_SETTLE + 0.1)
 	assert_eq(sprite.material, _shared_wind)
 
 

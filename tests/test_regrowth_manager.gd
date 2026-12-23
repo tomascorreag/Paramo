@@ -1,5 +1,8 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+const RainStub := preload("res://tests/fixtures/rain_stub.gd")
+
 # Guards the damage → regrowth arc over the single per-cell vegetation value:
 # burnout hands the pre-burn grass coord to the manager (the payload D3 added to
 # tile_burned — before it, the coord died with the burn entry and a burned cell
@@ -21,93 +24,19 @@ var _regrowth: RegrowthManager
 var _layer: TileMapLayer
 
 
-class RainStub:
-	extends Node
-
-	var intensity: float = 0.0
-
-	func _ready() -> void:
-		add_to_group(&"day_night_controller")
-
-	func get_rain_current_intensity() -> float:
-		return intensity
-
-
-# Stands in for TileGrid — the same shape test_fire_manager injects. Trampling
-# reads a cell's layer and kind through FireManager.grid() to find out what it
-# is walking on.
-class GridStub:
-	extends RefCounted
-
-	var cells: Dictionary = {}
-
-	# Trampling forwards a footfall to whatever is standing on the cell, so
-	# the stub grid has to answer the same occupant query the real TileGrid
-	# does. Empty in every test that is only about grass.
-	var occupants: Dictionary = {}
-
-	func get_tile(cell: Vector2i) -> Variant:
-		return cells.get(cell)
-
-	func occupant_at(cell: Vector2i) -> Object:
-		return occupants.get(cell)
-
-	func cell_count() -> int:
-		return cells.size()
-
-	# The colonisation pass walks the grid's bounds once to find every cell
-	# generation painted dirt. Derived from the placed cells rather than fixed,
-	# so the pass runs over exactly the fixture in front of it — including in
-	# the tests below that place no dirt at all, which is the cheapest way to
-	# keep proving that seeding leaves the damage path alone.
-	func bounds() -> Rect2i:
-		var r := Rect2i()
-		var first: bool = true
-		for cell: Vector2i in cells:
-			if first:
-				r = Rect2i(cell, Vector2i.ONE)
-				first = false
-			else:
-				r = r.expand(cell).expand(cell + Vector2i.ONE)
-		return r
-
-
-# A grid that knows its tiles and keeps no occupants.
-class BareGridStub:
-	extends RefCounted
-
-	var cells: Dictionary = {}
-
-	func get_tile(cell: Vector2i) -> Variant:
-		return cells.get(cell)
-
-
 # Stands in for a Frailejon: the manager only knows that an occupant may have
 # a trample() method, so anything that does is a plant as far as it is
 # concerned.
 class PlantStub:
-	extends Node2D
+	extends WorldOccupant
 
 	var wear_taken: float = 0.0
 
+	func is_plant() -> bool:
+		return true
+
 	func trample(amount: float) -> void:
 		wear_taken += amount
-
-
-# An occupant that is NOT a plant — a fence, a bridge deck, a rock. Feet must
-# not error on it.
-class MuteOccupantStub:
-	extends Node2D
-
-
-class TileStub:
-	extends RefCounted
-
-	var layer: TileMapLayer = null
-	var tile_kind: StringName = &"FLAT"
-	# Only dirt the player can stand on colonises; underwater fill and cliff
-	# backing are dirt too and must not sprout grass on a vertical face.
-	var walkable: bool = true
 
 
 # The longest rung of each shipped tone, so the ladder tests below start with
@@ -118,11 +47,11 @@ const _TALL_WARM: Vector2i = Vector2i(0, 4)
 const _TALL_COOL: Vector2i = Vector2i(1, 4)
 
 var _rain: RainStub
-var _grid: GridStub
+var _grid: TileGrid
 var _grass_coord: Vector2i
 var _phase_before: int
 var _paused_before: bool
-var _grid_before: Object
+var _grid_before: TileGrid
 
 
 func before_each() -> void:
@@ -132,6 +61,9 @@ func before_each() -> void:
 	SeasonManager.phase = SeasonManager.Phase.ACTIVE
 	FireManager._burning.clear()
 	_grid_before = FireManager.grid()
+	# An earlier script's world can outlive its scene here (FireManager attaches to
+	# any Pathfinder in the tree), and these tests start with none.
+	FireManager._grid = null
 
 	_rain = RainStub.new()
 	add_child_autofree(_rain)
@@ -141,11 +73,11 @@ func before_each() -> void:
 	# that genuinely exists, rather than one hardcoded here and silently wrong
 	# after an atlas edit.
 	_layer.tile_set = load("res://resources/tiles/base_tileset.tres")
-	var grass_src := _layer.tile_set.get_source(RegrowthManager.SOURCE_GRASS) \
+	var grass_src := _layer.tile_set.get_source(TileSlots.SOURCE_GRASS) \
 			as TileSetAtlasSource
 	_grass_coord = grass_src.get_tile_id(0)
 	add_child_autofree(_layer)
-	_grid = GridStub.new()
+	_grid = TileGrid.new()
 	_regrowth = RegrowthManager.new()
 	add_child_autofree(_regrowth)
 	# Single-cell assertions want a single answer — see the header.
@@ -189,20 +121,16 @@ func _advance_days(days: float = 1.0) -> void:
 # Paint `cell` as grass and make it visible to the manager through FireManager's
 # grid, which is how trampling discovers what a cell is.
 func _put_grass(cell: Vector2i) -> void:
-	_layer.set_cell(cell, RegrowthManager.SOURCE_GRASS, _grass_coord, 0)
-	var tile := TileStub.new()
-	tile.layer = _layer
-	_grid.cells[cell] = tile
+	_layer.set_cell(cell, TileSlots.SOURCE_GRASS, _grass_coord, 0)
+	Grids.put_flat(_grid, cell, 0, _layer)
 	FireManager._grid = _grid
 
 
 # As _put_grass, but for a NAMED grass variant — the ladder tests need to start
 # from a known rung, and get_tile_id(0) only ever gives one of them.
 func _put_grass_variant(cell: Vector2i, coord: Vector2i) -> void:
-	_layer.set_cell(cell, RegrowthManager.SOURCE_GRASS, coord, 0)
-	var tile := TileStub.new()
-	tile.layer = _layer
-	_grid.cells[cell] = tile
+	_layer.set_cell(cell, TileSlots.SOURCE_GRASS, coord, 0)
+	Grids.put_flat(_grid, cell, 0, _layer)
 	FireManager._grid = _grid
 
 
@@ -210,7 +138,7 @@ func _put_grass_variant(cell: Vector2i, coord: Vector2i) -> void:
 # starts from. Uses a dirt variant the atlas really paints, for the same reason
 # _put_grass does.
 #
-# FULL_CUBE, not TileStub's default FLAT: that is the kind TerrainPainter gives
+# FULL_CUBE, not put_flat's default FLAT: that is the kind TerrainPainter gives
 # every flat ground cell, and it is the only one the grass ladders are authored
 # on. With FLAT the cell takes the unladdered path and every length assertion
 # below passes without testing anything.
@@ -219,21 +147,17 @@ const _GROUND_KIND: StringName = &"FULL_CUBE"
 
 func _put_dirt(cell: Vector2i, walkable: bool = true) -> void:
 	var coord: Vector2i = FireManager.pick_dirt_coord(_layer.tile_set, _GROUND_KIND)
-	_layer.set_cell(cell, FireManager.SOURCE_DIRT, coord, 0)
-	var tile := TileStub.new()
-	tile.layer = _layer
-	tile.tile_kind = _GROUND_KIND
-	tile.walkable = walkable
-	_grid.cells[cell] = tile
+	_layer.set_cell(cell, TileSlots.SOURCE_DIRT, coord, 0)
+	Grids.put_flat(_grid, cell, 0, _layer, _GROUND_KIND).walkable = walkable
 	FireManager._grid = _grid
 
 
 func _is_grass(cell: Vector2i) -> bool:
-	return _layer.get_cell_source_id(cell) == RegrowthManager.SOURCE_GRASS
+	return _layer.get_cell_source_id(cell) == TileSlots.SOURCE_GRASS
 
 
 func _ladder() -> GrassLadder:
-	return GrassLadder.new(_layer.tile_set, RegrowthManager.SOURCE_GRASS)
+	return GrassLadder.new(_layer.tile_set, TileSlots.SOURCE_GRASS)
 
 
 func _burn_out(cell: Vector2i, grass_coord: Vector2i = Vector2i(-1, -1)) -> void:
@@ -242,16 +166,8 @@ func _burn_out(cell: Vector2i, grass_coord: Vector2i = Vector2i(-1, -1)) -> void
 	# recovery lands instead of being silently refused by the TileMapLayer.
 	if grass_coord.x < 0:
 		grass_coord = _grass_coord
-	FireManager._burning[cell] = {
-		"vfx": null,
-		"age": 1.0,
-		"fuel": 0.0,
-		"fuel_max": 1.0,
-		"max_intensity": 1.0,
-		"frailejon": null,
-		"grass_coord": grass_coord,
-		"grass_layer": _layer,
-	}
+	FireManager._burning[cell] = Grids.burn(_layer, grass_coord, 0.0)
+
 	FireManager._complete_burn(cell)
 
 
@@ -301,11 +217,8 @@ func test_burnout_registers_a_charred_cell() -> void:
 func test_extinguished_fires_do_not_char() -> void:
 	# extinguish restores the grass itself and emits nothing — only burnOUT
 	# goes through the regrowth ledger.
-	FireManager._burning[Vector2i(5, 5)] = {
-		"vfx": null, "age": 1.0, "fuel": 0.5, "fuel_max": 1.0,
-		"max_intensity": 1.0, "frailejon": null,
-		"grass_coord": Vector2i(3, 1), "grass_layer": _layer,
-	}
+	FireManager._burning[Vector2i(5, 5)] = Grids.burn(_layer, Vector2i(3, 1))
+
 	FireManager._extinguish(Vector2i(5, 5))
 	assert_eq(_regrowth.bare_count(), 0)
 
@@ -313,6 +226,26 @@ func test_extinguished_fires_do_not_char() -> void:
 func test_a_payload_without_a_layer_is_ignored() -> void:
 	FireManager.tile_burned.emit(Vector2i(1, 1), Vector2i(-1, -1), null)
 	assert_eq(_regrowth.bare_count(), 0)
+
+
+# Burnt, half grown back, then walked bare: the second dirt is painted from the record the
+# fire opened, so the record has to know what shape the cell is.
+func test_a_burnt_cell_keeps_its_shape_when_feet_wear_it_later() -> void:
+	var grass := TileKindIndex.new(_layer.tile_set, TileSlots.SOURCE_GRASS)
+	var dirt := TileKindIndex.new(_layer.tile_set, TileSlots.SOURCE_DIRT)
+	_regrowth.base_recovery_per_day = 0.6
+	_regrowth.rain_recovery_bonus = 0.0
+	var x := 0
+	for kind: StringName in [&"SLOPE_NE", &"SLOPE_NW", &"FULL_CUBE"]:
+		x += 1
+		var cell := Vector2i(x, 1)
+		_burn_out(cell, grass.coord(kind))
+		_advance_days()
+		assert_true(_is_grass(cell), "control: %s must have grown back" % kind)
+		_regrowth.trample(cell, 1.0)
+		assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_DIRT)
+		assert_true(dirt.coords_for(kind).has(_layer.get_cell_atlas_coords(cell)),
+				"%s must wear to %s dirt" % [kind, kind])
 
 
 # --- recovery ----------------------------------------------------------------
@@ -326,7 +259,7 @@ func test_certain_recovery_repaints_the_original_grass() -> void:
 	_advance_days()
 
 	assert_eq(_regrowth.bare_count(), 0)
-	assert_eq(_layer.get_cell_source_id(cell), RegrowthManager.SOURCE_GRASS,
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_GRASS,
 			"the cell must be grass again")
 	assert_eq(_layer.get_cell_atlas_coords(cell), _grass_coord,
 			"and the SAME grass variant it was before the fire")
@@ -500,7 +433,7 @@ func test_repeated_traffic_wears_a_cell_to_dirt() -> void:
 		_regrowth.trample(cell)
 
 	assert_true(_regrowth.is_bare(cell))
-	assert_eq(_layer.get_cell_source_id(cell), FireManager.SOURCE_DIRT,
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_DIRT,
 			"and the ground is actually repainted, not just bookkept")
 
 
@@ -518,10 +451,8 @@ func test_only_grass_wears() -> void:
 	# trample is called for EVERY step a visitor takes, so it is handed water,
 	# stone and bare ground constantly and must ignore all of it.
 	var cell := Vector2i(3, 3)
-	_layer.set_cell(cell, FireManager.SOURCE_WATER, Vector2i(0, 0), 0)
-	var tile := TileStub.new()
-	tile.layer = _layer
-	_grid.cells[cell] = tile
+	_layer.set_cell(cell, TileSlots.SOURCE_WATER, Vector2i(0, 0), 0)
+	Grids.put_flat(_grid, cell, 0, _layer)
 	FireManager._grid = _grid
 
 	for _i in 40:
@@ -551,11 +482,8 @@ func test_trampling_is_off_at_zero() -> void:
 func test_walking_on_a_fire_changes_nothing() -> void:
 	var cell := Vector2i(2, 2)
 	_put_grass(cell)
-	FireManager._burning[cell] = {
-		"vfx": null, "age": 1.0, "fuel": 0.5, "fuel_max": 1.0,
-		"max_intensity": 1.0, "frailejon": null,
-		"grass_coord": _grass_coord, "grass_layer": _layer,
-	}
+	FireManager._burning[cell] = Grids.burn(_layer, _grass_coord)
+
 	_regrowth.trample(cell)
 	assert_eq(_regrowth.vegetation_at(cell), 1.0,
 			"the burn is fire's to resolve; a footfall must not pre-empt it")
@@ -664,7 +592,7 @@ func test_a_footfall_wears_the_plant_standing_on_the_cell() -> void:
 	_put_grass(cell)
 	var plant := PlantStub.new()
 	add_child_autofree(plant)
-	_grid.occupants[cell] = plant
+	_grid.set_occupant(cell, plant)
 	_regrowth.trample_per_step = 0.2
 
 	_regrowth.trample(cell)
@@ -679,7 +607,7 @@ func test_the_player_treads_lighter_on_plants_too() -> void:
 	_put_grass(cell)
 	var plant := PlantStub.new()
 	add_child_autofree(plant)
-	_grid.occupants[cell] = plant
+	_grid.set_occupant(cell, plant)
 	_regrowth.trample_per_step = 0.4
 	_regrowth.player_trample_fraction = 0.25
 
@@ -693,16 +621,17 @@ func test_a_plant_on_bare_dirt_is_still_trampled() -> void:
 	# anything else. A rosette standing on dirt is still walked on, so the
 	# plant hook cannot sit behind that early return.
 	var cell := Vector2i(4, 4)
+	_put_dirt(cell)
 	var plant := PlantStub.new()
 	add_child_autofree(plant)
-	_grid.occupants[cell] = plant
+	_grid.set_occupant(cell, plant)
 	FireManager._grid = _grid
 	_regrowth.trample_per_step = 0.3
 
 	_regrowth.trample(cell)
 
 	assert_almost_eq(plant.wear_taken, 0.3, 0.0001)
-	assert_eq(_regrowth.vegetation_at(cell), 1.0, "no grass here to lose")
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_DIRT, "no grass here to lose")
 
 
 func test_a_burning_cell_is_fires_to_resolve_for_the_plant_as_well() -> void:
@@ -710,8 +639,8 @@ func test_a_burning_cell_is_fires_to_resolve_for_the_plant_as_well() -> void:
 	_put_grass(cell)
 	var plant := PlantStub.new()
 	add_child_autofree(plant)
-	_grid.occupants[cell] = plant
-	FireManager._burning[cell] = {}
+	_grid.set_occupant(cell, plant)
+	FireManager._burning[cell] = Grids.burn(_layer)
 
 	_regrowth.trample(cell)
 
@@ -722,29 +651,14 @@ func test_a_burning_cell_is_fires_to_resolve_for_the_plant_as_well() -> void:
 func test_a_non_plant_occupant_ignores_feet() -> void:
 	var cell := Vector2i(2, 2)
 	_put_grass(cell)
-	_grid.occupants[cell] = MuteOccupantStub.new()
-	autofree(_grid.occupants[cell])
+	var fence := WorldOccupant.new()
+	autofree(fence)
+	_grid.set_occupant(cell, fence)
 
 	_regrowth.trample(cell)
 
 	assert_almost_eq(_regrowth.vegetation_at(cell), 1.0 - _regrowth.trample_per_step, 0.0001,
 			"the grass still wears; only the plant hook is skipped")
-
-
-func test_a_grid_without_an_occupant_registry_does_not_break_trampling() -> void:
-	# FireManager.grid() is typed Object so tests (and the headless sim) can
-	# inject a stub; not every stub keeps occupants.
-	var cell := Vector2i(2, 2)
-	_put_grass(cell)
-	var bare := BareGridStub.new()
-	bare.cells = _grid.cells
-	FireManager._grid = bare
-	_regrowth.trample_per_step = 0.1
-
-	_regrowth.trample(cell)
-
-	assert_almost_eq(_regrowth.vegetation_at(cell), 0.9, 0.0001,
-			"the grass still wears; only the occupant lookup is skipped")
 
 
 # --- continuous recovery -----------------------------------------------------
@@ -796,7 +710,7 @@ func test_grass_gets_shorter_before_it_disappears() -> void:
 	_regrowth.trample_per_step = 0.6
 	_regrowth.trample(cell)
 
-	assert_eq(_layer.get_cell_source_id(cell), RegrowthManager.SOURCE_GRASS,
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_GRASS,
 			"0.4 vegetation is well above bare_threshold — still grass")
 	var worn: Vector2i = _layer.get_cell_atlas_coords(cell)
 	assert_ne(worn, _TALL_WARM, "the grass never got shorter")
@@ -899,7 +813,7 @@ func test_a_single_rung_variant_behaves_as_it_always_did() -> void:
 
 	_regrowth.trample(cell)
 	assert_true(_regrowth.is_bare(cell))
-	assert_eq(_layer.get_cell_source_id(cell), FireManager.SOURCE_DIRT)
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_DIRT)
 
 
 func test_time_spent_burning_is_not_banked_and_paid_out_later() -> void:
@@ -911,7 +825,7 @@ func test_time_spent_burning_is_not_banked_and_paid_out_later() -> void:
 	_burn_out(cell)
 	_regrowth.base_recovery_per_day = 0.5
 	_regrowth.rain_recovery_bonus = 0.0
-	FireManager._burning[cell] = {"vfx": null, "age": 1.0, "fuel": 1.0, "fuel_max": 1.0}
+	FireManager._burning[cell] = Grids.burn(_layer, _grass_coord, 1.0)
 
 	_advance_days(1.0)
 	assert_eq(_regrowth.vegetation_at(cell), 0.0, "a burning cell must not recover")

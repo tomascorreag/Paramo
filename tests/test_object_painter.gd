@@ -59,9 +59,9 @@ func test_flagship_is_the_mountains_own_espeletia() -> void:
 	assert_eq(ObjectPainter.flagship_species(ObjectPainter.profile_by_id(&"chingaza")), &"frailejon")
 	for p in ObjectPainter.profiles():
 		var kind := ObjectPainter.flagship_species(p)
-		assert_true(ObjectPainter.is_espeletia(kind), "%s sells no frailejón" % p.id)
-	assert_false(ObjectPainter.is_espeletia(&"calamagrostis"))
-	assert_false(ObjectPainter.is_espeletia(&"rock"))
+		assert_true(ObjectRegistry.is_espeletia(kind), "%s sells no frailejón" % p.id)
+	assert_false(ObjectRegistry.is_espeletia(&"calamagrostis"))
+	assert_false(ObjectRegistry.is_espeletia(&"rock"))
 
 
 func test_ensure_flagship_places_one_near_an_empty_spawn() -> void:
@@ -236,7 +236,7 @@ func test_every_kind_is_registered() -> void:
 			for x in g.width:
 				var k: StringName = g.at(x, y).object_kind
 				if k != &"":
-					assert_not_null(ObjectPainter.data_for(k), "unregistered kind %s" % k)
+					assert_not_null(ObjectRegistry.data_for(k), "unregistered kind %s" % k)
 
 
 func test_profile_by_id() -> void:
@@ -271,7 +271,7 @@ func test_ecosystem_profile_missing_kind_is_zero() -> void:
 func test_every_plantable_is_a_registered_plant_with_a_scale() -> void:
 	for p in ObjectPainter.profiles():
 		for kind in p.plantable:
-			assert_true(ObjectPainter.data_for(kind) is PlantObjectData,
+			assert_true(ObjectRegistry.data_for(kind) is PlantObjectData,
 				"%s: %s is not a plant kind" % [p.id, kind])
 			assert_gt(p.scale_for(kind), 0.0,
 				"%s sells %s but never grows it" % [p.id, kind])

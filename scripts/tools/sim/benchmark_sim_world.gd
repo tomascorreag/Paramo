@@ -33,16 +33,7 @@ const TILE_SET_PATH: String = "res://resources/tiles/base_tileset.tres"
 # ClimateController / WaterCycle reference autoload identifiers (SeasonManager,
 # TimeManager) at compile time, and autoloads are NOT registered under
 # --script. Naming them as compile-time identifiers here would fail the whole
-# dependency chain — so they are load()ed at runtime, AFTER the autoload stack
-# is hand-installed (profile_scene.gd pattern).
-const _AUTOLOADS: Array = [
-	["DisplayManager", "res://scripts/systems/display_manager.gd"],
-	["TimeManager", "res://scripts/systems/time_manager.gd"],
-	["Debug", "res://scripts/systems/debug.gd"],
-	["FireManager", "res://scripts/systems/fire_manager.gd"],
-	["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-	["SeasonManager", "res://scripts/systems/season_manager.gd"],
-]
+# dependency chain — so they are load()ed at runtime.
 const DEFAULT_SEEDS: int = 5
 # Mirrors procedural_base.tscn: Ground0..Ground16 at altitudes 0..32 (even),
 # cliff skirt at -2..-8. The painter warns per missing altitude otherwise.
@@ -71,19 +62,13 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var seeds: int = DEFAULT_SEEDS
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		if args[i] == "--seeds":
-			i += 1
-			seeds = maxi(1, int(args[i]))
-		i += 1
+	if ToolArgs.has("--seeds"):
+		seeds = maxi(1, int(ToolArgs.value("--seeds", "")))
 
 	print("=== benchmark_sim_world: %d seed(s) ===" % seeds)
 
-	_install_autoloads()
-	var climate: GDScript = load("res://scripts/systems/climate_controller.gd")
-	var water: GDScript = load("res://scripts/systems/water_cycle.gd")
+	var climate: GDScript = load("res://scripts/systems/climate/climate_controller.gd")
+	var water: GDScript = load("res://scripts/systems/climate/water_cycle.gd")
 	if climate == null or water == null:
 		push_error("benchmark_sim_world: failed to load system scripts.")
 		quit(1)
@@ -192,22 +177,6 @@ func _run() -> void:
 			per_run, 60_000.0 / maxf(per_run, 0.001)])
 	print("target: >=100 runs/min (<=600 ms/run). sink=%f" % burn_sink)
 	quit(0)
-
-
-# Autoloads are not installed under --script; systems compiled after this runs
-# resolve them from the root children (project.godot order preserved).
-func _install_autoloads() -> void:
-	for entry in _AUTOLOADS:
-		if root.has_node(NodePath(entry[0])):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_error("benchmark_sim_world: missing autoload script %s" % entry[1])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = entry[0]
-		root.add_child(node)
 
 
 func _make_layer(alt: int, tile_set: TileSet) -> TileMapLayer:

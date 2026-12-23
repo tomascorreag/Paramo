@@ -299,7 +299,7 @@ func test_the_name_is_workbench_and_inks_clean_from_its_top_row() -> void:
 	var key := Vector2i(16, 0)
 	for ch: String in ["F", "j", "ó"]:
 		var code: int = ch.unicode_at(0)
-		var rows := JournalSpeciesPlate.glyph_ink_rows(ff, 16, code)
+		var rows := JournalType.glyph_ink_rows(ff, 16, code)
 		var off: float = ff.get_glyph_offset(0, key, code).y
 		var gs: float = ff.get_glyph_size(0, key, code).y
 		assert_lte(rows.x, rows.y, "'%s' has ink" % ch)
@@ -504,8 +504,6 @@ func test_the_polaroids_float_over_the_book_and_the_stages_are_ink() -> void:
 		for tex: Texture2D in [data.photo, data.photo_live]:
 			assert_eq(tex.get_size(), Vector2(256, 256),
 				"%s: the source photograph's own resolution, >= 5x the 44x44 window" % id)
-			assert_false(tex.resource_path.ends_with("_palette.png"),
-				"%s: the photograph is shown as a photograph, not palette-snapped" % id)
 		assert_true(data.photo_live.resource_path.ends_with("_live.png"))
 		var inked := 0
 		for child in left.get_children():

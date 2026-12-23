@@ -7,12 +7,15 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_3.tres" id="6"]
 [ext_resource type="Texture2D" uid="uid://cy71kyyj2k4gj" path="res://assets/sprites/flora/photos/frailejon.png" id="photo"]
 [ext_resource type="Texture2D" uid="uid://dbakp6fpfaonm" path="res://assets/sprites/flora/photos/frailejon_live.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://dg0hbeef422s6" path="res://assets/sprites/UX/icons/frailejon.tres" id="sow_icon"]
 
 [resource]
 script = ExtResource("1")
 growth_chance = 0.01
 water_affinity = 0.005
 trample_resistance = 3.0
+sow_icon = ExtResource("sow_icon")
+build_hint_key = &"TUTORIAL_BUILD_FRAILEJON"
 scientific_name = "Espeletia grandiflora"
 family = "asteraceae"
 height_m = 3.0

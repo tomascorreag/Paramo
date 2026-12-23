@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # WorldOccupant's claim on the grid, which every plant, rock, camera and
 # structure shares, and what TileGrid lets be placed on top of it.
 
@@ -29,11 +31,7 @@ func before_each() -> void:
 	pf._grid = TileGrid.new()  # no layers here, so rebuild() never makes one
 	add_child_autofree(pf)
 	for x in 3:
-		_ground(Vector2i(x, 0))
-
-
-func _ground(cell: Vector2i) -> void:
-	pf._grid._test_put(cell, CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
+		Grids.put_flat(pf._grid, Vector2i(x, 0))
 
 
 func _post(yields := false) -> _Post:

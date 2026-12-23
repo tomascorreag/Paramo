@@ -8,8 +8,10 @@ extends Node2D
 ##    (a fence run grows away from you, a ladder climbs), turns flat white the
 ##    moment it is whole, and the white fades off it. Timeline in
 ##    `placed_tween`; the gradient is the shader's `reveal_*` uniforms.
-##  - DISCOVERED: the plant snaps to gold and fades back, inside a burst of
-##    light, a ring and sparks (DiscoveryBurst). Timeline in `discovered_tween`.
+##  - IDENTIFIED: a camera flash, PHOTO_DELAY after the click. White light on
+##    the ground around the plant (FlashGlow) for PHOTO_GLOW, and the plant
+##    itself white for longer than that, then fading back. A species already in
+##    the book gets the same, dimmer and quieter. Timeline in `photo_tween`.
 ##
 ## One shader include (assets/shaders/flash_common.gdshaderinc), two hosts:
 ##
@@ -39,11 +41,8 @@ const SHADER: Shader = preload("res://assets/shaders/flash.gdshader")
 ## Every live structure overlay, so a tool can assert none outlives its tween.
 const GROUP: StringName = &"spawn_flash"
 
-## Built / planted: the brightest neutral in the palette.
+## Every flash: the brightest neutral in the palette.
 const BUILD_COLOR: Color = Palette.TEXT
-## Identified for the first time: the gold this project already uses for
-## "look here" (the unread inspect glyph, hover borders).
-const DISCOVER_COLOR: Color = Palette.ACCENT
 
 ## Arrival: a base plus a little per cell, so a long fence run takes visibly
 ## longer to grow than a single post but not proportionally so.
@@ -51,12 +50,19 @@ const REVEAL_BASE: float = 0.4
 const REVEAL_PER_CELL: float = 0.08
 ## The white fading off the arrived thing.
 const SETTLE: float = 0.9
-## Discovery: gold on at once, a hold, gold fading off. The attack is what makes
-## it land: the first cut faded in over 0.225 s and read as a tint. The total is
-## unchanged, half the build's tempo.
-const RISE: float = 0.04
-const HOLD: float = 0.14
-const DISCOVER_SETTLE: float = 0.545
+## Identifying: the beat between the click and the shutter.
+const PHOTO_DELAY: float = 0.2
+## The light around the plant. No attack, a flash has none.
+const PHOTO_GLOW: float = 0.525
+## The plant stays flat white while that light dies, then fades: the subject
+## outlasts its surroundings, which is what points at it.
+const PHOTO_HOLD: float = 0.375
+const PHOTO_SETTLE: float = 0.75
+## Light and whiteness on an already known species; a first sighting is 1.
+const PHOTO_KNOWN: float = 1.0 / 3.0
+## Shutter volume, linear: first sighting, and already known.
+const SHUTTER_VOLUME: float = 0.8
+const SHUTTER_VOLUME_KNOWN: float = 0.5
 ## How far in front of its own tile a structure overlay sorts, in pixels.
 const SORT_EPS: float = 0.5
 
@@ -83,15 +89,20 @@ static func placed_tween(host: Node, mat: ShaderMaterial, from: Vector2, to: Vec
 	return tw
 
 
-## Tween on `host` that snaps `mat` to full gold, holds, and fades back.
-static func discovered_tween(host: Node, mat: ShaderMaterial) -> Tween:
-	mat.set_shader_parameter(&"flash_color", DISCOVER_COLOR)
+## Tween on `host`: after PHOTO_DELAY, `mat` jumps to `strength` white, holds, and
+## fades back. `on_shutter` is called on the frame it jumps, so a tween killed
+## during the delay (a plant catching fire) takes the light and sound with it.
+static func photo_tween(host: Node, mat: ShaderMaterial, strength: float,
+		on_shutter: Callable) -> Tween:
+	mat.set_shader_parameter(&"flash_color", BUILD_COLOR)
 	mat.set_shader_parameter(&"flash_amount", 0.0)
 	mat.set_shader_parameter(&"reveal_amount", 1.0)
 	var tw := host.create_tween()
-	tw.tween_property(mat, "shader_parameter/flash_amount", 1.0, RISE)
-	tw.tween_interval(HOLD)
-	tw.tween_property(mat, "shader_parameter/flash_amount", 0.0, DISCOVER_SETTLE)
+	tw.tween_interval(PHOTO_DELAY)
+	tw.tween_callback(mat.set_shader_parameter.bind(&"flash_amount", strength))
+	tw.tween_callback(on_shutter)
+	tw.tween_interval(PHOTO_HOLD)
+	tw.tween_property(mat, "shader_parameter/flash_amount", 0.0, PHOTO_SETTLE)
 	return tw
 
 

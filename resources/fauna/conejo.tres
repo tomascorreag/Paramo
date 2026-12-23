@@ -16,6 +16,7 @@ id = &"conejo"
 scientific_name = "Sylvilagus apollinaris"
 name_key = &"FAUNA_CONEJO"
 scene = ExtResource("2_scene")
+appearance = 0
 per_100_suitable_cells = 0.6
 max_per_map = 8
 min_home_spacing = 3

@@ -35,16 +35,15 @@ signal species_changed(id: StringName)
 ## the tabs and the corners can offer just moved.
 signal browsable_changed
 
-## Every species the bitacora can show, in AUTHORED order (the sprite sheet's
-## row order). Filtered by the run's FloraCodex at read time: only identified
+## Every species the bitacora can show, in the registry's order. Filtered by the run's FloraCodex at read time: only identified
 ## species are browsable, and with no codex in the tree (preview tools, layout
 ## tests) all of them are — the same null-means-unrestricted rule the shop
 ## sections follow for UnlockState.
 ##
-## Authored order rather than discovery order so prev/next is a stable ring:
+## A fixed order rather than discovery order so prev/next is a stable ring:
 ## a species found later slots into its place instead of reshuffling the
 ## sequence the player has learnt.
-@export var bitacora_species: Array[PlantObjectData] = []
+var bitacora_species: Array[PlantObjectData] = ObjectRegistry.plants()
 
 const _OPEN_DURATION: float = 0.22
 const _CLOSE_DURATION: float = 0.14
@@ -72,7 +71,7 @@ var _tween: Tween
 var _spread: StringName = &"run"
 ## The LEFT page's species; the right page shows the next browsable one.
 var _species: StringName = &""
-var _codex: Node = null
+var _codex: FloraCodex = null
 ## Per species, how many times its page has been shown this run — the field
 ## note printed is `fact_keys[count % size]`, so it rotates per showing.
 var _fact_cursor: Dictionary = {}
@@ -239,13 +238,13 @@ func _input(event: InputEvent) -> void:
 func _on_dim_gui_input(event: InputEvent) -> void:
 	if not _open:
 		return
-	if event is InputEventMouseButton and event.pressed \
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed \
 			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		get_viewport().set_input_as_handled()
 		close()
 
 
-## Whether the book is open or rising. False from the frame `close()` starts.
 ## The journal `node` belongs to: its `owner` when it is authored inside
 ## field_journal.tscn, else the scene's.
 static func of(node: Node) -> FieldJournal:
@@ -255,6 +254,7 @@ static func of(node: Node) -> FieldJournal:
 	return journal
 
 
+## Whether the book is open or rising. False from the frame `close()` starts.
 func is_open() -> bool:
 	return _open
 
@@ -372,7 +372,8 @@ func close() -> void:
 	# Unpause + hide only once the drop finishes, so the animation actually plays.
 	_tween.chain().tween_callback(func() -> void:
 		visible = false
-		get_tree().paused = false
+		# Not simply false: the pause menu may have opened during the drop.
+		get_tree().paused = PauseMenu.is_blocking()
 	)
 
 
@@ -489,7 +490,7 @@ func shows(id: StringName) -> bool:
 	return id != &"" and page_species().has(id)
 
 
-## Species ids the bitacora may show, in authored order: those the run's codex
+## Species ids the bitacora may show, in `bitacora_species` order: those the run's codex
 ## has recorded, or all of them with no codex in the tree.
 func browsable_species() -> PackedStringArray:
 	var out := PackedStringArray()
@@ -497,7 +498,7 @@ func browsable_species() -> PackedStringArray:
 	for data: PlantObjectData in bitacora_species:
 		if data == null:
 			continue
-		if not codex_live or bool(_codex.call(&"is_known", data.id)):
+		if not codex_live or _codex.is_known(data.id):
 			out.append(String(data.id))
 	return out
 
@@ -624,11 +625,11 @@ func _set_species(id: StringName, showing: bool) -> void:
 func _bind_codex() -> void:
 	if not is_inside_tree():
 		return
-	var codex: Node = get_tree().get_first_node_in_group(FloraCodex.GROUP)
+	var codex := get_tree().get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
 	if codex == null:
 		return
 	_codex = codex
-	codex.connect(&"discovered", _on_codex_changed)
+	codex.discovered.connect(_on_codex_changed)
 	_revalidate_species()
 
 

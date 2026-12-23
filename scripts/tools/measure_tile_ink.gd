@@ -58,13 +58,9 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--kinds":
-				if i + 1 < argv.size(): _kinds = argv[i + 1].split(",")
-			"--source":
-				if i + 1 < argv.size(): _source = int(argv[i + 1])
+	if ToolArgs.has("--kinds"):
+		_kinds = ToolArgs.value("--kinds", "").split(",")
+	_source = ToolArgs.value("--source", _source)
 
 	if current_scene != null:
 		current_scene.queue_free()

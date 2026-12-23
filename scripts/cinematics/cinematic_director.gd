@@ -191,7 +191,7 @@ func _on_generated() -> void:
 	await _stage_player()
 	# Movie Maker and --once render the shot a single time and quit; a plain
 	# run (previewing in a window) replays it until closed. Replays see the
-	# plant already identified, so they get the "known" line and no gold flash.
+	# plant already identified, so they get the "known" line and the weak flash.
 	while true:
 		await _play_once()
 		if _once or not Engine.get_write_movie_path().is_empty():
@@ -388,7 +388,7 @@ func _walk_to(cell: Vector2i) -> void:
 
 
 # The inspect verb as TileInteractionController runs it, minus the menu: the
-# codex entry, the gold flash on a first sighting, the toast and the voice.
+# codex entry, the camera flash, the toast and the voice.
 func _inspect(cell: Vector2i) -> void:
 	var tic := get_tree().get_first_node_in_group(TileInteractionController.GROUP_NAME) as TileInteractionController
 	var ctx := ActionContext.new()
@@ -461,9 +461,7 @@ class _ScoutOverlay extends Node2D:
 		top_level = true
 
 	func surface(cell: Vector2i) -> Vector2:
-		var w := pathfinder.cell_to_world(cell)
-		w.y -= pathfinder.altitude_center(cell) * Pathfinder.HALF_STEP_PX
-		return w
+		return pathfinder.cell_visual_center(cell)
 
 	func _area() -> Rect2i:
 		return focus if focus.has_area() else Rect2i(Vector2i.ZERO, size_cells)

@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # ===========================================================================
 # GridWalker — path consumption, step timing, facing
 # ===========================================================================
@@ -31,7 +33,7 @@ class ArrivalSpy extends GridWalker:
 func before_each() -> void:
 	pf = Pathfinder.new()
 	pf._grid = TileGrid.new()
-	_inject_rect(Vector2i(0, 0), Vector2i(6, 6))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(6, 6))
 
 	walker = ArrivalSpy.new()
 	sprite = Sprite2D.new()
@@ -44,13 +46,6 @@ func before_each() -> void:
 func after_each() -> void:
 	walker.free()
 	pf.free()
-
-
-func _inject_rect(origin: Vector2i, size: Vector2i) -> void:
-	for x in range(origin.x, origin.x + size.x):
-		for y in range(origin.y, origin.y + size.y):
-			pf._grid._test_put(Vector2i(x, y),
-					CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
 
 
 ## Advance `seconds` in 60 Hz slices, the way _process would.

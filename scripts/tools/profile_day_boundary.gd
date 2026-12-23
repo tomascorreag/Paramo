@@ -1,8 +1,8 @@
 extends SceneTree
 ## Attributes the DAY-BOUNDARY hitch to a system, instead of guessing.
 ##
-## Four listeners fire inside one frame at midnight (SeasonManager,
-## RegrowthManager, VisitorFlow, RunCalendar), VisitorFlow banks the day's
+## Three listeners fire inside one frame at midnight (SeasonManager,
+## VisitorFlow, RunCalendar), VisitorFlow banks the day's
 ## arrivals into VisitorSpawner, and at closing the whole crowd re-routes home.
 ## Any of those could be the stutter, and they are all invisible to
 ## profile_scene.gd, which reports a MEDIAN over frames where no boundary
@@ -34,13 +34,11 @@ extends SceneTree
 ##   --measure <n>   frames to record (default 900)
 ##   --day-secs <n>  seconds per game day while measuring (default 20; the game
 ##                   ships 240, which is minutes of wall clock per boundary)
-##   --damage <n>    cells bared before measuring, so RegrowthManager's daily
-##                   pass has a realistic scar to walk (default 300)
+##   --damage <n>    cells bared before measuring, so RegrowthManager has a
+##                   realistic scar to heal (default 300)
 
 const DEFAULT_SCENE := "res://scenes/maps/level1.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 
 var _scene_path: String = DEFAULT_SCENE
 var _count: int = 8
@@ -57,8 +55,7 @@ var _clock: Node = null
 var _frames: int = 0
 var _walk_until: int = -1
 var _measure_from: int = -1
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 
 var _last_us: int = 0
 var _times: PackedFloat32Array = PackedFloat32Array()
@@ -74,17 +71,12 @@ func _initialize() -> void:
 
 
 func _parse_args() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--scene": _scene_path = argv[i + 1]; i += 1
-			"--count": _count = int(argv[i + 1]); i += 1
-			"--frames": _walk_frames = int(argv[i + 1]); i += 1
-			"--measure": _measure_frames = int(argv[i + 1]); i += 1
-			"--day-secs": _day_secs = float(argv[i + 1]); i += 1
-			"--damage": _damage = int(argv[i + 1]); i += 1
-		i += 1
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_count = ToolArgs.value("--count", _count)
+	_walk_frames = ToolArgs.value("--frames", _walk_frames)
+	_measure_frames = ToolArgs.value("--measure", _measure_frames)
+	_day_secs = ToolArgs.value("--day-secs", _day_secs)
+	_damage = ToolArgs.value("--damage", _damage)
 
 
 func _process(_delta: float) -> bool:
@@ -103,7 +95,8 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _walk_until < 0:
-		if not _grid_settled():
+		_pathfinder = ToolStage.pathfinder(self)
+		if not _watch.settled(_pathfinder):
 			if _frames > 3000:
 				push_error("profile_day_boundary: the grid never settled.")
 				quit(1)
@@ -235,20 +228,10 @@ func _report_frames() -> void:
 # Phase 2 — the breakdown
 # ----------------------------------------------------------------------------
 
-## Each listener called ONCE, by hand. Once because they mutate: RegrowthManager
-## heals the whole ledger, VisitorFlow banks a day's arrivals, SeasonManager can
+## Each listener called ONCE, by hand. Once because they mutate: VisitorFlow banks a day's arrivals, SeasonManager can
 ## roll the season. A repeated call would measure a drained ledger.
 func _report_handlers() -> void:
 	print("\nday_completed listeners, one call each")
-	var regrowth := _group_node(&"regrowth")
-	if regrowth != null:
-		var tracked: int = int(regrowth.call(&"bare_count"))
-		var t := Time.get_ticks_usec()
-		regrowth.call(&"_on_day_completed", 1)
-		print("  RegrowthManager  %8.1f us   (%d bare cells, %.1f cells of deficit)"
-				% [float(Time.get_ticks_usec() - t), tracked,
-				float(regrowth.call(&"vegetation_deficit"))])
-
 	var flow := _group_node(&"visitor_flow")
 	if flow != null:
 		var t := Time.get_ticks_usec()
@@ -279,7 +262,7 @@ func _report_handlers() -> void:
 	# these plus reservations, and a FAILED search is the expensive case: A* with
 	# no goal to find expands the whole component before returning [].
 	var entry: Vector2i = _spawner.call(&"entry_cell")
-	for v in _live_visitors():
+	for v in ToolStage.live_visitors(_map):
 		var here: Vector2i = v.get(&"current_cell")
 		var goal: Vector2i = v.get(&"goal_cell")
 		var t0 := Time.get_ticks_usec()
@@ -291,7 +274,7 @@ func _report_handlers() -> void:
 		print("  find_path %s->entry %8.1f us (%d steps) | ->goal %8.1f us (%d steps)"
 				% [here, us0, to_entry.size(), us1, to_goal.size()])
 
-	var crowd := _live_visitors()
+	var crowd := ToolStage.live_visitors(_map)
 	if not crowd.is_empty():
 		var t := Time.get_ticks_usec()
 		for v in crowd:
@@ -307,21 +290,6 @@ func _report_handlers() -> void:
 
 func _group_node(g: StringName) -> Node:
 	return root.get_tree().get_first_node_in_group(g)
-
-
-func _grid_settled() -> bool:
-	_pathfinder = _group_node(&"pathfinder") as Pathfinder
-	if _pathfinder == null:
-		return false
-	var grid: Object = _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES
 
 
 func _start_crowd() -> bool:
@@ -343,11 +311,9 @@ func _start_crowd() -> bool:
 	return true
 
 
-## Bare `--damage` cells before measuring. RegrowthManager's daily pass is a loop
-## over DAMAGED cells only, so its cost is proportional to the scar — and a
-## 30-second tool run accumulates neither fire nor footfall, which is why the
-## first runs of this tool timed the pass over an EMPTY ledger and read 9 us.
-## A real mid-run mountain carries several hundred.
+## Bare `--damage` cells before measuring. RegrowthManager heals DAMAGED cells
+## only, so its cost is proportional to the scar, and a 30-second tool run
+## accumulates neither fire nor footfall. A real mid-run mountain carries several hundred.
 func _seed_damage() -> void:
 	if _damage <= 0:
 		return
@@ -361,13 +327,3 @@ func _seed_damage() -> void:
 	rng.seed = 424242
 	for i in mini(_damage, cells.size()):
 		regrowth.call(&"trample", cells[rng.randi_range(0, cells.size() - 1)], 1.0)
-
-
-## Visitors are deliberately NOT in a group — found by type, like
-## benchmark_visitors.gd does it.
-func _live_visitors() -> Array:
-	var out: Array = []
-	for n in _map.find_children("*", "Node2D", true, false):
-		if n is Visitor:
-			out.append(n)
-	return out

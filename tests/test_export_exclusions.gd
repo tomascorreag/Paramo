@@ -39,7 +39,7 @@ func test_the_filter_is_read_and_matches_like_the_exporter() -> void:
 	assert_gt(_filters.size(), 10, "the Web preset's exclude_filter was not found")
 	assert_true(_is_excluded("res://scripts/tools/sim/sim_world.gd"))
 	assert_true(_is_excluded("res://scripts/cinematics/cinematic_director.gd"))
-	assert_false(_is_excluded("res://scripts/player.gd"))
+	assert_false(_is_excluded("res://scripts/entities/player/player.gd"))
 	assert_false(_is_excluded("res://assets/fonts/bitmap/tiny5_8.res"))
 
 

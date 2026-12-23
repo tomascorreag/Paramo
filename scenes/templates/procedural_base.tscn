@@ -2,8 +2,8 @@
 
 [ext_resource type="PackedScene" uid="uid://byestqcwqv8fm" path="res://scenes/templates/gameplay_base.tscn" id="1_base"]
 [ext_resource type="TileSet" uid="uid://kyiktpi3leg1" path="res://resources/tiles/base_tileset.tres" id="2_tileset"]
-[ext_resource type="Script" uid="uid://bpxedjb5aodql" path="res://scripts/systems/procedural_world.gd" id="3_pw"]
-[ext_resource type="Script" uid="uid://cwmko51jpgcxs" path="res://scripts/systems/run_controller.gd" id="4_run"]
+[ext_resource type="Script" uid="uid://bpxedjb5aodql" path="res://scripts/systems/world/procedural_world.gd" id="3_pw"]
+[ext_resource type="Script" uid="uid://cwmko51jpgcxs" path="res://scripts/systems/run/run_controller.gd" id="4_run"]
 
 [node name="ProceduralBase" unique_id=586392827 instance=ExtResource("1_base")]
 
@@ -100,7 +100,7 @@ tile_map_layers = [NodePath("../World/Ground0"), NodePath("../World/Ground1"), N
 
 [node name="LayerConfigurator" parent="." index="21" unique_id=1961331091 node_paths=PackedStringArray("layers")]
 layers = [NodePath("../World/Ground0"), NodePath("../World/Ground1"), NodePath("../World/Ground2"), NodePath("../World/Ground3"), NodePath("../World/Ground4"), NodePath("../World/Ground5"), NodePath("../World/Ground6"), NodePath("../World/Ground7"), NodePath("../World/Ground8"), NodePath("../World/Ground9"), NodePath("../World/Ground10"), NodePath("../World/Ground11"), NodePath("../World/Ground12"), NodePath("../World/Ground13"), NodePath("../World/Ground14"), NodePath("../World/Ground15"), NodePath("../World/Ground16")]
-altitudes = Array[int]([0, 2, 4, 6, 8, 10, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+altitudes = Array[int]([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
 
 [node name="ProceduralWorld" type="Node" parent="." index="31" unique_id=1470737078 node_paths=PackedStringArray("ground_layers", "cliff_layers", "pathfinder", "player", "world")]
 script = ExtResource("3_pw")

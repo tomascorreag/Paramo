@@ -29,7 +29,7 @@ func _process(_delta: float) -> bool:
 		TranslationServer.set_locale(locale)
 		print("\n=== %s ===" % locale)
 		for kind: StringName in _KINDS:
-			var data := ObjectPainter.data_for(kind) as PlantObjectData
+			var data := ObjectRegistry.plant_for(kind)
 			print("\n  %s  (%s)" % [kind, tr(String(data.name_key))])
 			for first_sighting: bool in [true, false]:
 				var seen: Dictionary[String, bool] = {}

@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # ===========================================================================
 # Pathfinder — A* search and static math helpers
 # ===========================================================================
@@ -25,15 +27,6 @@ func after_each() -> void:
 # Injection helpers
 # ---------------------------------------------------------------------------
 
-func _inject_walkable(cell: Vector2i) -> void:
-	pf._grid._test_put(cell, CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
-
-
-func _inject_rect(origin: Vector2i, size: Vector2i) -> void:
-	for x in range(origin.x, origin.x + size.x):
-		for y in range(origin.y, origin.y + size.y):
-			_inject_walkable(Vector2i(x, y))
-
 
 # Injects a ramp-shaped cell. altitude_low/high collapsed so can_transition
 # doesn't reject steps onto/off this cell — we only want to exercise the
@@ -41,6 +34,20 @@ func _inject_rect(origin: Vector2i, size: Vector2i) -> void:
 # ramp_size to register the elevation-penalty contribution.
 func _inject_ramp(cell: Vector2i, kind: StringName, ramp_size: int) -> void:
 	pf._grid._test_put(cell, CellData.make_walkable(null, kind, Vector2i.ZERO, 0, ramp_size))
+
+
+class _Slow extends WorldOccupant:
+	var cost: float = 0.0
+	func walk_penalty() -> float:
+		return cost
+
+
+# A plant's stand-in: walkable, at a price.
+func _put_penalty(cell: Vector2i, cost: float) -> void:
+	var plant := _Slow.new()
+	plant.cost = cost
+	autofree(plant)
+	pf._grid.set_occupant(cell, plant)
 
 
 func _count_turns(path: Array[Vector2i]) -> int:
@@ -90,18 +97,18 @@ func test_find_path_nil_grid_returns_empty() -> void:
 
 
 func test_find_path_unwalkable_start_returns_empty() -> void:
-	_inject_walkable(Vector2i(1, 0))
+	Grids.put_flat(pf._grid, Vector2i(1, 0))
 	# (0, 0) is not in the grid, so it's treated as non-walkable.
 	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(1, 0)).size(), 0)
 
 
 func test_find_path_unwalkable_end_returns_empty() -> void:
-	_inject_walkable(Vector2i(0, 0))
+	Grids.put_flat(pf._grid, Vector2i(0, 0))
 	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(1, 0)).size(), 0)
 
 
 func test_find_path_same_start_and_end() -> void:
-	_inject_walkable(Vector2i(2, 3))
+	Grids.put_flat(pf._grid, Vector2i(2, 3))
 	var path := pf.find_path(Vector2i(2, 3), Vector2i(2, 3))
 	assert_eq(path.size(), 1)
 	assert_eq(path[0], Vector2i(2, 3))
@@ -118,8 +125,8 @@ func test_find_path_same_cell_unwalkable_returns_empty() -> void:
 # ===========================================================================
 
 func test_find_path_adjacent_pair() -> void:
-	_inject_walkable(Vector2i(0, 0))
-	_inject_walkable(Vector2i(1, 0))
+	Grids.put_flat(pf._grid, Vector2i(0, 0))
+	Grids.put_flat(pf._grid, Vector2i(1, 0))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(1, 0))
 	assert_eq(path.size(), 2)
 	assert_eq(path[0], Vector2i(0, 0))
@@ -127,7 +134,7 @@ func test_find_path_adjacent_pair() -> void:
 
 
 func test_find_path_straight_line_includes_both_endpoints() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 1))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 1))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(4, 0))
 	assert_eq(path.size(), 5)
 	for i in 5:
@@ -137,7 +144,7 @@ func test_find_path_straight_line_includes_both_endpoints() -> void:
 func test_find_path_is_step_connected() -> void:
 	# Every consecutive pair along the returned path must be a single
 	# 4-neighbor step — no gaps or diagonals.
-	_inject_rect(Vector2i(0, 0), Vector2i(4, 4))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(4, 4))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(3, 3))
 	assert_gt(path.size(), 1)
 	for i in range(1, path.size()):
@@ -147,8 +154,8 @@ func test_find_path_is_step_connected() -> void:
 
 
 func test_find_path_disconnected_components_return_empty() -> void:
-	_inject_walkable(Vector2i(0, 0))
-	_inject_walkable(Vector2i(5, 5))  # island
+	Grids.put_flat(pf._grid, Vector2i(0, 0))
+	Grids.put_flat(pf._grid, Vector2i(5, 5))  # island
 	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(5, 5)).size(), 0)
 
 
@@ -159,7 +166,7 @@ func test_find_path_detours_around_missing_cell() -> void:
 		for y in range(3):
 			if x == 1 and y == 0:
 				continue
-			_inject_walkable(Vector2i(x, y))
+			Grids.put_flat(pf._grid, Vector2i(x, y))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 0))
 	assert_eq(path.size(), 5)
 	assert_eq(path[0], Vector2i(0, 0))
@@ -169,7 +176,7 @@ func test_find_path_detours_around_missing_cell() -> void:
 
 
 func test_find_path_symmetric_on_flat_grid() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(4, 4))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(4, 4))
 	var forward := pf.find_path(Vector2i(0, 0), Vector2i(3, 3))
 	var backward := pf.find_path(Vector2i(3, 3), Vector2i(0, 0))
 	assert_eq(forward.size(), backward.size())
@@ -194,7 +201,7 @@ func test_find_path_symmetric_on_flat_grid() -> void:
 func test_find_path_open_diagonal_is_shortest() -> void:
 	# Open 3x3, (0,0) -> (2,2): every 5-cell route is optimal, from RRDD (1 turn)
 	# to the full zig-zag (3 turns). Only the length is promised.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 2))
 	assert_eq(path.size(), 5, "expected shortest 5-cell path")
 	assert_true(_count_turns(path) <= 3,
@@ -204,7 +211,7 @@ func test_find_path_open_diagonal_is_shortest() -> void:
 func test_find_path_straight_line_has_zero_turns() -> void:
 	# A 1-wide corridor: the straight route is the ONLY route, so this holds
 	# without any turn preference.
-	_inject_rect(Vector2i(0, 0), Vector2i(6, 1))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(6, 1))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(5, 0))
 	assert_eq(_count_turns(path), 0)
 
@@ -212,8 +219,8 @@ func test_find_path_straight_line_has_zero_turns() -> void:
 func test_find_path_forced_corner_has_one_turn() -> void:
 	# Long L-shape: only one 90-degree corner is reachable. Any shortest path
 	# must turn exactly once — geometry, not tie-breaking.
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 1))  # horizontal arm
-	_inject_rect(Vector2i(4, 0), Vector2i(1, 5))  # vertical arm
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 1))  # horizontal arm
+	Grids.put_rect(pf._grid, Vector2i(4, 0), Vector2i(1, 5))  # vertical arm
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(4, 4))
 	assert_eq(path.size(), 9)
 	assert_eq(_count_turns(path), 1)
@@ -247,7 +254,7 @@ func test_find_path_prefers_flat_over_ramp_when_tied() -> void:
 	# Two 1-turn 5-cell routes exist from (0,0) to (2,2): one across the top
 	# row through (1,0), one down the left column through (1,2). Ramp penalty
 	# should break the tie against the top route.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
 	_inject_ramp(Vector2i(1, 0), &"STAIR_NE", 2)
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 2))
 	assert_eq(path.size(), 5)
@@ -258,9 +265,9 @@ func test_find_path_prefers_flat_over_ramp_when_tied() -> void:
 func test_find_path_takes_ramp_when_only_option() -> void:
 	# Straight corridor with the middle cell painted as a ramp. Penalty
 	# (<1.0) can't force a detour because no alternative exists.
-	_inject_walkable(Vector2i(0, 0))
+	Grids.put_flat(pf._grid, Vector2i(0, 0))
 	_inject_ramp(Vector2i(1, 0), &"STAIR_NE", 2)
-	_inject_walkable(Vector2i(2, 0))
+	Grids.put_flat(pf._grid, Vector2i(2, 0))
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 0))
 	assert_eq(path.size(), 3)
 	assert_eq(path[1], Vector2i(1, 0))
@@ -275,7 +282,7 @@ func test_find_path_half_ramp_cheaper_than_full_ramp() -> void:
 		for y in range(3):
 			if x == 1 and y == 1:
 				continue
-			_inject_walkable(Vector2i(x, y))
+			Grids.put_flat(pf._grid, Vector2i(x, y))
 	_inject_ramp(Vector2i(1, 0), &"STAIR_NE", 2)
 	_inject_ramp(Vector2i(1, 2), &"HALF_STAIR_NE", 1)
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 2))
@@ -296,8 +303,8 @@ func test_find_path_avoids_high_penalty_cell() -> void:
 	# 3x2 rect: direct 3-cell route at y=0 vs. 5-cell detour via y=1. A large
 	# penalty (5.0) on the middle cell of the direct route must force the
 	# detour (4 + turn costs < 2 + 5).
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 2))
-	pf.set_cell_penalty(Vector2i(1, 0), 5.0)
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 2))
+	_put_penalty(Vector2i(1, 0), 5.0)
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 0))
 	assert_eq(path.size(), 5)
 	for c in path:
@@ -307,8 +314,8 @@ func test_find_path_avoids_high_penalty_cell() -> void:
 func test_find_path_low_penalty_still_on_shortest_route() -> void:
 	# Same 3x2 rect but the penalty (0.1) is too small to outweigh the 2-tile
 	# detour cost, so the direct route wins despite the penalty.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 2))
-	pf.set_cell_penalty(Vector2i(1, 0), 0.1)
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 2))
+	_put_penalty(Vector2i(1, 0), 0.1)
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 0))
 	assert_eq(path.size(), 3)
 	assert_eq(path[1], Vector2i(1, 0))
@@ -317,8 +324,8 @@ func test_find_path_low_penalty_still_on_shortest_route() -> void:
 func test_find_path_penalty_tiebreaks_against_clean_route() -> void:
 	# Two tied 5-cell 1-turn routes on a 3x3 rect. A tiny penalty (0.1) on
 	# one route's midpoint should be enough to prefer the other route.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
-	pf.set_cell_penalty(Vector2i(1, 0), 0.1)
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
+	_put_penalty(Vector2i(1, 0), 0.1)
 	var path := pf.find_path(Vector2i(0, 0), Vector2i(2, 2))
 	assert_eq(path.size(), 5)
 	for c in path:
@@ -384,23 +391,6 @@ func test_find_path_prefers_two_short_ladders_over_one_tall_ladder() -> void:
 	assert_false(path.has(Vector2i(2, 0)), "tall ladder route should lose on cost")
 
 
-func test_cell_penalty_api_roundtrip() -> void:
-	var cell := Vector2i(2, 3)
-	assert_eq(pf.get_cell_penalty(cell), 0.0)
-
-	pf.set_cell_penalty(cell, 0.5)
-	assert_eq(pf.get_cell_penalty(cell), 0.5)
-
-	pf.clear_cell_penalty(cell)
-	assert_eq(pf.get_cell_penalty(cell), 0.0)
-
-	# Setting 0.0 should erase rather than store a zero entry.
-	pf.set_cell_penalty(cell, 1.0)
-	pf.set_cell_penalty(cell, 0.0)
-	assert_eq(pf.get_cell_penalty(cell), 0.0)
-	assert_false(pf._cell_penalties.has(cell))
-
-
 # ===========================================================================
 # Resolved-edge cache — staleness
 # ===========================================================================
@@ -414,17 +404,12 @@ func test_cell_penalty_api_roundtrip() -> void:
 # built after it last routed.
 
 
-class _Blocker extends Node2D:
-	func blocks_movement() -> bool:
-		return true
-
-
 func test_edges_refresh_when_an_occupant_blocks_a_cell() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
 	var before := pf.find_path(Vector2i(0, 1), Vector2i(2, 1))
 	assert_true(before.has(Vector2i(1, 1)), "straight route expected before blocking")
 
-	var blocker := _Blocker.new()
+	var blocker := Grids.Blocker.new()
 	autofree(blocker)
 	pf._grid.set_occupant(Vector2i(1, 1), blocker)
 
@@ -434,8 +419,8 @@ func test_edges_refresh_when_an_occupant_blocks_a_cell() -> void:
 
 
 func test_edges_refresh_when_an_occupant_is_removed() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
-	var blocker := _Blocker.new()
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
+	var blocker := Grids.Blocker.new()
 	autofree(blocker)
 	pf._grid.set_occupant(Vector2i(1, 1), blocker)
 	assert_false(pf.find_path(Vector2i(0, 1), Vector2i(2, 1)).has(Vector2i(1, 1)))
@@ -446,22 +431,20 @@ func test_edges_refresh_when_an_occupant_is_removed() -> void:
 
 
 func test_edges_refresh_when_a_penalty_is_registered() -> void:
-	# set_cell_penalty deliberately emits no signal, so this is the mutation the
-	# cache is most likely to miss.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 3))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 3))
 	assert_true(pf.find_path(Vector2i(0, 1), Vector2i(2, 1)).has(Vector2i(1, 1)))
 
-	pf.set_cell_penalty(Vector2i(1, 1), 10.0)
+	_put_penalty(Vector2i(1, 1), 10.0)
 	assert_false(pf.find_path(Vector2i(0, 1), Vector2i(2, 1)).has(Vector2i(1, 1)),
 			"a penalty registered after the first search must still push the route away")
 
-	pf.clear_cell_penalty(Vector2i(1, 1))
+	pf._grid.clear_occupant(Vector2i(1, 1))
 	assert_true(pf.find_path(Vector2i(0, 1), Vector2i(2, 1)).has(Vector2i(1, 1)),
 			"clearing the penalty must bring the direct route back")
 
 
 func test_edges_refresh_when_a_traversal_edge_is_added() -> void:
-	_inject_walkable(Vector2i(0, 0))
+	Grids.put_flat(pf._grid, Vector2i(0, 0))
 	pf._grid._test_put(Vector2i(1, 0),
 			CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 4, 0))
 	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(1, 0)), [] as Array[Vector2i],
@@ -474,14 +457,31 @@ func test_edges_refresh_when_a_traversal_edge_is_added() -> void:
 
 func test_edges_refresh_when_the_reachable_set_is_recomputed() -> void:
 	# compute_reachable_set reads the same table, so it inherits the same risk.
-	_inject_rect(Vector2i(0, 0), Vector2i(3, 1))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(3, 1))
 	assert_eq(pf.compute_reachable_set(Vector2i(0, 0)).size(), 3)
 
-	var blocker := _Blocker.new()
+	var blocker := Grids.Blocker.new()
 	autofree(blocker)
 	pf._grid.set_occupant(Vector2i(1, 0), blocker)
 	assert_eq(pf.compute_reachable_set(Vector2i(0, 0)).size(), 1,
 			"blocking the middle cell cuts the row; a stale table would still cross it")
+
+
+# A terrace and a cell on the cliff beside it. One fill must answer for every cell of the
+# terrace, which is what keeps a walking player from paying for a new fill per step.
+func test_one_flood_fill_answers_for_its_whole_component() -> void:
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(4, 4))
+	pf._grid._test_put(Vector2i(4, 0),
+			CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 4, 0))
+	var first := pf.compute_reachable_set(Vector2i(0, 0))
+	assert_eq(first.size(), 16)
+	assert_true(is_same(pf.compute_reachable_set(Vector2i(3, 3)), first),
+			"another anchor on the same terrace must reuse the fill")
+	assert_eq(pf.compute_reachable_set(Vector2i(4, 0)).size(), 1, "the cliff top is its own")
+
+	pf.add_traversal_edge(Vector2i(3, 0), Vector2i(4, 0))
+	assert_eq(pf.compute_reachable_set(Vector2i(0, 0)).size(), 17,
+			"a ladder between them must not leave the old answers behind")
 
 
 # ===========================================================================

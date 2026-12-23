@@ -53,12 +53,11 @@ const _GUTTER: int = 1
 
 
 func _initialize() -> void:
-	var args := _parse_args()
-	if not args.has("spec"):
+	if not ToolArgs.has("--spec"):
 		push_error("bake_motion_sheet: --spec <res://...json> is required.")
 		quit(1)
 		return
-	var ok := bake(String(args["spec"]))
+	var ok := bake(ToolArgs.value("--spec", ""))
 	quit(0 if ok else 1)
 
 
@@ -360,20 +359,3 @@ static func _check(src: Image, frame: int, fs: Vector2i, cols: int,
 		push_error("bake_motion_sheet: source frame %d does not rebuild (drawn at %s)." % [frame, at])
 		return false
 	return true
-
-
-func _parse_args() -> Dictionary:
-	var out: Dictionary = {}
-	var argv := OS.get_cmdline_user_args()
-	var i := 0
-	while i < argv.size():
-		var a: String = argv[i]
-		if a.begins_with("--"):
-			var k := a.substr(2)
-			if i + 1 < argv.size() and not argv[i + 1].begins_with("--"):
-				out[k] = argv[i + 1]
-				i += 1
-			else:
-				out[k] = true
-		i += 1
-	return out

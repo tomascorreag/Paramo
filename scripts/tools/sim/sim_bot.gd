@@ -22,7 +22,7 @@ const WATER_PER_CELL: float = 1.0
 ## (a reachability query + sort) must not run every 0.25 s tick.
 const SCAN_COOLDOWN_SECONDS: float = 1.0
 
-const FRAILEJON_SCENE_PATH: String = "res://scenes/tools/frailejon.tscn"
+const FRAILEJON_SCENE_PATH: String = "res://scenes/objects/frailejon.tscn"
 
 var policy: BotPolicy = null
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()

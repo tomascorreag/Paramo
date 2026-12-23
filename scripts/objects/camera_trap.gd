@@ -60,7 +60,7 @@ var _cooldown_left: float = 0.0
 # Instance ids of the animals already photographed on their current visit.
 var _inside: Dictionary = {}
 var _taken: int = 0
-var _fauna: Node
+var _fauna: FaunaSpawner
 var _flash_tween: Tween
 
 
@@ -94,10 +94,10 @@ func tick(delta: float) -> void:
 		return
 	_poll_left = POLL
 	if _fauna == null or not is_instance_valid(_fauna):
-		_fauna = get_tree().get_first_node_in_group(&"fauna_spawner")
+		_fauna = get_tree().get_first_node_in_group(FaunaSpawner.GROUP_NAME) as FaunaSpawner
 		if _fauna == null:
 			return
-	watch(_fauna.call(&"live") as Array)
+	watch(_fauna.live())
 
 
 ## One look at `animals`: forget the ones that left, photograph at most one that

@@ -7,7 +7,8 @@ In the command blocks below, `...` stands for
 
 Runs every named scenario × N seeds and asserts a battery of grid invariants
 (river reaches south, branch-merge altitude consistency, waterfall fields,
-altitude even/in-range, lake connectedness, shore mask, grid dimensions).
+every step in the water is a fall, altitude even/in-range, lake connectedness,
+shore mask, grid dimensions).
 Exit 0 on full pass, 1 on any failure. **Run after touching anything under
 `scripts/systems/terrain_*.gd` or `scripts/data/terrain_*.gd`.**
 
@@ -38,6 +39,23 @@ Lightweight subset (predates the harness — just checks the river reaches south
 ```bash
 ... --headless --script res://scripts/tools/verify_river_reaches_south.gd -- 200
 ```
+
+## River levels and falls
+
+The river walkers decide where the water runs; `TerrainGenerator._settle_river`
+decides its levels and which cells are falls. Each walker tracks only its own
+altitude, so two streams side by side used to disagree: a step down with no fall
+(brown dirt squares in the water) or a step up (a block of water in front of a
+pool). 73 of 200 level1 seeds had at least one; now none do, and
+`river_steps_are_falls` in the sweep holds it there.
+
+Disagreements are settled by raising the northern cell, never by lowering the
+southern one: lowering would sink water behind its own south bank and could drain
+the lake. Because `_support_water` lifts banks to match, ground altitudes move on
+the seeds this touched, so before/after sim pairs across 2026-12-23 are not paired.
+
+Seeds that showed it: 9 (23,14), 2 (27,22), 29 (24,17). For a fall fed straight by
+another fall (the dirt behind it is painted from the upper basin): 16 (19,21).
 
 ## Inspect one cell — `scripts/tools/dump_cells_around.gd`
 

@@ -1,7 +1,7 @@
 extends GutTest
 
 # TimeManager has no class_name (autoload restriction). Load the script directly.
-const TimeManagerScript: GDScript = preload("res://scripts/systems/time_manager.gd")
+const TimeManagerScript: GDScript = preload("res://scripts/systems/run/time_manager.gd")
 
 # Mirror period constants for readability.
 const NIGHT: StringName = &"night"

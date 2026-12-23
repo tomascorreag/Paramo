@@ -112,6 +112,26 @@ func test_space_does_not_open_the_journal_behind_the_pause_menu() -> void:
 	SeasonManager.phase = prev
 
 
+# The journal unpauses only when its drop animation ends, and Esc can open the pause menu
+# before that.
+func test_a_closing_journal_does_not_unpause_under_the_pause_menu() -> void:
+	var journal: FieldJournal = JOURNAL_SCENE.instantiate()
+	add_child_autofree(journal)
+	journal.open()
+	journal.close()
+	_pause.open()
+	await get_tree().create_timer(0.4).timeout
+	assert_false(journal.visible, "control: the book has finished closing")
+	assert_true(get_tree().paused, "the pause menu still holds the game")
+	_pause.close()
+	assert_false(get_tree().paused)
+
+	journal.open()
+	journal.close()
+	await get_tree().create_timer(0.4).timeout
+	assert_false(get_tree().paused, "with no pause menu the book hands the game back")
+
+
 func test_keys_do_not_advance_an_ftue_line_behind_the_pause_menu() -> void:
 	# Never added to the tree: _ready would build the whole strip UI. The
 	# handler under test only reads _running / _step.

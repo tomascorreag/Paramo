@@ -31,7 +31,7 @@ func after_all() -> void:
 
 
 func _data(kind: StringName) -> PlantObjectData:
-	return ObjectPainter.data_for(kind) as PlantObjectData
+	return ObjectRegistry.plant_for(kind)
 
 
 func test_every_species_reads_as_a_sentence_in_both_locales() -> void:

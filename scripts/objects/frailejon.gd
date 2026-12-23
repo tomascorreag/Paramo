@@ -1,12 +1,15 @@
 class_name Frailejon
 extends CellProp
 
-# THE plant scene. Every species in ObjectPainter's registry — the three
+# THE plant scene. Every species in ObjectRegistry — the three
 # Espeletia, the grasses, the shrubs — is this scene with a different
 # PlantObjectData swapped into `data` (the rock pattern: rock / rock_snow /
 # rock_moss share rock.tscn). Kind identity, growth rate, shadow, walk penalty
 # and displaceability all come off `data`; the class keeps its historical name
 # because tests, the FTUE, the sim bot and TileInteractionController key on it.
+
+# The TimeManager autoload's type, by path: its name does not resolve in a --script tool.
+const _Clock := preload("res://scripts/systems/run/time_manager.gd")
 
 # Player sprite dimensions (baseline for shadow proportions).
 # Player: cap_width=6, max_height=4, ~16px wide, ~25px tall.
@@ -37,6 +40,7 @@ static var _dims_cache: Dictionary = {}
 signal burned_out
 
 const _BURN_SHADER: Shader = preload("res://assets/shaders/burn_char.gdshader")
+const _SHUTTER: AudioStream = preload("res://assets/audio/camera_shutter.wav")
 
 var growth_stage: int = 0
 var _shadow_scale: float = 1.0
@@ -65,7 +69,7 @@ const _SPREAD_Y: float = 4.5
 var _extra_offsets: PackedVector2Array = PackedVector2Array()
 var _extra_flips: PackedByteArray = PackedByteArray()
 
-var _time_manager: Node
+var _time_manager: _Clock
 var _last_hour: int = -1
 
 
@@ -89,7 +93,7 @@ func _ready() -> void:
 	_update_shadow_params()
 	_settle()
 
-	_time_manager = get_node_or_null("/root/TimeManager")
+	_time_manager = get_node_or_null("/root/TimeManager") as _Clock
 	if _time_manager:
 		_last_hour = int(_time_manager.time_of_day * 24.0) % 24
 
@@ -102,6 +106,10 @@ func _ready() -> void:
 ## historical frailejón.
 func occupant_kind() -> StringName:
 	return data.id if data != null else &"frailejon"
+
+
+func is_plant() -> bool:
+	return true
 
 
 # A plant is stepped over, so it costs a step instead of blocking one.
@@ -383,14 +391,32 @@ func play_placed_flash(from_world: Vector2) -> void:
 const _FLASH_HALF_SPAN: float = 18.0
 
 
-## Identified for the first time: snap to gold and settle back, with a burst of
-## gold light, a ring and sparks around the plant (DiscoveryBurst).
-func play_discovery_flash() -> void:
+## Identified by the player: a camera flash and its shutter. The light around the
+## plant dies first, the plant's own white after it. Dimmer and quieter
+## for a species already `known`.
+func play_photo_flash(known: bool = false) -> void:
 	if not _begin_flash():
 		return
-	_flash_tween = SpawnFlash.discovered_tween(self, _flash_mat)
+	var strength: float = SpawnFlash.PHOTO_KNOWN if known else 1.0
+	var volume: float = SpawnFlash.SHUTTER_VOLUME_KNOWN if known else SpawnFlash.SHUTTER_VOLUME
+	_flash_tween = SpawnFlash.photo_tween(self, _flash_mat, strength,
+			_on_shutter.bind(strength, volume))
 	_flash_tween.finished.connect(_end_flash)
-	DiscoveryBurst.spawn(self, _sprite.offset + _sprite.position)
+
+
+# Both nodes free themselves: a run has too few of these to pool.
+func _on_shutter(strength: float, volume: float) -> void:
+	var glow := FlashGlow.new()
+	glow.position = (_sprite.offset + _sprite.position).round()
+	add_child(glow)
+	glow.fire(SpawnFlash.PHOTO_GLOW, strength).finished.connect(glow.queue_free)
+	var shutter := AudioStreamPlayer.new()
+	shutter.stream = _SHUTTER
+	shutter.bus = &"SFX"
+	shutter.volume_db = linear_to_db(volume)
+	shutter.finished.connect(shutter.queue_free)
+	add_child(shutter)
+	shutter.play()
 
 
 ## True while a flash tween is running. For tests and tools.

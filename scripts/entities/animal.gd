@@ -21,7 +21,10 @@ extends MotionSheetWalker
 #
 # ============================================================================
 
-enum State { IDLE, MOVING, FLEEING, HOMING, HIDDEN }
+enum State { IDLE, MOVING, FLEEING, HOMING, HIDING, HIDDEN }
+
+## Seconds a fade in or out takes (AnimalSpeciesData.Appearance.FADE).
+const FADE_SECONDS: float = 0.5
 
 ## An animal that is out stays out until activity drops this far below its
 ## threshold, so live rain noise around the threshold cannot make it bob in
@@ -49,6 +52,7 @@ var _graph_dirty: bool = false
 var _base_fps: float = 8.0
 var _flee_cooldown: float = 0.0
 var _hide_retry: float = 0.0
+var _alpha: float = 1.0
 var _shadow_color: Color = Palette.with_alpha(Palette.at(0), 0.0)
 
 
@@ -91,7 +95,7 @@ func hide_now() -> void:
 	stop()
 	walk_fps = _base_fps
 	state = State.HIDDEN
-	_set_shown(false)
+	_set_alpha(0.0)
 
 
 func is_out() -> bool:
@@ -100,35 +104,34 @@ func is_out() -> bool:
 
 ## Whether an animal with this threshold wants to be out at `activity`.
 func wants_out(activity: float) -> bool:
-	if state == State.HIDDEN:
+	if state == State.HIDDEN or state == State.HIDING:
 		return activity > activity_threshold
 	return activity > activity_threshold - HYSTERESIS
 
 
 ## Whether `cell` is drawn inside `view` (world space, already grown by the
-## caller's margin). The altitude lift is UXOverlay.cell_visual_center's, as in
-## TutorialController._cell_screen_uv: without it a cell on a high terrace is
-## tested against the ground under it. An empty `view` sees nothing, so a
+## caller's margin). An empty `view` sees nothing, so a
 ## headless caller with no camera gets the plain in-place behaviour.
 func cell_seen(cell: Vector2i, view: Rect2) -> bool:
 	if not view.has_area():
 		return false
-	var p: Vector2 = _pathfinder.cell_to_world(cell)
-	p.y -= _pathfinder.altitude_center(cell) * Pathfinder.HALF_STEP_PX
-	return view.has_point(p)
+	return view.has_point(_pathfinder.cell_visual_center(cell))
 
 
 ## One frame. `player_cell` is Pathfinder.NO_CELL when there is no player;
 ## `activity` is the species' activity now (AnimalSpeciesData.activity);
 ## `view` is the world rect the camera shows, grown by a margin
-## (FaunaSpawner.view_rect). An animal appears and disappears only outside it.
+## (FaunaSpawner.view_rect). What may happen inside it is species.appearance.
 func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
 		view: Rect2 = Rect2()) -> void:
 	var out := wants_out(activity)
 	if state == State.HIDDEN:
 		# Underground: one comparison, plus a rect test when it wants out.
-		if out and not cell_seen(home_cell, view):
-			_emerge()
+		if out:
+			var seen := cell_seen(home_cell, view)
+			if not seen or (species.appearance == AnimalSpeciesData.Appearance.FADE
+					and not _is_threat(player_cell, home_cell)):
+				_emerge(seen)
 		return
 
 	if _graph_dirty:
@@ -143,23 +146,38 @@ func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
 		if not cell_seen(current_cell, view):
 			hide_now()
 			return
-		if (state != State.HOMING or not is_moving()) and _hide_retry <= 0.0:
-			_head_off_screen(view)
-	elif state == State.HOMING:
+		if state == State.HIDING:
+			# The hop in progress lands before the body starts to go.
+			if is_moving():
+				tick_movement(delta)
+			else:
+				_set_alpha(_alpha - delta / FADE_SECONDS)
+				if _alpha <= 0.0:
+					hide_now()
+			return
+		# A flight finishes first: home may be behind the player.
+		if state != State.FLEEING and (state != State.HOMING or not is_moving()) \
+				and _hide_retry <= 0.0:
+			if species.appearance == AnimalSpeciesData.Appearance.FADE:
+				_head_home()
+			else:
+				_head_off_screen(view)
+	elif state == State.HOMING or state == State.HIDING:
 		state = State.MOVING   # changed its mind; arrival makes it idle
 
+	if _alpha < 1.0 and state != State.HIDING:
+		_set_alpha(_alpha + delta / FADE_SECONDS)
+
 	_flee_cooldown -= delta
-	if state != State.FLEEING and state != State.HOMING and species.flee_distance > 0 \
-			and player_cell != Pathfinder.NO_CELL and _flee_cooldown <= 0.0:
-		var d: Vector2i = player_cell - current_cell
-		if absi(d.x) + absi(d.y) <= species.flee_distance:
-			# Cornered (nowhere farther to run) must not re-search every frame.
-			if not _flee_from(player_cell):
-				_flee_cooldown = 1.0
+	if state != State.FLEEING and state != State.HOMING and state != State.HIDING \
+			and _flee_cooldown <= 0.0 and _is_threat(player_cell, current_cell):
+		# Cornered (nowhere farther to run) must not re-search every frame.
+		if not _flee_from(player_cell):
+			_flee_cooldown = 1.0
 
 	tick_movement(delta)
 
-	if is_moving() or state == State.HOMING:
+	if is_moving() or state == State.HOMING or state == State.HIDING:
 		return
 	_idle_left -= delta
 	if _idle_left > 0.0:
@@ -172,8 +190,8 @@ func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
 
 
 func _on_arrived() -> void:
-	if state == State.HOMING:
-		return   # tick() hides it once off screen, or picks a new way out
+	if state == State.HOMING or state == State.HIDING:
+		return   # tick() takes it from here
 	if state == State.FLEEING:
 		walk_fps = _base_fps
 		# Catch its breath before anything else.
@@ -181,7 +199,26 @@ func _on_arrived() -> void:
 	state = State.IDLE
 
 
-## On screen and wanting in: walk home if home is out of view, else to the
+## Close enough for the player at `player_cell` to scare an animal on `cell`.
+func _is_threat(player_cell: Vector2i, cell: Vector2i) -> bool:
+	if species.flee_distance <= 0 or player_cell == Pathfinder.NO_CELL:
+		return false
+	var d: Vector2i = player_cell - cell
+	return absi(d.x) + absi(d.y) <= species.flee_distance
+
+
+## FADE, in view and wanting in: walk home and fade there, or fade on the spot
+## when it is home already or there is no way back.
+func _head_home() -> void:
+	walk_fps = _base_fps
+	if current_cell != home_cell and _go(home_cell):
+		state = State.HOMING
+	else:
+		stop()
+		state = State.HIDING
+
+
+## OFF_SCREEN, in view and wanting in: walk home if home is out of view, else to the
 ## cheapest-to-reach cell out of view. Nothing in reach: carry on as if out
 ## and try again in HIDE_RETRY seconds.
 func _head_off_screen(view: Rect2) -> void:
@@ -205,26 +242,28 @@ func _head_off_screen(view: Rect2) -> void:
 			state = State.IDLE
 
 
-## Out of its burrow, at home, out of view.
-func _emerge() -> void:
+## Out of its burrow, at home: from transparent when `seen`, at once when not.
+func _emerge(seen: bool) -> void:
 	place_at(home_cell)
 	state = State.IDLE
 	face(rng.randi_range(FACING_SW, FACING_NW))
 	_idle_left = rng.randf_range(species.idle_min, species.idle_max)
 	_hide_retry = 0.0
-	_set_shown(true)
+	_set_alpha(0.0 if seen else 1.0)
+	visible = true
 
 
 # The shadow is a sibling (GridWalker reparents it), so hiding the animal does
 # not hide it, and DayNightSceneController owns its `visible` and
 # `shadow_opacity` (it rewrites both with the sun). `shadow_color`'s alpha is
 # the one shadow property nothing else writes.
-func _set_shown(on: bool) -> void:
-	visible = on
+func _set_alpha(v: float) -> void:
+	_alpha = clampf(v, 0.0, 1.0)
+	visible = _alpha > 0.0
+	modulate.a = _alpha
 	if _shadow_material != null:
 		var c: Color = _shadow_color
-		if not on:
-			c.a = 0.0
+		c.a *= _alpha
 		_shadow_material.set_shader_parameter(&"shadow_color", c)
 
 

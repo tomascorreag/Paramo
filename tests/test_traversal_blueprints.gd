@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # The seam between the build verbs and TraversalPlacementController: every verb
 # has a blueprint, and a blueprint hands over structures in the shape their own
 # class expects. The placement rules are tested on Bridge, Ladder and Fence.
@@ -14,12 +16,8 @@ func before_each() -> void:
 	pf = Pathfinder.new()
 	pf._grid = TileGrid.new()  # no layers here, so rebuild() never makes one
 	add_child_autofree(pf)
-	_ground(LOW, 0)
-	_ground(HIGH, 2)
-
-
-func _ground(cell: Vector2i, alt: int) -> void:
-	pf._grid._test_put(cell, CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, alt, alt))
+	Grids.put_flat(pf._grid, LOW, 0)
+	Grids.put_flat(pf._grid, HIGH, 2)
 
 
 func _structures(blueprint: TraversalBlueprint, from: Vector2i, to: Vector2i) -> Array[Traversal]:

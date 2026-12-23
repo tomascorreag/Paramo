@@ -216,6 +216,81 @@ func _view_on(pf: Pathfinder, cell: Vector2i, half: Vector2) -> Rect2:
 	return Rect2(c - half, half * 2.0)
 
 
+func test_the_rabbit_fades() -> void:
+	assert_eq(CONEJO.appearance, AnimalSpeciesData.Appearance.FADE)
+
+
+func test_fading_animal_goes_home_and_fades_out_in_view() -> void:
+	var w := _world(12)
+	var a: Animal = w[0]
+	var view := _view_on(w[1], a.home_cell, Vector2(400, 200))   # whole world
+	a.place_at(a.home_cell + Vector2i(3, 0))
+	var last := 1.0
+	var partial := 0
+	for _i in 60 * 15:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0, view)
+		assert_lte(last - a.modulate.a, 0.05, "no pop")
+		last = a.modulate.a
+		if last > 0.0 and last < 1.0:
+			partial += 1
+			assert_false(a.is_moving(), "stands still while it fades")
+			assert_almost_eq(float(a._shadow_material.get_shader_parameter(&"shadow_color").a),
+					a._shadow_color.a * last, 0.001, "the shadow goes with it")
+		if not a.is_out():
+			break
+	assert_eq(a.state, Animal.State.HIDDEN)
+	assert_false(a.visible)
+	assert_eq(a.current_cell, a.home_cell)
+	assert_between(partial, 25, 32, "half a second at 60 Hz")
+
+
+func test_fading_animal_fades_in_at_home_in_view() -> void:
+	var w := _world(12)
+	var a: Animal = w[0]
+	var view := _view_on(w[1], a.home_cell, Vector2(400, 200))
+	a.hide_now()
+	a.tick(1.0 / 60.0, a.home_cell + Vector2i(1, 0), 1.0, view)
+	assert_eq(a.state, Animal.State.HIDDEN, "not with the player on the doorstep")
+	a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0, view)
+	assert_true(a.visible)
+	assert_lt(a.modulate.a, 0.05, "starts transparent")
+	for _i in 40:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0, view)
+	assert_almost_eq(a.modulate.a, 1.0, 0.0001)
+
+
+func test_a_fade_out_can_turn_back() -> void:
+	var w := _world(12)
+	var a: Animal = w[0]
+	var view := _view_on(w[1], a.home_cell, Vector2(400, 200))
+	for _i in 15:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 0.0, view)
+	assert_eq(a.state, Animal.State.HIDING)
+	for _i in 60:
+		a.tick(1.0 / 60.0, Pathfinder.NO_CELL, 1.0, view)
+	assert_true(a.is_out())
+	assert_almost_eq(a.modulate.a, 1.0, 0.0001)
+
+
+func test_abundance_scales_count_and_cap() -> void:
+	var g := _grid(10)
+	var list := [CONEJO] as Array[AnimalSpeciesData]
+	var expected := _W * _H / 100.0 * CONEJO.per_100_suitable_cells * 5.0
+	assert_gt(expected, float(CONEJO.max_per_map), "past the unscaled cap")
+	assert_between(FaunaSpawner.plan_homes(g, list, _rng(3), 5.0).size(),
+			int(floor(expected)), int(ceil(expected)))
+
+
+# --- OFF_SCREEN species: the conejo's body with the other setting ------------
+
+func _off_screen_world(size: int) -> Array:
+	var w := _world(size)
+	var data := CONEJO.duplicate() as AnimalSpeciesData
+	data.appearance = AnimalSpeciesData.Appearance.OFF_SCREEN
+	(w[0] as Animal).species = data
+	return w
+
+
 func test_unseen_animal_goes_in_where_it_stands() -> void:
 	var a: Animal = _world(12)[0]
 	for _i in 60 * 8:
@@ -227,7 +302,7 @@ func test_unseen_animal_goes_in_where_it_stands() -> void:
 
 
 func test_seen_animal_walks_out_of_view_before_it_goes_in() -> void:
-	var w := _world(30)
+	var w := _off_screen_world(30)
 	var a: Animal = w[0]
 	var pf: Pathfinder = w[1]
 	var view := _view_on(pf, a.home_cell, Vector2(80, 40))
@@ -244,7 +319,7 @@ func test_seen_animal_walks_out_of_view_before_it_goes_in() -> void:
 
 
 func test_hidden_animal_waits_while_its_home_is_on_screen() -> void:
-	var w := _world(30)
+	var w := _off_screen_world(30)
 	var a: Animal = w[0]
 	var pf: Pathfinder = w[1]
 	var view := _view_on(pf, a.home_cell, Vector2(80, 40))
@@ -260,7 +335,7 @@ func test_hidden_animal_waits_while_its_home_is_on_screen() -> void:
 
 
 func test_cornered_in_view_it_stays_out_rather_than_vanish() -> void:
-	var w := _world(8)
+	var w := _off_screen_world(8)
 	var a: Animal = w[0]
 	var pf: Pathfinder = w[1]
 	var view := _view_on(pf, a.home_cell, Vector2(400, 200))   # whole world

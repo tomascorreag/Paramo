@@ -88,6 +88,15 @@ extends JournalSection
 		_invalidate()
 		queue_redraw()
 
+## Fill `textures` and `entry_ids` from the species the player can sow
+## (ObjectRegistry.sowable), each at its mature stage, instead of from the scene.
+@export var lists_sowable_flora: bool = false:
+	set(value):
+		lists_sowable_flora = value
+		if value:
+			_list_flora()
+		notify_property_list_changed()
+
 ## The TileSet `tile_kinds` are cut out of. The journal's is base_tileset.tres,
 ## the same one StructureLayerManager paints structures into.
 @export var tileset: TileSet = null:
@@ -227,7 +236,7 @@ const LOCKED_ALPHA: float = 0.4
 
 # The run's FloraCodex, bound in _ready when `require_discovery` is on. Null =
 # no discovery system = draw everything.
-var _codex: Node = null
+var _codex: FloraCodex = null
 # Which entry ids the codex has recorded, or {} while nothing is bound. Guarded
 # by `_codex`, not by emptiness: an empty codex is a legitimate state (the run
 # has just started and the player has identified nothing), and it must hide every
@@ -277,11 +286,11 @@ func _ready() -> void:
 func _bind_codex() -> void:
 	if not is_inside_tree():
 		return
-	var codex: Node = get_tree().get_first_node_in_group(FloraCodex.GROUP)
+	var codex := get_tree().get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
 	if codex == null:
 		return
 	_codex = codex
-	codex.connect(&"discovered", _on_discovered)
+	codex.discovered.connect(_on_discovered)
 	_refresh_known()
 
 
@@ -292,7 +301,7 @@ func _on_discovered(_species: StringName) -> void:
 func _refresh_known() -> void:
 	_known = {}
 	if _codex != null and is_instance_valid(_codex):
-		for id: String in _codex.call(&"known_ids"):
+		for id: String in _codex.known_ids():
 			_known[StringName(id)] = true
 	_rebuild()
 
@@ -392,17 +401,24 @@ func _is_shown(authored: int) -> bool:
 	return id != &"" and _known.has(id)
 
 
+func _list_flora() -> void:
+	var art: Array[Texture2D] = []
+	var ids := PackedStringArray()
+	for plant: PlantObjectData in ObjectRegistry.sowable():
+		art.append(plant.variants.back())
+		ids.append(String(plant.id))
+	textures = art
+	entry_ids = ids
+
+
+# Contents that come from the registry must not be saved into the scene as well.
+func _validate_property(property: Dictionary) -> void:
+	if lists_sowable_flora and property["name"] in [&"textures", &"entry_ids"]:
+		property["usage"] = PROPERTY_USAGE_NONE
+
+
 func _invalidate() -> void:
 	_entries_dirty = true
-
-
-## Replaces the authored contents at runtime. Kept for a caller that wants to
-## swap the whole list; DISCOVERY does not go through here — it filters the
-## authored contents instead (see `require_discovery`), so the section keeps the
-## per-entry cell sizes and ids the scene authored.
-func set_known(kinds: PackedStringArray, texs: Array[Texture2D]) -> void:
-	tile_kinds = kinds
-	textures = texs
 
 
 # --- Shop state (JournalShopInput drives these) ------------------------------

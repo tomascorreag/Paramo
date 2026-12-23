@@ -38,11 +38,7 @@ func _initialize() -> void:
 		push_error("preview_camera_trap needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out = argv[i + 1].trim_suffix("/") + "/"
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
+	_out = ToolArgs.out_dir(_out)
 	DisplayServer.window_set_size(Vector2i(1920, 1080))
 	_map = load(SCENE).instantiate()
 	root.add_child(_map)
@@ -137,7 +133,7 @@ func _run() -> void:
 
 
 func _free_cell(ctl: Node) -> Vector2i:
-	var action: RefCounted = load("res://scripts/systems/actions/action_build_camera_trap.gd").new()
+	var action: RefCounted = load("res://scripts/systems/interaction/actions/action_build_camera_trap.gd").new()
 	action.unlock_id = &""
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 0),
 			Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:

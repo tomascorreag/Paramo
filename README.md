@@ -36,7 +36,7 @@ A run is playable end to end, from the title screen to the last season, on a mou
 
 **UI**
 - Field journal (Space): run calendar, season wheel, known-flora and known-works sets, the shop pages, tooltips, water readout
-- HUD with an equipped-item radial picker, pause menu with settings and fullscreen toggle, debug overlay (F3)
+- Pause menu with settings and fullscreen toggle, debug overlay (F3)
 - Full en-GB / es-CO localization, key-based, guarded by tests that measure both locales against the pixel budgets
 
 **Toolchain**

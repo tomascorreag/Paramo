@@ -10,7 +10,7 @@ extends Node2D
 # a character interleave correctly with the tile stack.
 #
 # BOTH characters in the game are built on this: Visitor and Player. The step
-# math used to be duplicated in scripts/player.gd, and the duplication was
+# math used to be duplicated in scripts/entities/player/player.gd, and the duplication was
 # already costing — the per-step world-position caching added for the crowd did
 # nothing for the player until Player was migrated onto this class. A fix to the
 # interpolation now lands once.

@@ -44,10 +44,9 @@ const DEFAULT_IN: String = "res://assets/sprites/characters/Visitor_1.png"
 
 
 func _initialize() -> void:
-	var args := _parse_args()
-	var src_path: String = args.get("in", DEFAULT_IN)
-	var out_path: String = args.get("out", _default_out(src_path))
-	var dry_run: bool = args.has("dry-run")
+	var src_path: String = ToolArgs.value("--in", DEFAULT_IN)
+	var out_path: String = ToolArgs.value("--out", _default_out(src_path))
+	var dry_run: bool = ToolArgs.has("--dry-run")
 
 	var img := Image.load_from_file(ProjectSettings.globalize_path(src_path))
 	if img == null:
@@ -134,23 +133,3 @@ static func _hex(c: Color) -> String:
 
 static func _default_out(src: String) -> String:
 	return src.get_basename() + "_general." + src.get_extension()
-
-
-## `--key value` pairs plus bare `--flag`s, from everything after `--`.
-static func _parse_args() -> Dictionary:
-	var out: Dictionary = {}
-	var raw := OS.get_cmdline_user_args()
-	var i := 0
-	while i < raw.size():
-		var a: String = raw[i]
-		if not a.begins_with("--"):
-			i += 1
-			continue
-		var key := a.substr(2)
-		if i + 1 < raw.size() and not raw[i + 1].begins_with("--"):
-			out[key] = raw[i + 1]
-			i += 2
-		else:
-			out[key] = true
-			i += 1
-	return out

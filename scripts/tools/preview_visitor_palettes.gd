@@ -62,14 +62,6 @@ const COLUMNS: int = 3
 const UPSCALE: int = 4
 
 const WINDOW_SIZE := Vector2i(960, 540)
-## A procedural map generates and PAINTS across many frames, rebuilding the
-## pathfinder graph as it goes, and VisitorSpawner treats a fresh TileGrid as
-## "the world was replaced" and sends its crowd home — correctly. So the tool
-## waits for the grid to stop changing rather than for a fixed frame count,
-## which is also what makes it work on a handcrafted map (settles immediately)
-## and on level1 (does not) with the same number.
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 ## Long enough for a spawned visitor to clear the entry cell and be walking, so
 ## the still shows a crowd in motion rather than a stack on one tile. Route
 ## noise and breathers need considerably longer to read — that is what --frames
@@ -98,8 +90,7 @@ var _frames: int = 0
 var _stage: int = 0
 var _map: Node
 var _walk_until: int = 0
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 ## Typed as Node, not VisitorSpawner, on purpose: a static reference would make
 ## visitor_spawner.gd a compile-time dependency of this file, and that script
 ## names the TimeManager / SeasonManager autoloads — which do not resolve while
@@ -114,30 +105,19 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size(): _out_dir = argv[i + 1]
-			"--variants":
-				if i + 1 < argv.size(): _variants = maxi(1, int(argv[i + 1]))
-			"--seed":
-				if i + 1 < argv.size(): _seed = int(argv[i + 1])
-			"--scene":
-				if i + 1 < argv.size(): _scene_path = argv[i + 1]
-			"--count":
-				if i + 1 < argv.size(): _count = maxi(1, int(argv[i + 1]))
-			"--frames":
-				if i + 1 < argv.size(): _walk_frames = maxi(1, int(argv[i + 1]))
-			"--groups":
-				_burst = false
-			"--trample":
-				if i + 1 < argv.size(): _trample = float(argv[i + 1])
-			"--world":
-				_world = true
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	if ToolArgs.has("--variants"):
+		_variants = maxi(1, int(ToolArgs.value("--variants", "")))
+	_seed = ToolArgs.value("--seed", _seed)
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	if ToolArgs.has("--count"):
+		_count = maxi(1, int(ToolArgs.value("--count", "")))
+	if ToolArgs.has("--frames"):
+		_walk_frames = maxi(1, int(ToolArgs.value("--frames", "")))
+	if ToolArgs.has("--groups"):
+		_burst = false
+	_trample = ToolArgs.value("--trample", _trample)
+	_world = ToolArgs.has("--world")
 
 	_palette = load(PALETTE) as VisitorPalette
 	if _palette == null:
@@ -168,13 +148,13 @@ func _process(_delta: float) -> bool:
 		return true
 
 	if _spawner == null:
-		if not _grid_settled():
+		if not _watch.settled(ToolStage.pathfinder(self)):
 			if _frames > 3000:
 				push_error("preview_visitor_palettes: the grid never settled.")
 				quit(1)
 				return true
 			return false
-		_strip_atmosphere()
+		ToolStage.strip_atmosphere(_map, false)
 		if not _start_crowd():
 			quit(1)
 			return true
@@ -189,8 +169,7 @@ func _process(_delta: float) -> bool:
 		_aim_at_crowd()
 		return false
 	_report_crowd()
-	var vp: Viewport = root.find_child("WorldViewport", true, false) as Viewport
-	_save((vp if vp != null else root).get_texture().get_image(), "world")
+	_save(root.get_texture().get_image(), "world")
 	quit(0)
 	return true
 
@@ -265,44 +244,6 @@ func _describe(choices: Array) -> String:
 # World
 # ----------------------------------------------------------------------------
 
-# Same atmospheric strip preview_fence.gd does, and for the same reason: the
-# night modulate and the fog tint every sprite on screen, which is exactly what
-# a tool for judging colour must not have happening.
-func _strip_atmosphere() -> void:
-	for path: String in [
-		"TitleIntro", "RainLayer", "PostProcessLayer", "HUD", "FireAuraLayer",
-		"PauseMenu", "FieldJournal", "BackgroundLayer",
-	]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-
-
-## True once the pathfinder has held the same TileGrid instance for
-## GRID_STABLE_FRAMES — i.e. generation and painting are done rebuilding it.
-func _grid_settled() -> bool:
-	var pf := root.get_tree().get_first_node_in_group(&"pathfinder")
-	if pf == null:
-		return false
-	var grid: Object = pf.call(&"grid")
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES
-
-
 func _start_crowd() -> bool:
 	_spawner = _map.find_child("VisitorSpawner", true, false)
 	if _spawner == null:
@@ -336,7 +277,7 @@ func _start_crowd() -> bool:
 
 
 func _report_crowd() -> void:
-	var live := _live_visitors()
+	var live := ToolStage.live_visitors(_map)
 	# The spawner's own gates, printed because an empty map has several possible
 	# causes and guessing between them wastes a run.
 	var seasons := root.get_node_or_null(^"/root/SeasonManager")
@@ -363,39 +304,19 @@ func _report_crowd() -> void:
 ## lerps toward its target over many frames and the capture would catch it in
 ## transit.
 func _aim_at_crowd() -> void:
-	var live := _live_visitors()
+	var live := ToolStage.live_visitors(_map)
 	if live.is_empty():
 		return
 	var mid := Vector2.ZERO
 	for v in live:
 		mid += v.global_position
 	mid /= float(live.size())
-	var cam := _find_camera(root)
+	var cam := ToolStage.current_camera(root)
 	if cam == null:
 		return
 	cam.position_smoothing_enabled = false
 	cam.make_current()
 	cam.global_position = mid
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null
-
-
-## Visitors are deliberately NOT in a group (ObjectPainter's regenerate sweep
-## frees group members under World), so they are found by type.
-func _live_visitors() -> Array[Visitor]:
-	var out: Array[Visitor] = []
-	for n in _map.find_children("*", "Node2D", true, false):
-		if n is Visitor:
-			out.append(n as Visitor)
-	return out
 
 
 # ----------------------------------------------------------------------------
@@ -406,11 +327,7 @@ func _live_visitors() -> Array[Visitor]:
 # to judge a two-tone ramp on — the shade rung is a handful of texels.
 func _save(img: Image, name: String) -> void:
 	img.save_png("%svisitors_%s.png" % [_out_dir, name])
-	var big := Image.create_empty(
-		img.get_width() * UPSCALE, img.get_height() * UPSCALE, false, img.get_format())
-	for y in big.get_height():
-		for x in big.get_width():
-			big.set_pixel(x, y, img.get_pixel(x / UPSCALE, y / UPSCALE))
+	var big := ToolShot.upscaled(img, UPSCALE)
 	big.save_png("%svisitors_%s@%dx.png" % [_out_dir, name, UPSCALE])
 	print("wrote visitors_%s.png (%dx%d) and its %dx upscale."
 			% [name, img.get_width(), img.get_height(), UPSCALE])

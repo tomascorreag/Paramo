@@ -60,17 +60,10 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--sheet":
-				if i + 1 < argv.size(): _sheet_path = argv[i + 1]
-			"--variants":
-				if i + 1 < argv.size(): _variants = int(argv[i + 1])
-			"--seed":
-				if i + 1 < argv.size(): _seed = int(argv[i + 1])
-			"--verbose":
-				_verbose = true
+	_sheet_path = ToolArgs.value("--sheet", _sheet_path)
+	_variants = ToolArgs.value("--variants", _variants)
+	_seed = ToolArgs.value("--seed", _seed)
+	_verbose = ToolArgs.has("--verbose")
 
 	if current_scene != null:
 		current_scene.queue_free()

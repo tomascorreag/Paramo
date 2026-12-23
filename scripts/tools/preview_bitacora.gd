@@ -76,49 +76,28 @@ func _initialize() -> void:
 		push_error("preview_bitacora needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size():
-					_out_dir = argv[i + 1]
-			"--locale":
-				if i + 1 < argv.size():
-					_locale = argv[i + 1]
-			"--species":
-				if i + 1 < argv.size():
-					_species = argv[i + 1].split(",", false)
-			"--known":
-				_install_codex = true
-				if i + 1 < argv.size() and not argv[i + 1].begins_with("--"):
-					_known = argv[i + 1].split(",", false)
-			"--shop":
-				if i + 1 < argv.size():
-					_shop_tokens = maxf(0.0, float(argv[i + 1]))
-			"--hires":
-				_hires = true
-			"--tab":
-				_tab = true
-			"--corner":
-				if i + 1 < argv.size():
-					_corner = argv[i + 1].to_lower()
-			"--title-font":
-				if i + 1 < argv.size():
-					_title_font = _load_pixel_ttf(argv[i + 1], 0)
-			"--title-size":
-				if i + 1 < argv.size():
-					_title_size = int(argv[i + 1])
-			"--body-font":
-				if i + 1 < argv.size():
-					_body_font_path = argv[i + 1]
-			"--body-size":
-				if i + 1 < argv.size():
-					_body_size = int(argv[i + 1])
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_locale = ToolArgs.value("--locale", _locale)
+	if ToolArgs.has("--species"):
+		_species = ToolArgs.value("--species", "").split(",", false)
+	if ToolArgs.has("--known"):
+		_install_codex = true
+		var known: String = ToolArgs.value("--known", "")
+		if not known.begins_with("--"):
+			_known = known.split(",", false)
+	if ToolArgs.has("--shop"):
+		_shop_tokens = maxf(0.0, float(ToolArgs.value("--shop", "")))
+	_hires = ToolArgs.has("--hires")
+	_tab = ToolArgs.has("--tab")
+	if ToolArgs.has("--corner"):
+		_corner = ToolArgs.value("--corner", "").to_lower()
+	if ToolArgs.has("--title-font"):
+		_title_font = _load_pixel_ttf(ToolArgs.value("--title-font", ""), 0)
+	_title_size = ToolArgs.value("--title-size", _title_size)
+	_body_font_path = ToolArgs.value("--body-font", _body_font_path)
+	_body_size = ToolArgs.value("--body-size", _body_size)
 	if not _body_font_path.is_empty():
 		_body_font = _load_pixel_ttf(_body_font_path, maxi(_body_size, 8))
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -134,7 +113,6 @@ func _initialize() -> void:
 	bg.color = BG
 	bg_layer.add_child(bg)
 
-	_install_autoloads()
 	_install_shop()
 	_install_known()
 
@@ -206,34 +184,10 @@ func _apply_fonts(j: CanvasLayer) -> void:
 			plate.font = _body_font
 
 
-func _install_autoloads() -> void:
-	var order: Array[Array] = [
-		["DisplayManager", "res://scripts/systems/display_manager.gd"],
-		["TimeManager", "res://scripts/systems/time_manager.gd"],
-		["Debug", "res://scripts/systems/debug.gd"],
-		["FireManager", "res://scripts/systems/fire_manager.gd"],
-		["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-		["SeasonManager", "res://scripts/systems/season_manager.gd"],
-		["DayLog", "res://scripts/systems/day_log.gd"],
-	]
-	for entry in order:
-		var name_: String = entry[0]
-		if root.has_node(NodePath(name_)):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_warning("autoload %s: could not load %s" % [name_, entry[1]])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = name_
-		root.add_child(node)
-
-
 func _install_shop() -> void:
 	if _shop_tokens < 0.0:
 		return
-	var scr := load("res://scripts/systems/unlock_state.gd") as Script
+	var scr := load("res://scripts/systems/economy/unlock_state.gd") as Script
 	if scr == null:
 		return
 	var node := Node.new()
@@ -245,7 +199,7 @@ func _install_shop() -> void:
 func _install_known() -> void:
 	if not _install_codex:
 		return
-	var scr := load("res://scripts/systems/flora_codex.gd") as Script
+	var scr := load("res://scripts/systems/ecology/flora_codex.gd") as Script
 	if scr == null:
 		return
 	var node := Node.new()
@@ -295,23 +249,15 @@ func _lift_corner(journal: CanvasLayer) -> void:
 	corners.call(&"hover", Rect2(rects[idx]).get_center())
 
 
-func _open_instantly(journal: CanvasLayer) -> void:
-	journal.visible = true
-	var book := journal.get_node("Book") as Control
-	book.offset_top = 0.0
-	book.offset_bottom = 0.0
-	(journal.get_node("Dim") as ColorRect).modulate.a = 0.0
-
-
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 1:
 		_apply_locale()
 		if _shop_tokens >= 0.0 and root.has_node(^"ResourceLedger"):
 			root.get_node(^"ResourceLedger").call(&"set_amount", &"tokens", _shop_tokens)
-		_open_instantly(_journal)
+		ToolStage.open_journal(_journal)
 		if _journal_hires != null:
-			_open_instantly(_journal_hires)
+			ToolStage.open_journal(_journal_hires)
 			# Under a scaled CanvasLayer the full-rect Book still anchors to the
 			# 4x viewport, which would put the centred art off-screen; in the
 			# game DisplayManager shrinks the logical viewport instead. Pin the
@@ -367,10 +313,7 @@ func _capture(name_: String) -> void:
 	var suffix: String = ("_" + _locale) if not _locale.is_empty() else ""
 	var img := _vp.get_texture().get_image()
 	img.save_png(_out_dir + "bitacora_%s%s.png" % [name_, suffix])
-	var big := img.duplicate() as Image
-	big.resize(img.get_width() * PIXEL_SCALE, img.get_height() * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	big.save_png(_out_dir + "bitacora_%s%s_%dx.png" % [name_, suffix, PIXEL_SCALE])
+	ToolShot.upscaled(img, PIXEL_SCALE).save_png(_out_dir + "bitacora_%s%s_%dx.png" % [name_, suffix, PIXEL_SCALE])
 	if _vp_hires != null:
 		_vp_hires.get_texture().get_image().save_png(
 			_out_dir + "bitacora_%s%s_hires.png" % [name_, suffix])

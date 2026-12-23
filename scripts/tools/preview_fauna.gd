@@ -10,11 +10,13 @@ extends SceneTree
 #   fauna_wide.png   camera on the first animal, everything around it
 #   fauna_strip.png  that animal hopping one cell in each of the four
 #                    directions, one crop per rendered animation frame, upscaled
+#   fauna_fade.png   that animal fading out where it stands (FADE species)
 #
 # Needs a rendering context (no --headless):
 #   godot --path . --script res://scripts/tools/preview_fauna.gd -- --out preview_out/fauna
 #
-# Exit 1 when no animal spawned or the strip never changed frame.
+# Exit 1 when no animal spawned, the strip never changed frame, or an animal
+# popped in or out in view.
 #
 # ============================================================================
 
@@ -33,6 +35,8 @@ var _last_region := Rect2()
 var _dirs: Array[Vector2i] = []
 var _settle: int = 0
 var _view := Vector2.INF
+var _fade: Array[Image] = []
+var _pops: int = 0
 
 
 func _initialize() -> void:
@@ -40,13 +44,7 @@ func _initialize() -> void:
 		push_error("preview_fauna needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out = argv[i + 1]
-	if not _out.ends_with("/"):
-		_out += "/"
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
+	_out = ToolArgs.out_dir(_out)
 	DisplayServer.window_set_size(Vector2i(1440, 810))
 	if current_scene != null:
 		current_scene.queue_free()
@@ -65,7 +63,7 @@ func _process(_delta: float) -> bool:
 					quit(1)
 					return true
 				return false
-			_strip_atmosphere()
+			ToolStage.strip_atmosphere(_map, false)
 			var live: Array = spawner.call(&"live")
 			print("%d animal(s):" % live.size())
 			for a in live:
@@ -87,7 +85,7 @@ func _process(_delta: float) -> bool:
 				if a.is_out() and a.modulate.a >= 1.0:
 					_animal = a
 					break
-			_cam = _find_camera(root)
+			_cam = ToolStage.current_camera(root)
 			_cam.position_smoothing_enabled = false
 			_aim()
 			_phase = 1
@@ -108,8 +106,9 @@ func _process(_delta: float) -> bool:
 		2:
 			if not _animal.is_moving():
 				if _dirs.is_empty():
-					_finish()
-					return true
+					_animal.set(&"home_cell", _animal.current_cell)
+					_phase = 3
+					return false
 				var d: Vector2i = _dirs.pop_front()
 				_animal.follow_path([_animal.current_cell + d] as Array[Vector2i])
 			_animal.tick_movement(1.0 / 60.0)
@@ -121,6 +120,15 @@ func _process(_delta: float) -> bool:
 				_settle = _frames + 1
 			if _frames == _settle:
 				_strip.append(_crop(_grab_world()))
+			return false
+		3:
+			# An activity of -1 is below any threshold: it wants in.
+			_animal.call(&"tick", 1.0 / 60.0, Pathfinder.NO_CELL, -1.0,
+					Rect2(_view - Vector2(500, 500), Vector2(1000, 1000)))
+			_fade.append(_crop(_grab_world()))
+			if not _animal.call(&"is_out") or _fade.size() >= 48:
+				_finish()
+				return true
 			return false
 	return false
 
@@ -138,9 +146,13 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 	var best := -1
 	# Look at one rabbit's home for the whole sweep, so the in-view rules are
 	# actually exercised (the player's camera rarely has a burrow in frame).
+	# The keenest one: a rabbit with a high threshold may never come out.
 	# The loop runs no engine frames, so no camera rewrites this meanwhile.
 	var pf := root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
 	var watched: Animal = live[0]
+	for a: Animal in live:
+		if a.activity_threshold < watched.activity_threshold:
+			watched = a
 	var hw: Vector2 = pf.cell_to_world(watched.home_cell)
 	hw.y -= pf.altitude_center(watched.home_cell) * Pathfinder.HALF_STEP_PX
 	var saved_xf: Transform2D = root.canvas_transform
@@ -149,14 +161,17 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 	var flips_seen := 0
 	var seen_frames := 0
 	var was: Array[bool] = []
+	var alpha: Array[float] = []
 	for a in live:
 		was.append(a.visible)
+		alpha.append(a.modulate.a)
 	for h in 24:
 		clock.call(&"set_time", (h + 0.5) / 24.0)
 		var out := 0
 		for _i in 20 * 60:
 			spawner.call(&"tick", 1.0 / 60.0)
-			# Every appearance and disappearance must happen out of view.
+			# In view, an OFF_SCREEN species never comes or goes and a FADE one
+			# never jumps in opacity.
 			var view: Rect2 = spawner.call(&"view_rect")
 			for k in live.size():
 				var a: Animal = live[k]
@@ -167,6 +182,10 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 					flips += 1
 					if a.cell_seen(a.current_cell, view):
 						flips_seen += 1
+						if a.species.appearance == AnimalSpeciesData.Appearance.OFF_SCREEN \
+								or absf(a.modulate.a - alpha[k]) > 0.05:
+							_pops += 1
+				alpha[k] = a.modulate.a
 		for a in live:
 			if a.is_out():
 				out += 1
@@ -176,10 +195,10 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 			best_hour = h
 	print(row)
 	root.canvas_transform = saved_xf
-	print("appear/vanish: %d, of them in view: %d; animal-frames in view: %d (watching %s)"
-			% [flips, flips_seen, seen_frames, watched.home_cell])
-	if flips_seen > 0:
-		push_error("preview_fauna: an animal appeared or vanished on screen.")
+	print("appear/vanish: %d, in view: %d, popped in view: %d; animal-frames in view: %d (watching %s)"
+			% [flips, flips_seen, _pops, seen_frames, watched.home_cell])
+	if _pops > 0:
+		push_error("preview_fauna: an animal popped in or out on screen.")
 	clock.call(&"set_time", (best_hour + 0.5) / 24.0)
 	for _i in 20 * 60:
 		spawner.call(&"tick", 1.0 / 60.0)
@@ -213,16 +232,20 @@ func _finish() -> void:
 		push_error("preview_fauna: the strip has %d frame(s)." % _strip.size())
 		quit(1)
 		return
-	var w := CROP.x
-	var cols: int = mini(_strip.size(), 12)
-	var rows: int = int(ceil(float(_strip.size()) / cols))
-	var sheet := Image.create_empty(cols * w, rows * CROP.y, false, Image.FORMAT_RGBA8)
-	for i in _strip.size():
-		sheet.blit_rect(_strip[i], Rect2i(Vector2i.ZERO, CROP),
-				Vector2i((i % cols) * w, (i / cols) * CROP.y))
-	_save(sheet, "strip")
-	print("strip: %d frames" % _strip.size())
-	quit(0)
+	_save(_sheet(_strip), "strip")
+	_save(_sheet(_fade), "fade")
+	print("strip: %d frames, fade: %d" % [_strip.size(), _fade.size()])
+	quit(1 if _pops > 0 else 0)
+
+
+func _sheet(crops: Array[Image]) -> Image:
+	var cols: int = mini(crops.size(), 12)
+	var rows: int = int(ceil(float(crops.size()) / cols))
+	var sheet := Image.create_empty(cols * CROP.x, rows * CROP.y, false, Image.FORMAT_RGBA8)
+	for i in crops.size():
+		sheet.blit_rect(crops[i], Rect2i(Vector2i.ZERO, CROP),
+				Vector2i((i % cols) * CROP.x, (i / cols) * CROP.y))
+	return sheet
 
 
 func _aim() -> void:
@@ -254,34 +277,5 @@ func _crop(img: Image) -> Image:
 
 func _save(img: Image, name: String) -> void:
 	var path := ProjectSettings.globalize_path("%sfauna_%s.png" % [_out, name])
-	var big := img.duplicate() as Image
-	if name == "strip":
-		big.resize(img.get_width() * UPSCALE, img.get_height() * UPSCALE, Image.INTERPOLATE_NEAREST)
-	big.save_png(path)
+	(ToolShot.upscaled(img, UPSCALE) if name != "wide" else img).save_png(path)
 	print("wrote %s" % path)
-
-
-func _strip_atmosphere() -> void:
-	for path: String in ["TitleIntro", "RainLayer", "PostProcessLayer", "HUD",
-			"FireAuraLayer", "PauseMenu", "FieldJournal", "BackgroundLayer"]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null

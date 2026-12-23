@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://duoo3w6lonnh1" path="res://assets/sprites/flora/photos/espeletia_hartwegiana.png" id="photo"]
 [ext_resource type="Texture2D" uid="uid://bq63i07nwpiak" path="res://assets/sprites/flora/photos/espeletia_hartwegiana_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmca0yyehmrfb" path="res://resources/materials/wind_hartwegiana.tres" id="wind"]
+[ext_resource type="Texture2D" uid="uid://bl76b62qb7xnk" path="res://assets/sprites/UX/icons/espeletia_hartwegiana.tres" id="sow_icon"]
 
 [resource]
 script = ExtResource("1")
@@ -15,6 +16,8 @@ growth_chance = 0.01
 water_affinity = 0.005
 trample_resistance = 3.0
 wind_material = ExtResource("wind")
+sow_icon = ExtResource("sow_icon")
+build_hint_key = &"TUTORIAL_BUILD_ESPELETIA_HARTWEGIANA"
 scientific_name = "Espeletia hartwegiana"
 family = "asteraceae"
 height_m = 4.0

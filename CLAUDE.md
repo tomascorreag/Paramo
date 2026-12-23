@@ -35,6 +35,8 @@ $G --path . --headless --export-release "Web"            # -> docs/index.html
 
 ### Tools (`scripts/tools/`, detail in `dev-notes/`)
 
+A new tool takes its arguments, map setup and screenshots from `scripts/tools/lib/` (`ToolArgs`, `ToolStage`, `ToolShot`).
+
 | Tool | Purpose | Notes |
 |---|---|---|
 | `verify_terrain_invariants.gd` | Scenario × seed sweep of grid invariants. **Run after touching `terrain_*.gd`.** | [terrain](dev-notes/terrain.md) |
@@ -89,7 +91,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 - Plant sway is `wind.gdshader` itself. Per-fragment noise is the effect; per-plant sampling reads as teleporting. Only the alpha-probe mask differs per material (plants `dirt 0 / ramp 2`). Five species sway, one material each, +0 draw calls, under the web noise floor.
 - `round()` puts a floor of ~0.6× under any sway strength; usable range 0.6×–1.2×. Scale in the strengths, and every sway material must be in `DayNightSceneController.wind_materials` or it ignores the day's wind.
 - Verify that a shader's pixels actually move; the first sway shipped static and passed every other check. Drive `WorldClock`, not the uniform, and count texels redrawn, not edge travel. Framebuffer read-back is in physical pixels.
-- `SpawnFlash`: a planted/built thing arrives by 4×4 Bayer dither, flashes white by fade, a first-identified plant snaps to gold inside a `DiscoveryBurst` (glow, ring, sparks; the glow is the camera trap's `FlashGlow`). Plants flash in a per-plant duplicate of their sway material. A structure overlay must add the layer's origin plus the tile's `y_sort_origin` to its own y or it draws behind the tile. A fence run flashes after the whole run is down.
+- `SpawnFlash`: a planted/built thing arrives by 4×4 Bayer dither, flashes white by fade, an identified plant gets a camera flash and shutter sound after a short delay (the camera trap's `FlashGlow` around it, the plant itself white for longer than the light), weaker if the species is already known. Plants flash in a per-plant duplicate of their sway material. A structure overlay must add the layer's origin plus the tile's `y_sort_origin` to its own y or it draws behind the tile. A fence run flashes after the whole run is down.
 - `MAX_CONCURRENT_BURNING` is not a ceiling; spread bypasses `can_ignite`.
 - A shader that moves its quad away from the node (the shadow's `visual_y_offset` altitude lift) needs a custom cull rect, or Godot culls it by the unmoved rect: high-terrace shadows vanished. `ShadowCull` sets it for plants, rocks and walkers; anything new drawn with `shadow_oval.gdshader` must call it too ([cinematics](dev-notes/cinematics.md)).
 
@@ -104,7 +106,7 @@ One line each; the measurement and the rejected alternatives are in the linked n
 
 **Fauna** ([fauna](dev-notes/fauna.md))
 - Presentation only: animals trample and eat nothing and are not in the sim. `FaunaSpawner` plans homes on `objects_planned` (own rng stream, never the object stream) and spawns on `generation_finished`; abundance is `AnimalSpeciesData` × `EcosystemProfile.fauna_scale`.
-- Activity is per species: hour keyframes per wet/dry season × a rain multiplier = the fraction out; each animal has a fixed threshold. Animals appear and vanish only outside the camera's view (`FaunaSpawner.view_rect`): no burrow art, so one going in on screen walks out of view first, and one whose home is on screen waits to come out. The conejo's curves are from one camera-trap paper on *S. andinus* near Quito; rain defaults to ×0.75 for every species; the conejo's ×0.3 follows one cottontail study where rain "drastically reduced activity" (direction sourced, value a design choice).
+- Activity is per species: hour keyframes per wet/dry season × a rain multiplier = the fraction out; each animal has a fixed threshold. In view, `AnimalSpeciesData.appearance` decides how one comes and goes: `FADE` (small animals, the conejo) fades at its home, `OFF_SCREEN` (large ones) only does so outside the frame. `FaunaSpawner.abundance_scale` is a testing knob, 1 to ship. The conejo's curves are from one camera-trap paper on *S. andinus* near Quito; rain defaults to ×0.75 for every species; the conejo's ×0.3 follows one cottontail study where rain "drastically reduced activity" (direction sourced, value a design choice).
 - `CameraTrap` photographs animals within 3 cells, one picture per visit; `CameraTrapViewer` shows them. Photographs are real, openly licensed and credited on screen (CC BY requires it), listed per species in `AnimalSpeciesData.trap_photos`; the conejo has the only open one found. Anything drawn to be seen at night must be unshaded, or `CanvasModulate` dims it.
 - A sheet drawn travelling is baked to root motion: the art plays around a fixed root, `MotionSheetWalker` moves the root by the baked per-frame travel, so the drawn pixel is the artist's. A step ends on whole cycles, not distance (a hop's last frame is already landed); a cell must be a whole number of cycles.
 
@@ -144,14 +146,17 @@ One line each; the measurement and the rejected alternatives are in the linked n
 
 ## Architecture
 
-Data-driven where it can be: new seasons, ecosystems and day/night looks are new `.tres`, not new code. A new species also needs edits in five files for now ([codebase-review](dev-notes/codebase-review.md), stage 2.1).
+Data-driven where it can be: new seasons, ecosystems and day/night looks are new `.tres`, not new code. A new species is a `.tres` in `resources/objects/` (its Shop group holds icon, price, water cost and tutorial key), one line in `ObjectRegistry.ALL` and an entry in the ecosystems that grow it. Registry order feeds the object rng: append, never reorder.
 
 **Autoloads** (`project.godot`): `DisplayManager` (integer upscale), `TimeManager` (day/night clock), `WorldClock` (pausable shader time), `Debug`, `FireManager` (ignition, spread, burn), `ResourceLedger` (single accountant for water and tokens, tagged by source), `SeasonManager` (the run's spine: season clock, run phase, seasons roll straight over, no planning phase), `DayLog`, `LocaleManager`. Autoloads cannot carry `class_name`.
 
-**Scene-scoped systems** (`scripts/systems/`): `TileGrid` + `TerrainGenerator` / `TerrainPainter` / `ObjectPainter` (procedural mountain), `Pathfinder` + `ClickToMoveController`, `TileInteractionController` + `ActionRegistry` / `actions/*` (the verbs: plant, build, remove, inspect, extinguish), `StructureLayerManager` / `StructurePlacer` / `TraversalPlacementController`, `UnlockState` + `FloraCodex` (shop and discovery), `RegrowthManager` (one vegetation value per cell), `WaterCycle` / `WeatherModel` / `ClimateController`, `VisitorFlow` (the economy) + `VisitorSpawner` (the bodies), `FaunaSpawner` (animals), `RunController` (starts the run after generation).
+**Scene-scoped systems** (`scripts/systems/` by area: `world/`, `interaction/`, `ecology/`, `climate/`, `economy/`, `run/`, `app/`, `voice/`): `TileGrid` + `TerrainGenerator` / `TerrainPainter` / `ObjectPainter` (procedural mountain), `Pathfinder` + `ClickToMoveController`, `TileInteractionController` + `ActionRegistry` / `actions/*` (the verbs: plant, build, remove, inspect, extinguish), `StructureLayerManager` / `StructurePlacer` / `TraversalPlacementController`, `UnlockState` + `FloraCodex` (shop and discovery), `RegrowthManager` (one vegetation value per cell), `WaterCycle` / `WeatherModel` / `ClimateController`, `VisitorFlow` (the economy) + `VisitorSpawner` (the bodies), `FaunaSpawner` (animals), `RunController` (starts the run after generation).
 
 **Where shared behaviour lives.** Extend these rather than copying a neighbour:
 - Anything standing on a cell is a `WorldOccupant` (claims its cells, re-claims on `grid_rebuilt`, releases on exit). One-cell props (plants, rocks, camera traps) are `CellProp`, which adds the altitude lift and the y-sorted shadow; structures are `Traversal`.
+- What feet and fire do to an occupant are `WorldOccupant` virtuals (`trample`, `apply_burn_material`, …), called on the type; never `has_method`.
+- Placing objects and picking the spawn go through `ObjectPainter.begin_populate` (with `SpawnPicker`), in `ProceduralWorld` and `SimWorld` alike: the order of its rng draws is what keeps them the same map per seed.
+- What every visitor shares is `VisitorProfile` (`resources/characters/visitor_profile.tres`); a sim knob on it is `"profile:prop"`.
 - A new structure is a `Traversal` subclass, a `TraversalBlueprint` (`scripts/traversals/*_blueprint.gd`: rules, ghost tiles, price span, nodes to build), a line in `TraversalPlacementController._blueprints` and one in `TileInteractionController._all_actions`. The controller never branches on the kind.
 - Verbs: `ActionBuildTraversal` and `ActionRemove` take their kind as arguments; `reaches_own_cell` is the range rule. `TileInteractionController.remove_at` takes down whatever is on a cell. `TileGrid.gives_way` / `held_cells` answer "may this be built on": building clears any plant, planting only ground cover.
 - Grid geometry: `TileGrid.chebyshev`, `TileGrid.block_around`, `DiamondCompass.FACE_DIRS`. Mouse to world: `Pathfinder.screen_to_world`.
@@ -165,13 +170,14 @@ The GDD's fog-of-war, monitoring stations, three-resource economy, threat spawne
 ### Godot patterns
 
 - Scenes are the composition unit (≈ prefabs, but full node trees with scripts). Resources (`.tres`) for all config (≈ ScriptableObjects). Signals between systems (≈ C# events). `class_name` so nothing needs `preload`.
-- Static typing everywhere. `@export` for inspector values, `@onready` for node refs. `snake_case` / `PascalCase` / `UPPER_SNAKE` per the GDScript style guide.
+- Static typing everywhere, enforced: `unsafe_method_access` and `unsafe_property_access` are errors in shipped scripts (tests, `scripts/tools/` and `scripts/debug/` are exempt). A class that names an autoload cannot be named by a `--script` tool, which compiles before those names exist; load it at runtime there. `@export` for inspector values, `@onready` for node refs. `snake_case` / `PascalCase` / `UPPER_SNAKE` per the GDScript style guide.
 
 ### Project structure
 
 ```
 scenes/    entities/ maps/ objects/ templates/ tools/ traversals/ ui/ vfx/
-scripts/   systems/ (+actions/) data/ ui/ (+core/) tools/ (+sim/) debug/
+scripts/   systems/ (by area, see Architecture) entities/ (+player/) objects/ traversals/ data/ ui/ (+core/)
+           vfx/ cinematics/ tools/ (+lib/, sim/) debug/
 resources/ objects/ ecosystems/ seasons/ day_night/ terrain/ tiles/ materials/ ui/ audio/ characters/
 assets/    sprites/ (incl. UX/icons/, flora/photos/) audio/ fonts/ shaders/ palettes/ translations/
 tests/     GUT (test_*.gd)      dev-notes/  findings      design/  GDD, roadmap, flora
@@ -183,7 +189,7 @@ tests/     GUT (test_*.gd)      dev-notes/  findings      design/  GDD, roadmap,
 
 ### Display: one integer upscale at window resolution
 
-`DisplayManager` is the whole display boundary. There is no game-wide SubViewport (only the rain has a logical-resolution one, `RainLayer`); the window rasterizes everything else at its own resolution under CANVAS_ITEMS stretch, and the manager locks the scale to an integer N (1080p → 4×, 2160p → 8×) by setting `content_scale_size = window_size / N` on every resize. 480×270 is only the design reference used to pick N. Consequences: fill scales with the window (1440×810 is 1.17M fragments per fullscreen pass, not 130k); `content_scale_factor` is inert; the low-res SubViewport work is on another branch and its symbols don't resolve here.
+`DisplayManager` is the whole display boundary. There is no game-wide SubViewport (only the rain has a logical-resolution one, `RainLayer`); the window rasterizes everything else at its own resolution under CANVAS_ITEMS stretch, and the manager locks the scale to an integer N (1080p → 4×, 2160p → 8×) by setting `content_scale_size = window_size / N` on every resize. 480×270 is only the design reference used to pick N. Consequences: fill scales with the window (1440×810 is 1.17M fragments per fullscreen pass, not 130k); `content_scale_factor` is inert.
 
 ## Colour palette
 
@@ -197,7 +203,7 @@ Every RGB value authored in this project (styleboxes, shader globals, `ColorRect
 
 **Three ways to build UI:** scene-authored `.tscn` for static layouts (`hud`, `title_intro`, `pause_menu`); code-built for data-driven or animated UI (`radial_menu.gd`, `loading_overlay.gd`); `Node2D` overlays for world space (`ux_overlay.gd`).
 
-**Styling:** `resources/ui/paramo_theme.tres` is the global theme (Tiny5 font, pixel-art `Button` / `Panel` / `HSlider` / `ProgressBar` / `Label`), backed by `resources/ui/styleboxes/*.tres` (`solid_*` fills, `frame_*` outlines, white masks tinted by `modulate_color`). Framed panels are a `Panel` fill plus a `frame_border` child (`scenes/ui/components/framed_panel.tscn`). `scripts/ui/core/`: `Palette`, `PixelUI` (runtime styleboxes for state-driven UI), `UILayers` (every `CanvasLayer.layer`; `.tscn` values must match, `tests/test_ui_layers.gd` guards it). No UI base classes, no `UIManager`; cross-system UI wiring uses groups.
+**Styling:** `resources/ui/paramo_theme.tres` is the global theme (Tiny5 font, pixel-art `Button` / `Panel` / `HSlider` / `ProgressBar` / `Label`), backed by `resources/ui/styleboxes/*.tres` (`solid_*` fills, `frame_*` outlines, white masks tinted by `modulate_color`). Framed panels are a `Panel` fill plus a `frame_border` child, as in `scenes/ui/pause_menu.tscn`. `scripts/ui/core/`: `Palette`, `PixelUI` (runtime styleboxes for state-driven UI), `UILayers` (every `CanvasLayer.layer`; `.tscn` values must match, `tests/test_ui_layers.gd` guards it). No UI base classes, no `UIManager`; cross-system UI wiring uses groups.
 
 **Icons:** every glyph is a `.tres` under `assets/sprites/UX/icons/` (`AtlasTexture` static, `AnimatedTexture` animated, one file per shared glyph), named by the glyph not the action. Consumers take a `Texture2D`; no `Rect2` regions at the call site. `AnimatedTexture.current_frame` is shared by reference: lockstep playback unless `.duplicate()`d.
 
@@ -212,7 +218,7 @@ Live at https://tomascorreag.github.io/Paramo/. Single-threaded, Compatibility (
 - PWA on, `ensure_cross_origin_isolation_headers = false`. Nothing cross-origin is fetched any more; keep it off.
 - Godot's generated service worker can run one build's `index.js` against another's `index.wasm` for a returning player ("missing Wasm export", stuck at a full progress bar). CI patches it (`patch_service_worker.gd`, fails the deploy if the file changes shape), and a guard in `head_include` resets the cache and reloads once on that error. Never add `skipWaiting()`. Detail and measurements in [web-engine](dev-notes/web-engine.md).
 - Every texture imports Lossless except the bitácora photographs. VRAM compression flags are inert.
-- `exclude_filter` drops GUT, tests, screenshots, `assets/audio_all/`, and every output directory that sits under `res://` (`docs/`, `build/`, `preview_out/`, `sim_out/`, …). Godot imports what a tool writes under `res://` whether git tracks it or not, so a new output dir needs a line here as well as in `.gitignore`. It also drops `scripts/tools/*` and the three test scenes: nothing the game loads may live in `scripts/tools/` (the runtime scripts that used to sit there moved to `systems/`, `objects/` and `debug/`), or the web build fails to load it.
+- `exclude_filter` drops GUT, tests, screenshots, `assets/audio_all/`, and every output directory that sits under `res://` (`docs/`, `build/`, `preview_out/`, `sim_out/`, …). Godot imports what a tool writes under `res://` whether git tracks it or not, so a new output dir needs a line here as well as in `.gitignore`. Unused reference art (base tiles, source character sheets) is listed there file by file: remove a file's entry before the game uses it. It also drops `scripts/tools/*` and the three test scenes: nothing the game loads may live in `scripts/tools/` (the runtime scripts that used to sit there moved to `systems/`, `objects/` and `debug/`), or the web build fails to load it.
 - Do not audit the pck with `strings`; `uid_cache.bin` names every path in the project. The authoritative list is `--export-release ... | grep 'Storing File:'`.
 - Test shaders on web after changes; WebGL2 renders noise differently.
 

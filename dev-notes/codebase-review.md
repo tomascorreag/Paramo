@@ -20,8 +20,9 @@ what they claimed to (stage 0), and the refactors below rely on them.
 ## Decisions, 2026-12-22
 
 - The engine is Godot 4.8 from here on.
-- Right-click in a radial submenu goes back a level (stage 1).
+- Right-click in a radial submenu goes back a level (done, stage 1).
 - The HUD minimap and item picker can be deleted (stage 5).
+- The low-res SubViewport branch will not be merged, so it does not hold up stage 4.
 
 ## Stage 0: make the checks trustworthy (done 2026-12-22)
 
@@ -69,77 +70,74 @@ copies (460 grids, 0 failures); tests restore `SeasonManager` and `TimeManager` 
 `tests/fixtures/season_snapshot.gd`; `test_export_exclusions` reads the real
 `exclude_filter`; `run_gut.sh` imports before it tests.
 
-## Stage 1: bugs
+## Stage 1: bugs (done 2026-12-22)
 
-| Bug | Where | Status | Fix |
-|---|---|---|---|
-| Reachable set is never cached, though its comments say it is: ~800 us per new anchor, ~1 us once fixed. GUT results unchanged, 0 asymmetric edges on 3 seeds | `pathfinder.gd:477` | MEASURED | `_register_component_set(reachable)` before the return |
-| Closing the journal, then pausing within 0.14 s, unpauses the game under the menu | `field_journal.gd:375` | REPRODUCED | `paused = PauseMenu.is_blocking()` |
-| Opening a radial submenu frees its parent level, so right-click cannot go back | `radial_menu.gd:58, 258` | REPRODUCED | Decided: restore "back" |
-| A denied flash hides the lock marker if a valid click follows within 0.25 s | `ux_overlay.gd:265` | REPRODUCED | Kill `_denied_tween` on state change |
-| Opening pan's "lake centre" includes the river: median 10 cells off, 24 of 24 seeds (default terrain) | `procedural_world.gd:469` | MEASURED | Test `water_flow == ZERO`; delete `river_width` |
-| A burnt slope or cube is tracked as `FLAT`, so later wear paints flat dirt | `regrowth_manager.gd`, `_on_tile_burned` | CONFIRMED | Pass the cell's `tile_kind` |
-| Slope direction inverted in the spawn fallback (rare path) | `procedural_world.gd:730, 734` | CONFIRMED | Swap the signs |
-| LayerConfigurator's "Apply" would set the top 10 ground layers to altitude 0 | `procedural_base.tscn:103` + 3 scenes | CONFIRMED | Author 14..32 in the base only |
-| `regenerate()` has no re-entrancy guard | `procedural_world.gd:201` | REPORTED | `_generating` flag |
+Each has a test that failed before the fix. The suite is 1158 tests; sim rows are unchanged
+(level1 16 of 16, legacy 8 of 8), as are the terrain sweep and the paint parity check.
 
-## Stage 2: generalise
-
-Ordered by value for effort.
-
-1. **One species registry.** A new species should be a new `.tres`. It also
-   takes edits in `object_painter.gd` (three tables), `tile_interaction_controller.gd:21`,
-   `unlock_state.gd:54, 75`, `tutorial_controller.gd:305` and `field_journal.tscn`.
-   Put icon, unlock price, water cost and tutorial key on `PlantObjectData`, and
-   derive the scene from the type. Keep registry order: rng draws depend on it.
-   Proof: `object_kind` hash over seeds.
-2. **Typed references, enforced by the compiler.** Strict GDScript warnings flag
-   1223 sites, 600 of them outside `tools/` and `debug/`. `TutorialController` alone
-   holds seven peers as `Node`. Fix one file at a time, then set
-   `unsafe_method_access` and `unsafe_property_access` to error.
-   - The gain is safety, not speed: typed and untyped `get_tile` both measured
-     600-700 ns.
-   - `fire_manager.gd:136` says it is untyped "to avoid autoload class_name pin".
-     Typing it compiled and ran. What broke was test stubs, which must extend
-     `TileGrid` and `Pathfinder`.
-   - `/root/TimeManager` lookups exist so `--script` tools compile
-     (`fauna_spawner.gd:155`). Typing them through a preloaded script const is
-     SPIKE-GATED.
-3. **`SpawnPicker`.** ~285 lines of pure grid analysis in `ProceduralWorld`; the sim
-   instantiates a whole `ProceduralWorld` to call one private method. Move to
-   statics and share the populate order with `SimWorld`.
-4. **`scripts/tools/lib/`.** About 730 lines of copied helpers: capture, settle,
-   strip atmosphere, camera, args (REPORTED counts). `_install_autoloads` looks dead
-   in 7 tools: the autoloads checked were already present under `--script`.
-   Proof: same-seed PNG hashes.
-5. **`tests/fixtures/`.** Grid builders and the rain / grid / tile stubs are
-   rebuilt in ~15 files (REPORTED).
-6. **`VisitorProfile` resource.** `VisitorSpawner` redeclares and copies 12 `Visitor`
-   exports field by field. `AnimalSpeciesData` already shows the pattern.
-7. **`BurnState` class.** Burn entries are string-keyed dictionaries read with
-   `.get` defaults, and two test files copy the shape.
-8. **Small shared rules.** `Pathfinder.cell_visual_center`,
-   `TerrainCell.is_level_ground`, tileset source ids in one place, one page-warp
-   uniform writer, one hit test in `JournalShopInput` (REPORTED).
-
-## Stage 3: split where the seam is clean
-
-| File | Move out | Lines |
+| Bug | Fix | Test |
 |---|---|---|
-| `tutorial_controller.gd` (1363) | `TutorialStrip`; scripted-fire picker | ~200 + ~110 |
-| `terrain_painter.gd` (1362) | Variant picker, south skirt, typed `PaintJob` for the ctx dictionary | ~480 |
-| `journal_species_plate.gd` (1044) | `PlantFacts`, `InkMeasure` | ~175 |
-| `title_intro.gd` (908) | Language gate | ~150 |
-| `player.gd` (699) | Opening camera pan | ~130 |
+| Reachable set was never cached, though its comments said it was: ~800 us per new anchor | The fill registers its component: 1.3 us | `test_pathfinder` |
+| Closing the journal, then pausing within 0.14 s, unpaused the game under the menu | The journal hands back `PauseMenu.is_blocking()`, not `false` | `test_pause_hotkeys` |
+| Opening a radial submenu freed its parent level, so right-click could not go back | Only `open()` clears the levels. A right-click on an item goes back too: items used to swallow it, and the wheel is 12 px across | `test_radial_menu` |
+| A denied flash hid the lock marker if a valid click followed within 0.25 s | Every state change ends the flash first | `test_walk_reticle` |
+| The opening pan's lake centre included the river. On level1, 8 to 15 cells off over 24 seeds | Still water only: at most 1.3 cells off. `river_width`, which nothing ever set, is deleted | `test_procedural_world` |
+| A burnt slope or cube was tracked as `FLAT`, so later wear painted flat dirt | The ledger reads the shape off the grass tile, for feet, fire and colonisation alike | `test_regrowth_manager` |
+| Slope direction inverted in the spawn fallback | Signs swapped | `test_procedural_world` |
+| LayerConfigurator's Apply would have set the top 10 ground layers to altitude 0 | The zeros came from its own `layers` setter, which cut `altitudes` to the base scene's 7 entries on every load of an inherited scene. It now only grows. 14..32 authored in the base, three child overrides removed | `test_procedural_world` |
+| Two overlapping `regenerate()` calls mixed two maps | The second is refused with a warning | `test_procedural_world` |
 
-Do 2.2 first for the tutorial. Leave `terrain_generator`, `tile_grid`, `pathfinder`,
-`regrowth_manager`, `run_calendar`, `field_journal` and `pause_menu` whole: they are
-long because of ordered passes or recorded rationale, or their state is shared.
+## Stages 2 to 5 (done 2026-12-22)
 
-## Stage 4: folders
+No change to how the game plays was intended, and these are the checks that would have
+shown one. Before against after, on 4.8:
 
-`scripts/systems/` has 46 files in one folder. Tested in a copy: 55 scripts moved, 26
-files edited, 126 path references, GUT results identical. Web export not tested.
+- 1158 tests pass, no script errors; the terrain sweep has 0 failures.
+- 20 generated maps have the same painted tiles, objects and spawn; 16 balance-sim runs
+  have the same rows; the paint parity check passes.
+- 159 preview images are byte-identical. Eight more vary from run to run by themselves,
+  and `gate_2_hover_en` by one level in some runs: its alpha ramp follows real time.
+- The opening (language gate, pan, title, first tutorial line, scripted fire, hold to
+  skip) traced at a fixed frame rate gives the same 129 samples.
+- The web export packs the same files plus the new scripts, and plays in a browser up to
+  the first tutorial line. Nothing past that was played on web.
+
+### Stage 2: generalise
+
+1. **Species registry.** `ObjectRegistry` (`scripts/data/object_registry.gd`). A new species
+   is a `.tres`, one line there and an entry in the ecosystems that grow it. One visible
+   difference: with no codex in the scene, the bitácora shows barclayana before hartwegiana.
+2. **Typed references.** `unsafe_method_access` and `unsafe_property_access` are errors
+   for shipped scripts; addons, tests, `tools/` and `debug/` are exempt. A few `.call`s stay
+   loose, each with its reason: an autoload's NAME does not resolve in a class that a
+   `--script` tool compiles, although its node exists by the tool's `_initialize`.
+3. **`SpawnPicker`** and `ObjectPainter.begin_populate`: the order of rng draws that the
+   game and the sim must share is written once.
+4. **`scripts/tools/lib/`**: `ToolArgs`, `ToolStage`, `ToolShot`. About 1100 lines fewer. The
+   seven `_install_autoloads` were dead. Two tools were already broken and work again:
+   `preview_page_warp` and `profile_day_boundary`.
+5. **`tests/fixtures/`**: real grids (`grids.gd`) in place of 14 files' stubs.
+6. **`VisitorProfile`** (`resources/characters/visitor_profile.tres`). A sim scenario
+   sets one with `"profile:wander_chance"`.
+7. **`BurnState`** replaces the string-keyed burn dictionaries.
+8. **Shared rules**: `Pathfinder.cell_visual_center`, `TerrainCell.is_level_ground`,
+   `TileSlots.SOURCE_*`, `PageWarp.write_warp`, `JournalShopInput._entry_at`.
+
+### Stage 3: splits
+
+| File | Lines | Moved out |
+|---|---|---|
+| `tutorial_controller.gd` | 1359 → 938 | `TutorialStrip` (the panel), `TutorialFire` (picks and lights its fire) |
+| `terrain_painter.gd` | 1349 → 633 | `TileVariantPicker`, `TerrainSkirt`. A paint job is an instance with `step()`, not a dictionary passed through ten-argument functions |
+| `journal_species_plate.gd` | 1038 → 843 | `PlantFacts` (data to phrases), `JournalType` (line breaks, inked rows) |
+| `title_intro.gd` | 913 → 735 | `LanguageChoice`, the script of the scene's box row |
+| `player.gd` | 693 → 558 | `PlayerCamera`, on the player's `Camera2D` |
+
+`terrain_generator`, `tile_grid`, `pathfinder`, `regrowth_manager`, `run_calendar`,
+`field_journal` and `pause_menu` stay whole: they are long because of ordered passes or
+recorded rationale, or their state is shared.
+
+### Stage 4: folders
 
 ```
 systems/world/        grid, generator, painters, pathfinder, structures, occupant
@@ -149,36 +147,37 @@ systems/climate/      water, weather, climate, day/night, fog
 systems/economy/      ledger, unlocks, visitor flow and spawner
 systems/run/          season, time, world clock, day log, run controller
 systems/app/          display, locale, debug
-entities/player/      player.gd + light, footsteps, free camera
+systems/voice/        unchanged
+entities/player/      player, camera, light, footsteps, free camera
 vfx/                  + shadow_cull, shadow_taper
 ```
 
-With it: `scenes/tools/frailejon.tscn` (the runtime scene of every plant) to
-`scenes/objects/`, `procedural_test_1.tres` to `level1.tres`, `traversal_base.gd` to
-`traversal.gd`, `rain.gd` to `rain_layer.gd`. `.uid` files move with their scripts.
+Renamed with it: `scenes/tools/` → `scenes/objects/frailejon.tscn` (the runtime scene of
+every plant), terrain params `procedural_test_1` → `level1`, `traversal_base` →
+`traversal`, `rain` → `rain_layer`. The low-res SubViewport branch predates all of this
+and will not be merged.
 
-Godot's docs suggest [grouping assets close to scenes](https://docs.godotengine.org/en/4.6/tutorials/best_practices/project_organization.html).
-Going fully feature-first would move nearly every file for little more than this
-gives, so it is not recommended.
+Grouping by feature all the way (scripts beside their scenes and art) would have moved
+nearly every file for little more than this gives.
 
-## Stage 5: delete
+### Stage 5: deletions
 
-No callers outside their own file, tests or tools: `void_basin`,
-`cliff_river_waterfall`, `grass_band_top`, `_river_reaches_south`,
+Gone: `void_basin`, `cliff_river_waterfall`, `grass_band_top`, `_river_reaches_south`,
 `invalidate_tileset_cache`, the cell-penalty table, `JournalKnownSet.set_known`,
 `PixelUI.solid_stylebox`, `TutorialGate.allowed_mask`, `name_row_px`,
-`UXOverlay.hovered_cell_changed`. The river-end rock biome
-(`terrain_generator.gd:1027`) is always overwritten.
+`UXOverlay.hovered_cell_changed`, the river-end rock biome, and the hidden HUD minimap and
+item picker.
 
-Decided: delete the hidden HUD minimap and item picker (~270 lines).
+Unused assets, decided 2026-12-22: 25 deleted (the 16 palette-snapped photographs,
+`framed_panel.tscn`, superseded sprites and resources). Base and source art stays in the
+repo as reference and is named in `exclude_filter`, so it does not ship. level1's baked
+tiles stay: they are what the editor shows, and cost 48 KB at most. `SeasonProfile.allows_fire` has no reader and stays, because the roadmap plans one.
 
-Needs a call: `framed_panel.tscn` (never instanced, though `CLAUDE.md` presents it as the pattern),
-unused sprites and `*_palette.png` files that ship, level1's baked tiles (cleared
-on load), `SeasonProfile.allows_fire`.
+## Open findings
 
-Five doc comments sit on the wrong function: `fire_manager.gd:229`,
-`tile_interaction_controller.gd:215`, `field_journal.gd:251`, `object_painter.gd:263`,
-`fauna_spawner.gd:163`.
+- `preview_page_warp` fails now that it runs: at the shipped 18-row blocks a column sits up
+  to 2 px from the art, against a tolerance of 1. The tolerance predates the row blocks.
+- The balance findings and the XMILE fit still describe the legacy mountain (0.1).
 
 ## Standard practice considered and not recommended
 

@@ -11,7 +11,7 @@ extends RefCounted
 ## tests/test_shipping_map.gd fails if these stop matching the scene.
 
 const SCENE := "res://scenes/maps/level1.tscn"
-const PARAMS_PATH := "res://resources/terrain/procedural_test_1.tres"
+const PARAMS_PATH := "res://resources/terrain/level1.tres"
 const ECOSYSTEM := &"chingaza"
 
 

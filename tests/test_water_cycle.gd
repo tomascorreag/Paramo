@@ -1,5 +1,7 @@
 extends GutTest
 
+const RainStub := preload("res://tests/fixtures/rain_stub.gd")
+
 # Guards the water economy's generator: the rate model itself (pure static, no
 # tree needed), the run-phase gating, and the source split the end-screen
 # breakdown depends on.
@@ -12,20 +14,6 @@ extends GutTest
 const WATER: StringName = &"water"
 
 var _cycle: WaterCycle
-
-
-# Stands in for DayNightSceneController: the only thing WaterCycle asks it is
-# how hard it is raining. Joins the group the real controller registers under.
-class RainStub:
-	extends Node
-
-	var intensity: float = 0.0
-
-	func _ready() -> void:
-		add_to_group(&"day_night_controller")
-
-	func get_rain_current_intensity() -> float:
-		return intensity
 
 
 var _rain: RainStub

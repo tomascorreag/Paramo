@@ -5,7 +5,7 @@ extends GutTest
 
 const CELL := Vector2i(2, 2)
 const PLAYER := Vector2i(1, 2)
-const PLANT_SCENE: PackedScene = preload("res://scenes/tools/frailejon.tscn")
+const PLANT_SCENE: PackedScene = preload("res://scenes/objects/frailejon.tscn")
 const BOUGHT: PlantObjectData = preload("res://resources/objects/frailejon.tres")
 const GROUND_COVER: PlantObjectData = preload("res://resources/objects/calamagrostis.tres")
 

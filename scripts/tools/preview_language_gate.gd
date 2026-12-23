@@ -70,13 +70,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out_dir = argv[i + 1]
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -171,8 +165,5 @@ func _capture(name_: String) -> void:
 	img.save_png("%sgate_%s_full.png" % [_out_dir, name_])
 	var crop := img.get_region(CROP)
 	crop.save_png("%sgate_%s.png" % [_out_dir, name_])
-	# NEAREST upscale: at 1:1 the 8px region subtitle is unreadable in a still.
-	crop.resize(CROP.size.x * PIXEL_SCALE, CROP.size.y * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	crop.save_png("%sgate_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
+	ToolShot.upscaled(crop, PIXEL_SCALE).save_png("%sgate_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
 	print("saved gate_%s" % name_)

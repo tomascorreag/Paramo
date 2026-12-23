@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # ===========================================================================
 # Removing a structure — what it costs the pathfinder
 # ===========================================================================
@@ -65,10 +67,6 @@ func test_bridge_still_declares_itself_terrain() -> void:
 # pathfinder's resolved-edge cache. If either stopped being true, a removed
 # fence would keep blocking the cell it no longer stands on.
 
-class _Blocker extends Node2D:
-	func blocks_movement() -> bool:
-		return true
-
 
 func test_clearing_an_occupant_reopens_the_cell_without_a_rebuild() -> void:
 	var pf := Pathfinder.new()
@@ -78,7 +76,7 @@ func test_clearing_an_occupant_reopens_the_cell_without_a_rebuild() -> void:
 		pf._grid._test_put(Vector2i(x, 0),
 				CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
 
-	var blocker := _Blocker.new()
+	var blocker := Grids.Blocker.new()
 	autofree(blocker)
 	pf._grid.set_occupant(Vector2i(1, 0), blocker)
 	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(2, 0)), [] as Array[Vector2i],

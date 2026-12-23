@@ -109,7 +109,7 @@ altitude/shadow/y-sort rig **without** grid stepping (a bird, drifting smoke) ha
 to take path-following too. Cheap to split — the rig is contained in
 `_apply_visual_lift`, `_write_sprite_frame`, `_set_facing`, `_advance_anim`.
 
-`GridWalker` is `scripts/player.gd`'s movement core with the player-specific parts
+`GridWalker` is `scripts/entities/player/player.gd`'s movement core with the player-specific parts
 (camera, opening pan, lantern, shadow cutoff, footsteps) left behind. **Player is
 not built on it yet, so the step math exists in both files** — a fix to the
 interpolation belongs in both until Player is migrated.

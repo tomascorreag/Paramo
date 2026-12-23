@@ -76,11 +76,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var ref_path := ""
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size() - 1:
-		if argv[i] == "--ref":
-			ref_path = argv[i + 1]
+	var ref_path: String = ToolArgs.value("--ref", "")
 
 	var candidate := load(SHADER_PATH) as Shader
 	if candidate == null:

@@ -303,8 +303,10 @@ func _drive(f: int) -> void:
 		var p: Dictionary = s[&"p"]
 		if not p.is_empty() and p[&"lips"]:
 			_reduce_target(41.0, maxf(0.0, float(p[&"lip_d"]) - 0.3))
-	var nasal: bool = (not cur[&"p"].is_empty() and cur[&"p"][&"nasal"]) \
-			or (not ahead[&"p"].is_empty() and ahead[&"p"][&"nasal"])
+	var here: Dictionary = cur[&"p"]
+	var next: Dictionary = ahead[&"p"]
+	var nasal: bool = (not here.is_empty() and here[&"nasal"]) \
+			or (not next.is_empty() and next[&"nasal"])
 	_velum_target = VELUM_OPEN if nasal else VELUM_CLOSED
 
 	# Frication: one turbulence point for the life of a fricative (or affricate release).
@@ -671,7 +673,7 @@ func _synth_block(f: int) -> void:
 	var dg := 0.0
 	if f >= 0:
 		var shim := 1.0 + (_v.shimmer / 100.0) * (_rng.randf() * 2.0 - 1.0)
-		if _plan.segments[_plan.seg[f]][&"p"].is_empty():
+		if (_plan.segments[_plan.seg[f]][&"p"] as Dictionary).is_empty():
 			g0 = shim
 		else:
 			g0 = _gain_at(f) * shim

@@ -183,8 +183,9 @@ func _build() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# Full-rect and STOP: it also keeps clicks off the HUD underneath.
 	dim.gui_input.connect(func(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed \
-				and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		var click := e as InputEventMouseButton
+		if click != null and click.pressed \
+				and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			close())
 	add_child(dim)
 

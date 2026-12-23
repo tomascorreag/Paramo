@@ -24,6 +24,16 @@ extends Resource
 @export var name_key: StringName = &""
 @export var scene: PackedScene
 
+## How an animal comes and goes while the player is watching. Out of view, both
+## simply appear and vanish.
+##   FADE        fades in and out at its home cell. For small animals, which
+##               read as slipping into the grass.
+##   OFF_SCREEN  never appears or vanishes in view: it walks out of frame to
+##               go in, and waits for its home to leave the frame to come out.
+##               For large animals, whose fade reads as a glitch.
+enum Appearance { FADE, OFF_SCREEN }
+@export var appearance: Appearance = Appearance.FADE
+
 @export_group("Abundance")
 ## Expected individuals per 100 cells of fully suitable ground (suitability 1).
 ## A design number: no density has been measured for this genus in the páramo

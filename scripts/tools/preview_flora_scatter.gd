@@ -65,20 +65,10 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size(): _out_dir = argv[i + 1]
-			"--scene":
-				if i + 1 < argv.size(): _scene_path = argv[i + 1]
-			"--ecosystem":
-				if i + 1 < argv.size(): _ecosystem = StringName(argv[i + 1])
-			"--seed":
-				if i + 1 < argv.size(): _seed = int(argv[i + 1])
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_ecosystem = ToolArgs.value("--ecosystem", _ecosystem)
+	_seed = ToolArgs.value("--seed", _seed)
 
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	if current_scene != null:
@@ -108,31 +98,6 @@ func _world_ready() -> bool:
 	return false
 
 
-# Same list as preview_grass_wear: everything that tints the ground.
-func _strip_atmosphere() -> void:
-	for path: String in [
-		"TitleIntro", "RainLayer", "PostProcessLayer", "HUD", "FireAuraLayer",
-		"PauseMenu", "FieldJournal", "BackgroundLayer", "UXOverlay",
-	]:
-		var n := _map.find_child(path, true, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, true, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-	for node in root.find_children("*", "LoadingOverlay", true, false):
-		node.free()
-	for path: String in ["Player", "VFXContainer"]:
-		var n := _map.find_child(path, true, false)
-		if n is CanvasItem:
-			(n as CanvasItem).visible = false
-
-
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if not _ready_to_shoot:
@@ -142,7 +107,7 @@ func _process(_delta: float) -> bool:
 				quit(1)
 				return true
 			return false
-		_strip_atmosphere()
+		ToolStage.strip_atmosphere(_map)
 		_pathfinder = root.get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 		var pw := root.get_tree().get_first_node_in_group(PROCEDURAL_WORLD_GROUP)
 		var eco: Variant = pw.get("ecosystem") if pw != null else null
@@ -152,7 +117,7 @@ func _process(_delta: float) -> bool:
 			push_error("preview_flora_scatter: no plants on this map.")
 			quit(1)
 			return true
-		_aim_camera(focus)
+		ToolStage.aim(_pathfinder, focus)
 		_ready_to_shoot = true
 		_frames = 0
 		return false
@@ -196,40 +161,9 @@ func _census_and_focus() -> Vector2i:
 	return best
 
 
-func _aim_camera(cell: Vector2i) -> void:
-	var cam := _find_camera(root)
-	if cam == null or _pathfinder == null:
-		push_warning("preview_flora_scatter: no current Camera2D — framing is the map's.")
-		return
-	var tile = _pathfinder.grid().get_tile(cell)
-	var alt: int = tile.altitude_low if tile != null else 0
-	cam.position_smoothing_enabled = false
-	cam.global_position = _pathfinder.cell_to_world(cell) \
-			+ Vector2(0.0, -alt * Pathfinder.HALF_STEP_PX)
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null
-
-
 func _save() -> void:
 	var img := root.get_texture().get_image()
 	img.save_png("%sflora_%s.png" % [_out_dir, _label])
-	var crop := Rect2i(
-		(img.get_width() - CROP_SIZE.x) / 2, (img.get_height() - CROP_SIZE.y) / 2,
-		CROP_SIZE.x, CROP_SIZE.y
-	)
-	var sub := img.get_region(crop)
-	var big := Image.create_empty(
-		sub.get_width() * PIXEL_SCALE, sub.get_height() * PIXEL_SCALE, false, sub.get_format())
-	for y in big.get_height():
-		for x in big.get_width():
-			big.set_pixel(x, y, sub.get_pixel(x / PIXEL_SCALE, y / PIXEL_SCALE))
+	var big := ToolShot.upscaled(ToolShot.centre(img, CROP_SIZE), PIXEL_SCALE)
 	big.save_png("%sflora_%s@%dx.png" % [_out_dir, _label, PIXEL_SCALE])
 	print("preview_flora_scatter: wrote flora_%s.png (+@%dx)" % [_label, PIXEL_SCALE])

@@ -126,7 +126,7 @@ func test_gate_marks_the_saved_locale_without_choosing_it() -> void:
 	var title: CanvasLayer = TITLE_SCENE.instantiate()
 	add_child_autofree(title)
 
-	assert_eq(title._preselected, 0, "es_CO is the first shipped locale")
+	assert_eq(title._choice._preselected, 0, "es_CO is the first shipped locale")
 	# Marked, not committed: the gate must still be waiting for a real pick.
 	assert_true(title.is_awaiting_click(),
 		"a saved locale must not skip the question")

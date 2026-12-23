@@ -81,18 +81,10 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size(): _out_dir = argv[i + 1]
-			"--scene":
-				if i + 1 < argv.size(): _scene_path = argv[i + 1]
-			"--len":
-				if i + 1 < argv.size(): _run_len = maxi(2, int(argv[i + 1]))
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	if ToolArgs.has("--len"):
+		_run_len = maxi(2, int(ToolArgs.value("--len", "")))
 
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	# SceneTree instantiates the project's main scene for us; it would render on
@@ -104,53 +96,17 @@ func _initialize() -> void:
 	root.add_child(_map)
 
 
-# gameplay_base ships the full atmospheric stack: a title screen over the map, a
-# night-tinted CanvasModulate driven by DayNightController, per-altitude fog
-# tinting every TileMapLayer, rain, and the post-process grade. Every one of them
-# is doing its job, and every one of them hides the thing this tool exists to
-# measure — where a fence post meets the floor, to within a couple of texels.
-#
-# The two CONTROLLERS are freed rather than hidden: they re-apply their tint
-# every frame (and on season signals), so anything short of removing them puts
-# the night back the frame after. Run this AFTER the scene has settled, or their
-# _ready re-registers what was just torn out.
-func _strip_atmosphere() -> void:
-	for path: String in [
-		"TitleIntro", "RainLayer", "PostProcessLayer", "HUD", "FireAuraLayer",
-		"PauseMenu", "FieldJournal", "BackgroundLayer",
-	]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	# AltitudeFogController tints the layers themselves, and freeing it leaves
-	# whatever tint it last wrote.
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-	# The Player spawns in the middle of the map and idles there; it is the one
-	# thing likely to be standing on top of whatever run gets picked.
-	for path: String in ["Player", "VFXContainer"]:
-		var n := _map.find_child(path, true, false)
-		if n is CanvasItem:
-			(n as CanvasItem).visible = false
-
-
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames < SETTLE_FRAMES:
 		return false
 	if _frames == SETTLE_FRAMES:
-		_strip_atmosphere()
+		ToolStage.strip_atmosphere(_map)
 		if not _build_fences():
 			quit(1)
 			return true
 		_shot = 0
-		_aim_camera(_pathfinder, _shots[0][1])
+		ToolStage.aim(_pathfinder, _shots[0][1])
 		return false
 	# One shot every RENDER_FRAMES: aim, let the frame draw, grab, aim the next.
 	if (_frames - SETTLE_FRAMES) % RENDER_FRAMES != 0:
@@ -160,7 +116,7 @@ func _process(_delta: float) -> bool:
 	if _shot >= _shots.size():
 		quit(0)
 		return true
-	_aim_camera(_pathfinder, _shots[_shot][1])
+	ToolStage.aim(_pathfinder, _shots[_shot][1])
 	return false
 
 
@@ -312,29 +268,6 @@ func _find_run(grid: TileGrid, dir: Vector2i, avoid: Dictionary) -> Array[Vector
 	return out
 
 
-# Park the camera on `cell`. Smoothing is switched off first: it lerps toward a
-# target over many frames, and the capture would otherwise catch it in transit.
-func _aim_camera(pf: Pathfinder, cell: Vector2i) -> void:
-	var cam := _find_camera(root)
-	if cam == null:
-		push_warning("preview_fence: no current Camera2D — framing is whatever the map set.")
-		return
-	var tile := pf.grid().get_tile(cell)
-	var alt: int = tile.altitude_low if tile != null else 0
-	cam.position_smoothing_enabled = false
-	cam.global_position = pf.cell_to_world(cell) + Vector2(0.0, -alt * Pathfinder.HALF_STEP_PX)
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null
-
-
 # ----------------------------------------------------------------------------
 # Capture
 # ----------------------------------------------------------------------------
@@ -343,25 +276,10 @@ func _find_camera(node: Node) -> Camera2D:
 # tiles actually rasterize into, so a texel in the PNG is a texel of art. Falls
 # back to the window for a scene that predates the SubViewport split.
 func _save(name: String) -> void:
-	var vp: Viewport = root.find_child("WorldViewport", true, false) as Viewport
-	if vp == null:
-		vp = root
-	var img := vp.get_texture().get_image()
+	var img := root.get_texture().get_image()
 	img.save_png("%sfence_%s.png" % [_out_dir, name])
-	# The camera is parked on the run, so a centre crop is the run. Upscale it
-	# NEAREST: at 1:1 an 8px sink or float is a couple of screen pixels and you
-	# will talk yourself into it being fine.
-	var crop := Rect2i(
-		(img.get_width() - CROP_SIZE.x) / 2, (img.get_height() - CROP_SIZE.y) / 2,
-		CROP_SIZE.x, CROP_SIZE.y
-	)
-	var sub := img.get_region(crop)
-	var big := Image.create_empty(
-		sub.get_width() * PIXEL_SCALE, sub.get_height() * PIXEL_SCALE, false, sub.get_format()
-	)
-	for y in big.get_height():
-		for x in big.get_width():
-			big.set_pixel(x, y, sub.get_pixel(x / PIXEL_SCALE, y / PIXEL_SCALE))
+	# The camera is parked on the run, so a centre crop is the run.
+	var big := ToolShot.upscaled(ToolShot.centre(img, CROP_SIZE), PIXEL_SCALE)
 	big.save_png("%sfence_%s@%dx.png" % [_out_dir, name, PIXEL_SCALE])
 	print("preview_fence: wrote fence_%s.png (%dx%d) and its %dx centre crop."
 		% [name, img.get_width(), img.get_height(), PIXEL_SCALE])

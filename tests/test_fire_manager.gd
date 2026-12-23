@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # Guards the world-lifetime rules of FireManager — which events are allowed to
 # put fires out. The regression these exist for: Pathfinder.rebuild() runs on
 # every structure placement (bridge, ladder, rock removal), so treating its
@@ -10,50 +12,12 @@ extends GutTest
 # a painted map to run for real. These inject the minimum stubs and call the
 # handlers directly, as the signals would.
 
-const MANAGER_SCRIPT: String = "res://scripts/systems/fire_manager.gd"
-
-
-# Stands in for TileGrid: answers get_tile for a fixed set of cells, null
-# elsewhere (that null is exactly what marks a burning cell stale after a
-# rebuild shrinks the playable bounds).
-class GridStub:
-	extends RefCounted
-
-	var cells: Dictionary = {}
-
-	func get_tile(cell: Vector2i) -> Variant:
-		return cells.get(cell)
-
-	func cell_count() -> int:
-		return cells.size()
-
-
-# The slice of CellData FireManager reads while a fire is live: the flat/altitude
-# fields its spread rule tests. A flat tile with no painted neighbours means the
-# manager's real _process can run over these fixtures without erroring.
-class TileStub:
-	extends RefCounted
-
-	var rise_dir: Vector2i = Vector2i.ZERO
-	var altitude_low: int = 0
-	var altitude_high: int = 0
-	var layer: TileMapLayer = null
-	var occupant: Node2D = null
-	var tile_kind: StringName = &"FLAT"
-
-
-class PathfinderStub:
-	extends Node
-
-	var stub_grid: GridStub = null
-
-	func grid() -> Variant:
-		return stub_grid
+const MANAGER_SCRIPT: String = "res://scripts/systems/ecology/fire_manager.gd"
 
 
 var _manager: Node = null
 var _layer: TileMapLayer = null
-var _grid: GridStub = null
+var _grid: TileGrid = null
 
 
 func before_each() -> void:
@@ -61,27 +25,15 @@ func before_each() -> void:
 	add_child_autofree(_manager)
 	_layer = TileMapLayer.new()
 	add_child_autofree(_layer)
-	_grid = GridStub.new()
+	_grid = TileGrid.new()
 
 
 # A burning entry as _ignite writes it, minus the VFX node (whose _ready needs a
-# real tileset). Every consumer guards it with is_instance_valid, so null is a
-# legal value here.
+# real tileset). Null is a legal value: the headless sim has none either.
 func _add_burning(cell: Vector2i) -> void:
-	var tile := TileStub.new()
-	tile.layer = _layer
-	_grid.cells[cell] = tile
+	Grids.put_flat(_grid, cell, 0, _layer)
 	_manager._grid = _grid
-	_manager._burning[cell] = {
-		"vfx": null,
-		"age": 1.0,
-		"fuel": 0.5,
-		"fuel_max": 1.0,
-		"max_intensity": 1.0,
-		"frailejon": null,
-		"grass_coord": Vector2i(0, 0),
-		"grass_layer": _layer,
-	}
+	_manager._burning[cell] = Grids.burn(_layer)
 
 
 func test_grid_cell_count_reads_the_attached_grid() -> void:
@@ -97,8 +49,7 @@ func test_graph_changed_does_not_put_fires_out() -> void:
 	var cell := Vector2i(4, 7)
 	_add_burning(cell)
 
-	var pf := PathfinderStub.new()
-	pf.stub_grid = _grid
+	var pf := Grids.pathfinder(_grid)
 	add_child_autofree(pf)
 	_manager._pathfinder = pf
 
@@ -117,7 +68,7 @@ func test_graph_changed_drops_cells_the_new_grid_no_longer_has() -> void:
 	# describes the cell (e.g. bounds_clip shrank the playable area).
 	var cell := Vector2i(4, 7)
 	_add_burning(cell)
-	_grid.cells.erase(cell)
+	_grid._test_put(cell, null)
 
 	_manager._prune_stale_burns()
 
@@ -140,12 +91,11 @@ func test_attaching_to_a_different_pathfinder_wipes() -> void:
 	# Scene reload: the autoload survives, the world doesn't.
 	var cell := Vector2i(4, 7)
 	_add_burning(cell)
-	var first := PathfinderStub.new()
+	var first := Grids.pathfinder()
 	add_child_autofree(first)
 	_manager._pathfinder = first
 
-	var second := PathfinderStub.new()
-	second.stub_grid = _grid
+	var second := Grids.pathfinder(_grid)
 	add_child_autofree(second)
 	_manager._attach_to_pathfinder(second)
 
@@ -169,17 +119,17 @@ func test_fire_freezes_while_the_clock_is_paused() -> void:
 	var saved_paused: bool = TimeManager.paused
 	var cell := Vector2i(3, 3)
 	_add_burning(cell)
-	var age_before: float = float(_manager._burning[cell]["age"])
+	var age_before: float = _manager._burning[cell].age
 
 	TimeManager.paused = true
 	_manager._time_manager = TimeManager
 	_manager.sim_tick(1.0, 0.0)
-	assert_eq(float(_manager._burning[cell]["age"]), age_before,
+	assert_eq(_manager._burning[cell].age, age_before,
 			"a paused clock must freeze burn progression")
 
 	TimeManager.paused = false
 	_manager.sim_tick(1.0, 0.0)
-	assert_gt(float(_manager._burning[cell]["age"]), age_before,
+	assert_gt(_manager._burning[cell].age, age_before,
 			"unpausing resumes the burn")
 	TimeManager.paused = saved_paused
 
@@ -190,16 +140,16 @@ func test_a_fire_outlives_the_plant_that_was_burning() -> void:
 	var cells: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 3)]
 	for cell in cells:
 		_add_burning(cell)
-		_manager._burning[cell]["grass_coord"] = Vector2i(-1, -1)
-		var plant := Node2D.new()
-		_manager._burning[cell]["frailejon"] = plant
+		_manager._burning[cell].grass_coord = Vector2i(-1, -1)
+		var plant := WorldOccupant.new()
+		_manager._burning[cell].plant = plant
 		plant.free()
 	var saved_paused: bool = TimeManager.paused
 	TimeManager.paused = false
 	_manager._time_manager = TimeManager
 	_manager.sim_tick(0.01, 0.0)
 	TimeManager.paused = saved_paused
-	assert_gt(float(_manager._burning[cells[1]]["age"]), 1.0, "every fire ticked")
+	assert_gt(_manager._burning[cells[1]].age, 1.0, "every fire ticked")
 	_manager._extinguish(cells[0])
 	_manager._complete_burn(cells[1])
 	assert_false(_manager.is_burning(cells[0]), "doused")
@@ -217,18 +167,13 @@ func test_seeded_rng_makes_rain_extinguish_deterministic() -> void:
 		var mgr: Node = load(MANAGER_SCRIPT).new()
 		add_child_autofree(mgr)
 		mgr.rng.seed = 424242
-		var grid := GridStub.new()
+		var grid := TileGrid.new()
 		for i in 12:
 			var cell := Vector2i(i, 0)
-			var tile := TileStub.new()
-			tile.layer = _layer
-			grid.cells[cell] = tile
+			Grids.put_flat(grid, cell, 0, _layer)
 			mgr._grid = grid
-			mgr._burning[cell] = {
-				"vfx": null, "age": 1.0, "fuel": 5.0, "fuel_max": 5.0,
-				"max_intensity": 1.0, "frailejon": null,
-				"grass_coord": Vector2i(0, 0), "grass_layer": _layer,
-			}
+			mgr._burning[cell] = Grids.burn(_layer, Vector2i.ZERO, 5.0, 5.0)
+
 		# Heavy rain, several steps: extinguish_p > 0 every step.
 		for _step in 8:
 			mgr._advance_burns(0.2, 1.0)
@@ -240,3 +185,27 @@ func test_seeded_rng_makes_rain_extinguish_deterministic() -> void:
 			"heavy rain over 8 steps should extinguish something (p ~ 0.72 total)")
 	assert_eq(survivors[0], survivors[1],
 			"same seed must reproduce the same extinguish outcomes")
+
+
+# The FTUE's scripted fire must still be one fire when the player reaches it.
+func test_a_contained_fire_never_spreads() -> void:
+	_layer.tile_set = load("res://resources/tiles/base_tileset.tres")
+	var grass := (_layer.tile_set.get_source(0) as TileSetAtlasSource).get_tile_id(0)
+	_manager.spawn_vfx = false
+	_manager._grid = _grid
+	var here := Vector2i(3, 3)
+	for contained: bool in [true, false]:
+		_manager._burning.clear()
+		for cell in [here, here + Vector2i(1, 0), here + Vector2i(0, 1)]:
+			Grids.put_flat(_grid, cell, 0, _layer)
+			_layer.set_cell(cell, 0, grass)
+		var fire := Grids.burn(_layer, grass, 1000.0, 1000.0)
+		fire.contained = contained
+		fire.age = 1000.0
+		_manager._burning[here] = fire
+		for _step in 400:
+			_manager._advance_burns(0.25, 0.0, 0.25)
+		if contained:
+			assert_eq(_manager._burning.size(), 1, "a contained fire lit its neighbour")
+		else:
+			assert_gt(_manager.stats_spread_ignitions, 0, "the same fire uncontained must spread")

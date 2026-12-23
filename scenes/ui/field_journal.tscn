@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" uid="uid://dbdihcnsuqwg5" path="res://scripts/ui/field_journal.gd" id="1_fj"]
 [ext_resource type="Texture2D" uid="uid://b5v4e3dccddha" path="res://assets/sprites/UX/Panels/Book.png" id="2_book"]
-[ext_resource type="Script" uid="uid://rpdc15ywvr5x" path="res://scripts/data/plant_object_data.gd" id="2_oxgxy"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/icons/season_wheel.tres" id="3_wheel"]
 [ext_resource type="Script" uid="uid://d3ce7li1t4mnk" path="res://scripts/ui/page_warp.gd" id="4_warp"]
 [ext_resource type="Shader" uid="uid://jm7f6d744mw6" path="res://assets/shaders/page_warp.gdshader" id="5_warpsh"]
@@ -23,27 +22,14 @@
 [ext_resource type="Shader" uid="uid://csf5f2xufxrdy" path="res://assets/shaders/journal_ink.gdshader" id="18_inksh"]
 [ext_resource type="Texture2D" uid="uid://bbpg5ojlxb0gh" path="res://resources/ui/journal_ink_warm.tres" id="19_inkwarm"]
 [ext_resource type="TileSet" uid="uid://kyiktpi3leg1" path="res://resources/tiles/base_tileset.tres" id="20_tiles"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_3.tres" id="21_frail"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_3.tres" id="22_barc"]
 [ext_resource type="Texture2D" uid="uid://beuuvvk0p5pnv" path="res://resources/ui/journal_ink_green.tres" id="22_inkgreen"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_hartwegiana_3.tres" id="23_hart"]
 [ext_resource type="Texture2D" uid="uid://dsacbgjb0dpw" path="res://resources/ui/journal_ink_cool.tres" id="23_inkcool"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_3.tres" id="24_hype"]
 [ext_resource type="Texture2D" uid="uid://dnfw5nq3847p3" path="res://resources/ui/journal_ink_neutral.tres" id="24_inkneutral"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/arcytophyllum_3.tres" id="25_arcy"]
 [ext_resource type="Texture2D" uid="uid://cwrdu208heb4c" path="res://assets/sprites/UX/icons/water.tres" id="26_waterbig"]
 [ext_resource type="Texture2D" uid="uid://cdqpb0ioeqmvm" path="res://assets/sprites/UX/icons/money.tres" id="27_moneybig"]
 [ext_resource type="Script" uid="uid://c38x5ytlpysex" path="res://scripts/data/ecosystem_profile.gd" id="28_liebb"]
 [ext_resource type="Script" uid="uid://dnfb1f5hggf60" path="res://scripts/ui/journal_species_plate.gd" id="28_plate"]
 [ext_resource type="Script" uid="uid://lxsmvl7pgasp" path="res://scripts/ui/journal_fore_edge.gd" id="30_edge"]
-[ext_resource type="Resource" uid="uid://c4xaj3pq8m1nx" path="res://resources/objects/frailejon.tres" id="31_sp_frailejon"]
-[ext_resource type="Resource" path="res://resources/objects/espeletia_hartwegiana.tres" id="32_sp_hart"]
-[ext_resource type="Resource" path="res://resources/objects/espeletia_barclayana.tres" id="33_sp_barc"]
-[ext_resource type="Resource" path="res://resources/objects/calamagrostis.tres" id="34_sp_cala"]
-[ext_resource type="Resource" path="res://resources/objects/chusquea.tres" id="35_sp_chus"]
-[ext_resource type="Resource" path="res://resources/objects/cortaderia.tres" id="36_sp_cort"]
-[ext_resource type="Resource" path="res://resources/objects/hypericum.tres" id="37_sp_hype"]
-[ext_resource type="Resource" path="res://resources/objects/arcytophyllum.tres" id="38_sp_arcy"]
 [ext_resource type="Resource" path="res://resources/ecosystems/chingaza.tres" id="39_eco_chingaza"]
 [ext_resource type="Resource" path="res://resources/ecosystems/guerrero.tres" id="40_eco_guerrero"]
 [ext_resource type="Resource" path="res://resources/ecosystems/nevados.tres" id="41_eco_nevados"]
@@ -135,7 +121,6 @@ shader_parameter/shadow_feather_px = 5.0
 [node name="FieldJournal" type="CanvasLayer" unique_id=1601302349]
 layer = 140
 script = ExtResource("1_fj")
-bitacora_species = Array[ExtResource("2_oxgxy")]([ExtResource("31_sp_frailejon"), ExtResource("32_sp_hart"), ExtResource("33_sp_barc"), ExtResource("34_sp_cala"), ExtResource("35_sp_chus"), ExtResource("36_sp_cort"), ExtResource("37_sp_hype"), ExtResource("38_sp_arcy")])
 
 [node name="Dim" type="ColorRect" parent="." unique_id=616720214]
 unique_name_in_owner = true
@@ -363,9 +348,7 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("17_known")
 title = "JOURNAL_KNOWN_FLORA"
-tile_kinds = PackedStringArray()
-textures = Array[Texture2D]([ExtResource("21_frail"), ExtResource("22_barc"), ExtResource("23_hart"), ExtResource("24_hype"), ExtResource("25_arcy")])
-entry_ids = PackedStringArray("frailejon", "espeletia_barclayana", "espeletia_hartwegiana", "hypericum", "arcytophyllum")
+lists_sowable_flora = true
 tileset = ExtResource("20_tiles")
 cell_size = Vector2i(24, 30)
 align_ink_bottom = true

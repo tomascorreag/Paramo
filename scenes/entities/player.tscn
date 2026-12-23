@@ -1,13 +1,14 @@
 [gd_scene format=3 uid="uid://b6yjeuvgxs4"]
 
 [ext_resource type="Texture2D" uid="uid://defvn510sfulv" path="res://assets/sprites/characters/base.png" id="1"]
-[ext_resource type="Script" uid="uid://coddkp0byxhov" path="res://scripts/player.gd" id="2"]
+[ext_resource type="Script" uid="uid://coddkp0byxhov" path="res://scripts/entities/player/player.gd" id="2"]
 [ext_resource type="Shader" uid="uid://gml4omvafwt0" path="res://assets/shaders/shadow_oval.gdshader" id="3"]
-[ext_resource type="Script" uid="uid://cye4auxn1pnj0" path="res://scripts/systems/player_light_controller.gd" id="4_plc"]
+[ext_resource type="Script" uid="uid://cye4auxn1pnj0" path="res://scripts/entities/player/player_light_controller.gd" id="4_plc"]
 [ext_resource type="Texture2D" uid="uid://54pqqxno36uy" path="res://assets/sprites/characters/campesino.png" id="5"]
-[ext_resource type="Script" uid="uid://cpa8c2rrndmjj" path="res://scripts/systems/footstep_audio.gd" id="6_fsa"]
+[ext_resource type="Script" uid="uid://cpa8c2rrndmjj" path="res://scripts/entities/player/footstep_audio.gd" id="6_fsa"]
 [ext_resource type="Texture2D" uid="uid://cbqgxgdory6xm" path="res://assets/sprites/characters/campesino_night.png" id="7_night"]
 [ext_resource type="Texture2D" uid="uid://dcgvtmv8qkm55" path="res://assets/sprites/characters/base_night.png" id="8_night_shadow"]
+[ext_resource type="Script" path="res://scripts/entities/player/player_camera.gd" id="7_pcam"]
 
 [sub_resource type="ShaderMaterial" id="SubResource_shadow_mat"]
 shader = ExtResource("3")
@@ -58,6 +59,7 @@ hframes = 24
 [node name="Camera2D" type="Camera2D" parent="." unique_id=617833586]
 position_smoothing_enabled = true
 position_smoothing_speed = 1.0
+script = ExtResource("7_pcam")
 
 [node name="FootstepAudio" type="Node" parent="." unique_id=904113277]
 script = ExtResource("6_fsa")

@@ -29,7 +29,7 @@ extends Control
 ## line box does not respect the grid.
 ##
 ## THE NAME is Workbench at 16 (`name_font`), charged its MEASURED ink, read
-## off the bake's glyph images (`glyph_ink_rows`), and drawn so that ink starts
+## off the bake's glyph images (`JournalType.glyph_ink_rows`), and drawn so that ink starts
 ## on `name_top_px` = 8: at most 16 rows, two blocks. The binomial is one line
 ## right under it.
 ##
@@ -63,11 +63,7 @@ extends Control
 ##
 ## THE GAME FACTS ARE BULLETED PHRASES, NOT "label: value" PAIRS ("Suelo seco",
 ## "Crece rápido"), sentence-cased here over lowercase CSV chrome, and words,
-## not numbers: `water_affinity` 0.005 and `growth_chance` 0.01 are tuning
-## values in units nothing shows, bucketed at thresholds set from the authored
-## range (dev-notes/flora.md, "Bitácora"). The altitude band is turned back
-## into metres with h ≈ (m − 3000)/37.5. No price: this is a notebook page. A
-## species on every mountain says so in one phrase instead of listing three.
+## not numbers: PlantFacts writes them. No price: this is a notebook page.
 ##
 ## ONE FIELD NOTE, ROTATING. A species has 2-3 researched facts (`fact_keys`)
 ## and the page prints one; which one is `fact_index`, and FieldJournal advances
@@ -233,17 +229,6 @@ enum Kind { FACTS, SHEET, FIELD, NOTE }
 ## Marks each game fact; wrapped lines hang under the text, not the bullet.
 const _BULLET: String = "•"
 
-## Real elevation from a placement half-step: dev-notes/flora.md, "Altitude".
-const _M_PER_STEP: float = 37.5
-const _M_AT_ZERO: float = 3000.0
-const _M_ROUND: int = 50
-
-## Bucket thresholds, set from the authored ranges of the eight species.
-const _TRAMPLE_STURDY_FROM: float = 0.7
-const _TRAMPLE_TOUGH_FROM: float = 1.6
-const _GROWTH_STEADY_FROM: float = 0.025
-const _GROWTH_FAST_FROM: float = 0.05
-
 var _data: PlantObjectData = null
 ## Which of `fact_keys` prints; FieldJournal advances it per showing.
 var fact_index: int = 0
@@ -346,12 +331,6 @@ func species() -> PlantObjectData:
 
 func is_empty() -> bool:
 	return _data == null
-
-
-## Rows the common name is charged: the whole blocks its line box needs
-## (one) — JournalTitle's arithmetic, without a rule.
-func name_row_px() -> int:
-	return JournalTitle.row_px(active_name_font(), name_font_size, block_px, false)
 
 
 func active_name_font() -> Font:
@@ -535,25 +514,7 @@ func text_lines() -> Array[Dictionary]:
 
 ## The game facts, one phrase each, in print order. Empty with no species.
 func fact_lines() -> PackedStringArray:
-	var out := PackedStringArray()
-	if _data == null:
-		return out
-	# Sentence case, put on here: the CSV keeps its phrases lowercase like the
-	# rest of the chrome, and a notebook line starts with a capital ("Llega a
-	# 3 m"). The field notes are authored in sentence case already.
-	out.append(_sentence(_height_text()))
-	out.append(_sentence(_altitude_text()))
-	out.append(_sentence(tr(_water_key())))
-	out.append(_sentence(tr(_trample_key())))
-	out.append(_sentence(tr(_growth_key())))
-	var where := _where_text()
-	if not where.is_empty():
-		out.append(_sentence(where))
-	return out
-
-
-static func _sentence(text: String) -> String:
-	return text.substr(0, 1).to_upper() + text.substr(1) if not text.is_empty() else text
+	return PlantFacts.lines(_data, ecosystems) if _data != null else PackedStringArray()
 
 
 ## The field note printed this time, or "" with no species / no facts.
@@ -574,115 +535,11 @@ func all_note_texts() -> PackedStringArray:
 	return out
 
 
-func _height_text() -> String:
-	# "3 m" not "3.0 m": the table these come from prints whole and half metres.
-	var h: float = _data.height_m
-	var s: String = str(int(h)) if is_equal_approx(h, floorf(h)) else "%.1f" % h
-	return tr("JOURNAL_VAL_HEIGHT").format([s])
-
-
-func _altitude_text() -> String:
-	var band: Vector2i = _data.altitude_band
-	return tr("JOURNAL_VAL_ALTITUDE").format([_metres(band.x), _metres(band.y)])
-
-
-static func _metres(step: int) -> int:
-	var m: float = _M_AT_ZERO + float(step) * _M_PER_STEP
-	return int(roundf(m / float(_M_ROUND))) * _M_ROUND
-
-
-func _water_key() -> String:
-	var a: float = _data.water_affinity
-	if a > 0.0:
-		return "JOURNAL_VAL_WATER_NEAR"
-	if a < 0.0:
-		return "JOURNAL_VAL_WATER_DRY"
-	return "JOURNAL_VAL_WATER_ANY"
-
-
-func _trample_key() -> String:
-	var r: float = _data.trample_resistance
-	if r >= _TRAMPLE_TOUGH_FROM:
-		return "JOURNAL_VAL_TRAMPLE_TOUGH"
-	if r >= _TRAMPLE_STURDY_FROM:
-		return "JOURNAL_VAL_TRAMPLE_STURDY"
-	return "JOURNAL_VAL_TRAMPLE_FRAGILE"
-
-
-func _growth_key() -> String:
-	var g: float = _data.growth_chance
-	if g >= _GROWTH_FAST_FROM:
-		return "JOURNAL_VAL_GROWTH_FAST"
-	if g >= _GROWTH_STEADY_FROM:
-		return "JOURNAL_VAL_GROWTH_STEADY"
-	return "JOURNAL_VAL_GROWTH_SLOW"
-
-
-# The mountains this species is on: every profile whose density table scales
-# it above zero (a kind missing from the table never spawns there).
-func _where_text() -> String:
-	var names := PackedStringArray()
-	for eco: EcosystemProfile in ecosystems:
-		if eco == null or eco.scale_for(_data.id) <= 0.0:
-			continue
-		# Proper nouns: the mountains are capitalised whatever the chrome does.
-		names.append(_sentence(tr(eco.display_key) if not eco.display_key.is_empty()
-				else String(eco.id)))
-	if names.is_empty():
-		return ""
-	# On every mountain the game has: one short phrase, not three names. The
-	# list wrapped to three lines in Spanish and, with 8-row lines, ran the
-	# facts into the note under them.
-	if names.size() > 1 and names.size() == ecosystems.size():
-		return tr("JOURNAL_VAL_WHERE_ALL")
-	# "a, b and c": the last joiner is a word.
-	var listed: String = names[0]
-	if names.size() > 1:
-		listed = ", ".join(names.slice(0, names.size() - 1)) \
-				+ tr("JOURNAL_VAL_AND") + names[names.size() - 1]
-	return tr("JOURNAL_VAL_WHERE").format([listed])
-
-
 # --- layout ---------------------------------------------------------------------
 
-## Units that never start a line: "7,6 cm" and "3 m" stay whole.
-const _UNITS: PackedStringArray = ["m", "cm", "mm", "km"]
-
-
-## `text` broken into lines no wider than `width`, at spaces only, and never
-## between a number and its unit. Done here rather than by the text server with
-## a no-break space: the web build runs another text server than the desktop,
-## and this way both break the same.
+## `text` broken into the lines it prints as, in the data face.
 func wrap_lines(text: String, width: int) -> PackedStringArray:
-	var out := PackedStringArray()
-	var f := active_font()
-	if f == null or text.is_empty():
-		return out
-	var chunks := PackedStringArray()
-	for word: String in text.split(" ", false):
-		if not chunks.is_empty() and _is_unit(word) and _ends_in_number(chunks[-1]):
-			chunks[-1] += " " + word
-		else:
-			chunks.append(word)
-	var line: String = ""
-	for chunk: String in chunks:
-		var longer: String = chunk if line.is_empty() else line + " " + chunk
-		if not line.is_empty() and f.get_string_size(longer,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > float(width):
-			out.append(line)
-			line = chunk
-		else:
-			line = longer
-	out.append(line)
-	return out
-
-
-static func _is_unit(word: String) -> bool:
-	return _UNITS.has(word.rstrip(".,;:)"))
-
-
-static func _ends_in_number(word: String) -> bool:
-	return word.right(1).is_valid_int()
+	return JournalType.wrap(text, width, active_font(), font_size)
 
 
 # Draws `text` wrapped at `width`, one `line_px()` apart, first baseline at `at`.
@@ -824,7 +681,7 @@ func stage_ink_tops() -> Array[int]:
 ## (not a bitmap FontFile, or a glyph not in its cache) is charged the whole
 ## line box.
 func name_ink_run() -> Vector2i:
-	var rows := _name_ink_rows()
+	var rows := JournalType.ink_rows(name_text(), active_name_font() as FontFile, name_font_size)
 	if rows.y < rows.x:
 		var nf := active_name_font()
 		return Vector2i(name_top_px, int(ceilf(nf.get_height(name_font_size))) if nf != null else name_font_size)
@@ -833,69 +690,11 @@ func name_ink_run() -> Vector2i:
 
 ## Baseline the name is drawn on, so its measured ink starts on `name_top_px`.
 func name_baseline_px() -> int:
-	var rows := _name_ink_rows()
+	var rows := JournalType.ink_rows(name_text(), active_name_font() as FontFile, name_font_size)
 	if rows.y < rows.x:
 		var nf := active_name_font()
 		return name_top_px + (int(nf.get_ascent(name_font_size)) if nf != null else name_font_size)
 	return name_top_px - rows.x
-
-
-# (first, last) inked row of the printed name relative to its baseline, both
-# inclusive; (1, 0) when it cannot be measured.
-func _name_ink_rows() -> Vector2i:
-	var ff := active_name_font() as FontFile
-	if ff == null or _data == null:
-		return Vector2i(1, 0)
-	var lo: int = 1 << 20
-	var hi: int = -(1 << 20)
-	var text := name_text()
-	for i: int in text.length():
-		if text[i] == " ":
-			continue
-		var r := glyph_ink_rows(ff, name_font_size, text.unicode_at(i))
-		if r == Vector2i(1, 0):
-			# Blank glyph (punctuation is never blank in these faces) or not
-			# cached: charge the line box.
-			return Vector2i(1, 0)
-		lo = mini(lo, r.x)
-		hi = maxi(hi, r.y)
-	return Vector2i(lo, hi) if hi >= lo else Vector2i(1, 0)
-
-
-static var _atlas_cache: Dictionary = {}
-
-
-## (first, last) row of a glyph's real ink relative to the baseline at `size`,
-## both inclusive, read from the alpha of a bitmap FontFile's atlas — the bake
-## pads every glyph rect, so its offset and size over-count. A fixed-size face
-## drawn at an integer multiple is scaled. (1, 0) when there is nothing to read.
-static func glyph_ink_rows(ff: FontFile, size: int, code: int) -> Vector2i:
-	var base: int = ff.fixed_size if ff.fixed_size > 0 else size
-	var scale: int = maxi(1, size / base)
-	var key := Vector2i(base, 0)
-	var uv: Rect2 = ff.get_glyph_uv_rect(0, key, code)
-	if uv.size == Vector2.ZERO:
-		return Vector2i(1, 0)
-	var idx: int = ff.get_glyph_texture_idx(0, key, code)
-	var ck := "%d:%d:%d" % [ff.get_instance_id(), base, idx]
-	var img: Image = _atlas_cache.get(ck)
-	if img == null:
-		img = ff.get_texture_image(0, key, idx)
-		if img == null:
-			return Vector2i(1, 0)
-		_atlas_cache[ck] = img
-	var top: int = 1 << 20
-	var bot: int = -(1 << 20)
-	for y: int in int(uv.size.y):
-		for x: int in int(uv.size.x):
-			if img.get_pixel(int(uv.position.x) + x, int(uv.position.y) + y).a > 0.5:
-				top = mini(top, y)
-				bot = maxi(bot, y)
-				break
-	if bot < top:
-		return Vector2i(1, 0)
-	var off: int = int(ff.get_glyph_offset(0, key, code).y)
-	return Vector2i((off + top) * scale, (off + bot + 1) * scale - 1)
 
 
 ## Left edge of each stage's INK, packed `stage_gap_px` apart and centred

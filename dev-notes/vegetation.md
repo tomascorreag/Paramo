@@ -1,6 +1,6 @@
 # Vegetation: one value per cell, many ways to lose it
 
-`scripts/systems/regrowth_manager.gd` owns how much grass is on each cell as a
+`scripts/systems/ecology/regrowth_manager.gd` owns how much grass is on each cell as a
 single continuous 0..1 value, and **every damage source writes that same number**.
 
 ## Where the state actually lives
@@ -58,7 +58,7 @@ frame, sized so the whole ledger is covered every `sweep_seconds`.
 Appearance is no longer one grass tile swapped for dirt. Above `bare_threshold`
 the cell is grass and its **length** tracks the value: the atlas paints the same
 cube at several lengths per tone, `GrassLadder`
-(`scripts/systems/grass_ladder.gd`) orders them, and the grass span is cut into
+(`scripts/systems/ecology/grass_ladder.gd`) orders them, and the grass span is cut into
 one band per rung.
 
 - **The ceiling is what generation chose.** `TerrainPainter`'s variant resolver

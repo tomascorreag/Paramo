@@ -51,7 +51,7 @@ extends SceneTree
 ##                  the page prints one for the hovered entry and nothing else.
 
 # load()ed, not preload()ed — see the same note in preview_page_warp.gd: a preload
-# resolves before _initialize() installs the autoloads, and field_journal.gd then
+# resolves before the autoloads' names exist, and field_journal.gd then
 # fails to compile on `SeasonManager`.
 const JOURNAL_PATH := "res://scenes/ui/field_journal.tscn"
 
@@ -96,30 +96,15 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size():
-					_out_dir = argv[i + 1]
-			"--full":
-				_full = true
-			"--locale":
-				if i + 1 < argv.size():
-					_locale = argv[i + 1]
-			"--shop":
-				if i + 1 < argv.size():
-					_shop_tokens = maxf(0.0, float(argv[i + 1]))
-			"--hover":
-				if i + 1 < argv.size():
-					_hover_entry = int(argv[i + 1])
-			"--known":
-				_install_codex = true
-				if i + 1 < argv.size():
-					_known = argv[i + 1].split(",", false)
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_full = ToolArgs.has("--full")
+	_locale = ToolArgs.value("--locale", _locale)
+	if ToolArgs.has("--shop"):
+		_shop_tokens = maxf(0.0, float(ToolArgs.value("--shop", "")))
+	_hover_entry = ToolArgs.value("--hover", _hover_entry)
+	if ToolArgs.has("--known"):
+		_install_codex = true
+		_known = ToolArgs.value("--known", "").split(",", false)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -136,7 +121,6 @@ func _initialize() -> void:
 	bg.color = BG
 	bg_layer.add_child(bg)
 
-	_install_autoloads()
 	_install_shop()
 	_install_known()
 
@@ -151,30 +135,6 @@ func _initialize() -> void:
 	# hides it, and nodes added here get their _ready on the first iteration.
 
 
-func _install_autoloads() -> void:
-	var order: Array[Array] = [
-		["DisplayManager", "res://scripts/systems/display_manager.gd"],
-		["TimeManager", "res://scripts/systems/time_manager.gd"],
-		["Debug", "res://scripts/systems/debug.gd"],
-		["FireManager", "res://scripts/systems/fire_manager.gd"],
-		["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-		["SeasonManager", "res://scripts/systems/season_manager.gd"],
-		["DayLog", "res://scripts/systems/day_log.gd"],
-	]
-	for entry in order:
-		var name_: String = entry[0]
-		if root.has_node(NodePath(name_)):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_warning("autoload %s: could not load %s" % [name_, entry[1]])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = name_
-		root.add_child(node)
-
-
 # UnlockState is SCENE-scoped, not an autoload — gameplay_base.tscn carries it,
 # and this tool loads the journal alone. JournalShopInput finds it by group, so
 # parenting it to the tool's root is enough; without one the page renders every
@@ -182,7 +142,7 @@ func _install_autoloads() -> void:
 func _install_shop() -> void:
 	if _shop_tokens < 0.0:
 		return
-	var scr := load("res://scripts/systems/unlock_state.gd") as Script
+	var scr := load("res://scripts/systems/economy/unlock_state.gd") as Script
 	if scr == null:
 		push_warning("preview_run_calendar: could not load unlock_state.gd")
 		return
@@ -198,7 +158,7 @@ func _install_shop() -> void:
 func _install_known() -> void:
 	if not _install_codex:
 		return
-	var scr := load("res://scripts/systems/flora_codex.gd") as Script
+	var scr := load("res://scripts/systems/ecology/flora_codex.gd") as Script
 	if scr == null:
 		push_warning("preview_run_calendar: could not load flora_codex.gd")
 		return
@@ -224,7 +184,7 @@ func _process(_delta: float) -> bool:
 	if _frames == 1:
 		_apply_locale()
 		_stock_ledger()
-		_open_instantly(_journal)
+		ToolStage.open_journal(_journal)
 		# 4 days a season x 6 seasons = a 4-wide, 6-tall grid (the shipped
 		# shape). days_per_season is derived, so retune it through days_per_year.
 		var seasons: int = maxi(1, (_season().get(&"season_cycle") as Array).size())
@@ -304,8 +264,7 @@ func _seed_day_stats(days: int) -> void:
 			{&"water": y[0], &"tokens": y[1], &"visitors": y[2]})
 
 
-# The autoloads are hand-installed in _initialize (see _install_autoloads), and a
-# --script main loop is COMPILED before that happens: the `SeasonManager` global
+# A --script main loop is COMPILED before the engine adds the autoloads: the `SeasonManager` global
 # identifier does not resolve here, only inside scripts loaded later. Hence the
 # node lookups and set()/call() instead of typed property access.
 func _season() -> Node:
@@ -319,14 +278,6 @@ func _clock() -> Node:
 func _calendar() -> Control:
 	return _journal.get_node(
 		"Book/BookArt/Pages/PageLeft/SubViewport/Content/RunCalendar") as Control
-
-
-func _open_instantly(journal: CanvasLayer) -> void:
-	journal.visible = true
-	var book := journal.get_node("Book") as Control
-	book.offset_top = 0.0
-	book.offset_bottom = 0.0
-	(journal.get_node("Dim") as ColorRect).modulate.a = 0.0
 
 
 # Hover is normally a mouse event, and there is no mouse here. The shop resolves
@@ -351,10 +302,7 @@ func _capture(name_: String) -> void:
 	if not _full:
 		img = img.get_region(CROP)
 	img.save_png(_out_dir + "cal_%s.png" % name_)
-	var big := img.duplicate() as Image
-	big.resize(img.get_width() * PIXEL_SCALE, img.get_height() * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	big.save_png(_out_dir + "cal_%s_%dx.png" % [name_, PIXEL_SCALE])
+	ToolShot.upscaled(img, PIXEL_SCALE).save_png(_out_dir + "cal_%s_%dx.png" % [name_, PIXEL_SCALE])
 	var cal := _calendar()
 	print("  %-12s grid %s, %s days stamped" % [
 		name_, cal.call(&"grid_size"), cal.call(&"elapsed_days")])

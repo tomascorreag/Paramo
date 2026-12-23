@@ -14,7 +14,7 @@ extends Resource
 ## render labels them).
 
 @export var generation_params: TerrainGenerationParams = preload(
-		"res://resources/terrain/procedural_test_1.tres")
+		"res://resources/terrain/level1.tres")
 @export var seed: int = 26
 ## EcosystemProfile id (`chingaza` / `guerrero` / `nevados`).
 @export var ecosystem: StringName = &"chingaza"
@@ -35,7 +35,7 @@ extends Resource
 ## Whether clear_rects also remove rocks, or only plants.
 @export var clear_rocks: bool = false
 ## cell -> object kind (`frailejon`, `chusquea`, `rock_moss`, ...; see
-## ObjectPainter._DATA_BY_KIND). Plants are spawned at their last growth stage.
+## ObjectRegistry). Plants are spawned at their last growth stage.
 @export var placements: Dictionary[Vector2i, StringName] = {}
 ## Every plant in these rects is spawned at its last growth stage, so the
 ## framed area reads as an established stand rather than a nursery.
@@ -55,7 +55,6 @@ func apply_terrain(grid: TerrainGrid) -> void:
 		c.altitude = ground_cells[cell]
 		c.ground_shape = TerrainCell.GroundShape.FULL_CUBE
 		c.water_flow = Vector2i.ZERO
-		c.river_width = 0
 		c.shore_mask = 0
 		c.object_kind = &""
 		# ROCK paints the scree tiles, which are not walkable; a forced cell is
@@ -81,7 +80,7 @@ func apply(grid: TerrainGrid, spawn_ctx: Dictionary) -> void:
 				var c: TerrainCell = grid.at_or_null(x, y)
 				if c == null or c.object_kind == &"":
 					continue
-				if not clear_rocks and not (ObjectPainter.data_for(c.object_kind) is PlantObjectData):
+				if not clear_rocks and not (ObjectRegistry.data_for(c.object_kind) is PlantObjectData):
 					continue
 				c.object_kind = &""
 				mature.erase(Vector2i(x, y))
@@ -91,12 +90,12 @@ func apply(grid: TerrainGrid, spawn_ctx: Dictionary) -> void:
 		if c == null or c.kind != TerrainCell.Kind.GROUND:
 			push_warning("CinematicSet: placement %s is not ground; skipped." % cell)
 			continue
-		if ObjectPainter.data_for(kind) == null:
+		if ObjectRegistry.data_for(kind) == null:
 			push_warning("CinematicSet: unknown object kind '%s' at %s." % [kind, cell])
 			continue
 		# Nothing grows on snow in the game (every species' SNOW density is 0),
 		# so a set may not plant there either.
-		if c.biome == TerrainCell.Biome.SNOW and ObjectPainter.data_for(kind) is PlantObjectData:
+		if c.biome == TerrainCell.Biome.SNOW and ObjectRegistry.data_for(kind) is PlantObjectData:
 			push_warning("CinematicSet: placement %s (%s) is on snow; skipped." % [cell, kind])
 			continue
 		c.object_kind = kind
@@ -105,5 +104,5 @@ func apply(grid: TerrainGrid, spawn_ctx: Dictionary) -> void:
 		for y in range(r.position.y, r.end.y):
 			for x in range(r.position.x, r.end.x):
 				var c: TerrainCell = grid.at_or_null(x, y)
-				if c != null and ObjectPainter.data_for(c.object_kind) is PlantObjectData:
+				if c != null and ObjectRegistry.data_for(c.object_kind) is PlantObjectData:
 					mature[Vector2i(x, y)] = true

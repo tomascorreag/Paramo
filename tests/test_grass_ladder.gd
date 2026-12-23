@@ -24,7 +24,7 @@ var _ladder: GrassLadder
 
 func before_each() -> void:
 	var tile_set: TileSet = load("res://resources/tiles/base_tileset.tres")
-	_ladder = GrassLadder.new(tile_set, RegrowthManager.SOURCE_GRASS)
+	_ladder = GrassLadder.new(tile_set, TileSlots.SOURCE_GRASS)
 
 
 func test_the_warm_grass_runs_short_to_long() -> void:
@@ -88,7 +88,7 @@ func test_unladdered_tiles_report_themselves() -> void:
 
 
 func test_an_absent_tile_set_yields_an_inert_ladder() -> void:
-	var empty := GrassLadder.new(null, RegrowthManager.SOURCE_GRASS)
+	var empty := GrassLadder.new(null, TileSlots.SOURCE_GRASS)
 	assert_eq(empty.top_rung(WARM[3]), 0)
 	assert_eq(empty.coord_at(WARM[3], 0), WARM[3],
 			"an inert ladder must hand the coord back, not an unset one")

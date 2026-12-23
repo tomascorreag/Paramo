@@ -63,16 +63,6 @@ const _BUILD_TYPES: Array[StringName] = [&"ladder", &"bridge", &"fence", &"frail
 const _ENDPOINT_TYPES: Array[StringName] = [&"ladder", &"bridge", &"fence"]
 
 
-## Stands in for TraversalPlacementController, which this tool has no scene to
-## get one from. The endpoint step asks it whether a placement is open (it always
-## is here, which is the state being previewed) and connects to its two signals.
-class _FakePlacement extends Node:
-	signal placement_began(kind: StringName)
-	signal placement_ended(kind: StringName, built: bool)
-
-	func is_placing() -> bool:
-		return true
-
 ## Fraction of the skip hold to render the fill sweep at, for the one state that
 ## previews it. 0.6 so both edges of the bar are visible against the button.
 const HOLD_PREVIEW: float = 0.6
@@ -104,13 +94,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out_dir = argv[i + 1]
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -177,17 +161,20 @@ func _process(_delta: float) -> bool:
 		0:
 			_build(locale, step, bought)
 			if holding:
-				_tutorial.set(&"_skip_hold", HOLD_PREVIEW * float(
-						_script.get_script_constant_map()["_SKIP_HOLD"]))
+				_strip().set(&"_skip_hold", HOLD_PREVIEW * TutorialStrip._SKIP_HOLD)
 		CAPTURE_FRAME:
 			_capture("%s_%d_%s" % [locale, state, label])
-	# The hold fill is sized off the button's live rect by the controller's
-	# _tick_skip_hold, which is part of the _process this tool keeps stopped —
+	# The hold fill is sized off the button's live rect by tick_skip_hold, which
+	# the controller's _process drives and this tool keeps that stopped —
 	# and the rect is only final after a layout pass, so this runs per frame
 	# rather than once in _build.
 	if _tutorial != null:
-		_tutorial.call(&"_update_skip_fill")
+		_strip().update_skip_fill()
 	return false
+
+
+func _strip() -> TutorialStrip:
+	return _tutorial.get_node(^"StripAnchor") as TutorialStrip
 
 
 # Where a step sits in _STEPS. Looked up by id rather than typed as a number:
@@ -218,11 +205,10 @@ func _build(locale: String, step: int, bought: StringName) -> void:
 	_tutorial = _script.new()
 	_vp.add_child(_tutorial)
 	# The second-click step skips itself unless a placement is actually open, and
-	# there is no placement controller here — this stub is the smallest thing
-	# that answers its two questions (is one open, and the two signals it
-	# connects to).
-	var placement := _FakePlacement.new()
+	# nothing opens one here. Loaded rather than named: the class names autoloads.
+	var placement: Node = load("res://scripts/systems/interaction/traversal_placement_controller.gd").new()
 	_tutorial.add_child(placement)
+	placement.set(&"_mode", 1)  # Mode.AWAITING_ENDPOINT
 	_tutorial.set(&"_traversal", placement)
 	# _process is where the controller waits for the run to go ACTIVE; there is
 	# no run here, so drive the two calls it would have made itself. Its own
@@ -237,7 +223,7 @@ func _build(locale: String, step: int, bought: StringName) -> void:
 	# — the steps only test it against NO_CELL, and nothing in this tool reads it
 	# back (the follow step's polling lives in a _process this tool keeps
 	# stopped).
-	_tutorial.set(&"_fire_cell", Vector2i.ZERO)
+	(_tutorial.get(&"_fire") as RefCounted).set(&"cell", Vector2i.ZERO)
 	_tutorial.call(&"_show_step", step)
 	# The strip fades in over 0.25 s and nothing else drives the alpha; jump it.
 	var strip := _tutorial.get_node_or_null(^"StripAnchor/Column/Strip") as Control
@@ -252,7 +238,5 @@ func _capture(name_: String) -> void:
 	var img := _vp.get_texture().get_image()
 	img.save_png("%stutorial_%s_full.png" % [_out_dir, name_])
 	var crop := img.get_region(CROP)
-	crop.resize(CROP.size.x * PIXEL_SCALE, CROP.size.y * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	crop.save_png("%stutorial_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
+	ToolShot.upscaled(crop, PIXEL_SCALE).save_png("%stutorial_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
 	print("saved tutorial_%s" % name_)

@@ -185,7 +185,7 @@ func _build_plan(text: String, v: VoiceProfile) -> void:
 	# array: a GDScript lambda captures locals by value, so it could not reassign `cur`.
 	var cur: Array[Dictionary] = [_new_phrase()]
 	var close := func(type: StringName, pause: float, ci: int) -> void:
-		if not cur[0][&"words"].is_empty():
+		if not (cur[0][&"words"] as Array).is_empty():
 			cur[0][&"type"] = type
 			cur[0][&"pause"] = pause
 			cur[0][&"punct_ci"] = ci
@@ -193,7 +193,7 @@ func _build_plan(text: String, v: VoiceProfile) -> void:
 		cur[0] = _new_phrase()
 	for tok: Dictionary in tokens:
 		if tok[&"type"] == &"word":
-			cur[0][&"words"].append(tok)
+			(cur[0][&"words"] as Array).append(tok)
 			continue
 		match tok[&"ch"]:
 			",", ";", ":", "-", "—": close.call(&"continue", 0.14, tok[&"ci"])
@@ -236,8 +236,9 @@ func _build_plan(text: String, v: VoiceProfile) -> void:
 							phones[i][&"sym"] = &"ax"
 			for si in sylls.size():
 				var final_syl := wi == last_word and si == sylls.size() - 1
+				var syms: Array[StringName] = []
 				var syl := {&"i0": segments.size(), &"t0": t, &"stressed": si == stressed, &"phrase": pi,
-						&"final": final_syl, &"syms": []}
+						&"final": final_syl, &"syms": syms}
 				for i in range(sylls[si].x, sylls[si].y):
 					var p := VoicePhones.get_phone(phones[i][&"sym"])
 					var cls: StringName = p[&"cls"]
@@ -260,7 +261,7 @@ func _build_plan(text: String, v: VoiceProfile) -> void:
 							&"phrase": pi, &"soft": soft, &"syl": syllables.size(), &"stressed": syl[&"stressed"],
 							&"final": final_syl})
 					reveal.append(Vector2(t, int(phones[i][&"ci"]) + 1))
-					syl[&"syms"].append(p[&"sym"])
+					syms.append(p[&"sym"])
 					t += dur
 				syl[&"i1"] = segments.size()
 				syl[&"t1"] = t

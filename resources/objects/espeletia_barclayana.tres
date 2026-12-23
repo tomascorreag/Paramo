@@ -7,12 +7,15 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_3.tres" id="6"]
 [ext_resource type="Texture2D" uid="uid://b6t0rnw1dbpip" path="res://assets/sprites/flora/photos/espeletia_barclayana.png" id="photo"]
 [ext_resource type="Texture2D" uid="uid://p6ycvcyi3307" path="res://assets/sprites/flora/photos/espeletia_barclayana_live.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://b1riowt8ikwua" path="res://assets/sprites/UX/icons/espeletia_barclayana.tres" id="sow_icon"]
 
 [resource]
 script = ExtResource("1")
 growth_chance = 0.012
 water_affinity = -0.05
 trample_resistance = 3.0
+sow_icon = ExtResource("sow_icon")
+build_hint_key = &"TUTORIAL_BUILD_ESPELETIA_BARCLAYANA"
 scientific_name = "Espeletia barclayana"
 family = "asteraceae"
 height_m = 2.0

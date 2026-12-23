@@ -22,7 +22,7 @@ shader_type canvas_item;
 // The world clock, in seconds — replaces the TIME built-in so the flames freeze
 // with the rest of the world under get_tree().paused (the blob fire already did,
 // its age clock being a CPU accumulator). Written by the WorldClock autoload; see
-// scripts/systems/world_clock.gd. Never use TIME in a world shader.
+// scripts/systems/run/world_clock.gd. Never use TIME in a world shader.
 global uniform float world_time;
 
 uniform vec2 seed_offset = vec2(0.0, 0.0);

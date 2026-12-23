@@ -16,8 +16,8 @@ extends CanvasLayer
 #   6. Curtain + title fade out together, revealing the gameplay scene
 #      that has been silently rendering underneath the whole time.
 #
-# Designed to coexist with the player's opening camera pan (player.gd,
-# OPENING_PAN_DURATION). The intro does NOT touch the camera or pan; it
+# Designed to coexist with the player's opening camera pan (PlayerCamera).
+# The intro does NOT touch the camera or pan; it
 # just paints over the screen briefly. The pan keeps running underneath
 # and is still in motion long after the title clears.
 #
@@ -29,7 +29,7 @@ extends CanvasLayer
 # Skippable: a key / joypad press fast-forwards to a quick fade-out and frees
 # the node. Mouse clicks are swallowed but do NOT skip.
 # Skipping also snaps the opening camera pan to its endpoint (via
-# Player.finish_opening_pan_now) so the camera doesn't keep drifting after
+# PlayerCamera.finish_pan) so the camera doesn't keep drifting after
 # the curtain clears.
 #
 # Sits on a high CanvasLayer (layer = 200) so it draws above the post-process
@@ -49,6 +49,9 @@ extends CanvasLayer
 #
 # ============================================================================
 
+
+# The TimeManager autoload's type, by path: its name does not resolve in a --script tool.
+const _Clock := preload("res://scripts/systems/run/time_manager.gd")
 
 ## The player picked a language and the cinematic is starting. RunController
 ## waits on this before starting the season clock: the gate freezes the world
@@ -142,19 +145,7 @@ signal begun
 ## Skip-fade duration when the player presses any input. Fast but not instant.
 @export var skip_fade_duration: float = 0.15
 
-@export_group("Language Prompt")
-## Alpha a language box settles to when the mouse is far away. Much higher than
-## the old "click to begin" prompt's 0.08: that prompt was a whisper because it
-## only said "press anything", whereas these boxes carry a decision the player
-## has to READ before acting. At rest both must be legible, not hinted.
-@export_range(0.0, 1.0, 0.01) var prompt_min_alpha: float = 0.45
-## Alpha a language box reaches when the mouse is on top of it.
-@export_range(0.0, 1.0, 0.01) var prompt_max_alpha: float = 1.0
-## Floor alpha for the box matching the locale saved from a previous session, so
-## the last choice reads as pre-selected without being pre-clicked. Must sit
-## between prompt_min_alpha and prompt_max_alpha to show at all — at or below the
-## floor it is inert, at the max it is indistinguishable from a hover.
-@export_range(0.0, 1.0, 0.01) var prompt_preselect_alpha: float = 0.7
+@export_group("Language Gate")
 ## Curtain alpha while the language gate is up: the night world (the laguna
 ## start pose) shows THROUGH the navy curtain, dimmed. 0 = the plain night
 ## grade (read too bright as an entry screen), 1 = solid navy (hides the
@@ -162,20 +153,6 @@ signal begun
 ## rest of the way to opaque, so the gate is simply an early stop on the
 ## fade the player was already going to see.
 @export_range(0.0, 1.0, 0.01) var gate_dim_alpha: float = 0.6
-## Distance from a box at which intensity bottoms out at prompt_min_alpha.
-## Measured in the project's base-resolution units (stretch=canvas_items over a
-## 480x270 viewport), NOT physical pixels — so this spans the on-screen space
-## regardless of window size.
-##
-## Sized to the GAP BETWEEN the boxes, not to the screen. They sit 8px apart, so
-## the old screen-spanning 200 put the far box within ~27% of the ramp while the
-## near one was at 100% — both read as lit and the hover stopped meaning
-## anything. At 60, hovering one leaves the other close to its floor.
-@export var prompt_falloff_px: float = 60.0
-## Exponential smoothing rate for the intensity ramp (higher = snappier follow).
-@export var prompt_track_speed: float = 10.0
-
-
 ## Sum of every sequence stage in _run_intro. Player reads this (plus
 ## pan_additional_duration) as the total opening camera pan duration.
 ##
@@ -199,16 +176,9 @@ func get_pan_duration() -> float:
 	return get_total_intro_duration() + pan_additional_duration
 
 
-## Frame overlaid on the box matching the previously-saved locale. A separate
-## authored stylebox rather than a tint: modulating the normal frame would
-## multiply two palette colours into one that is in neither (see the Color
-## Palette rule in CLAUDE.md). Alpha is the other pre-selection signal, and alpha
-## is free.
-const _FRAME_ACCENT: StyleBox = preload("res://resources/ui/styleboxes/frame_accent.tres")
-
 @onready var _curtain: ColorRect = $Curtain
 @onready var _title: TextureRect = $Title
-@onready var _choice: HBoxContainer = $LanguageChoice
+@onready var _choice: LanguageChoice = $LanguageChoice
 
 # True while the frozen language gate is showing and waiting for a pick. Read by
 # Player (is_awaiting_click) to hold the opening pan clock. The name is kept
@@ -218,18 +188,6 @@ var _awaiting_click: bool = false
 # the loading overlay, so the boxes are hidden and all input is swallowed (no
 # begin yet). Cleared by _activate_gate on ProceduralWorld.generation_finished.
 var _gate_pending: bool = false
-# True while the language boxes are tracking the mouse (from gate activation
-# until the first click). Drives per-frame proximity intensity in _process.
-var _tracking_prompt: bool = false
-# The two language boxes, in LocaleManager.SUPPORTED order.
-var _boxes: Array[Panel] = []
-# Index of the box the player is aiming at with the KEYBOARD / joypad, or -1 when
-# they're using the mouse. Kept apart from the mouse ramp because the two are
-# different intents: proximity is continuous and advisory, a d-pad highlight is
-# discrete and commits on ui_accept. Mouse motion hands control back (-1).
-var _highlight: int = -1
-# Index of the box matching the saved locale, or -1 on a first-ever launch.
-var _preselected: int = -1
 # TimeManager.paused snapshot taken when the gate freezes time-of-day, restored
 # when the click starts the cinematic.
 var _was_time_paused: bool = false
@@ -243,7 +201,7 @@ var _looping_tail: bool = false
 var _active_tween: Tween
 var _skipped: bool = false
 var _running: bool = false
-var _time_manager: Node
+var _time_manager: _Clock
 
 # Nodes whose process_mode we flip to DISABLED for the duration of the intro
 # and restore on finish/skip. Any hover-poll or per-frame UX driver belongs
@@ -276,10 +234,10 @@ func _ready() -> void:
 		call_deferred("queue_free")
 		return
 
-	_time_manager = get_node_or_null("/root/TimeManager")
+	_time_manager = get_node_or_null("/root/TimeManager") as _Clock
 	# Set night IMMEDIATELY in _ready so the very first rendered frame is
 	# already night-graded — avoids a one-frame flash of the default time.
-	if control_time_of_day and _time_manager != null and _time_manager.has_method("set_time"):
+	if control_time_of_day and _time_manager != null:
 		_time_manager.set_time(night_time_of_day)
 
 	# Initialize state BEFORE any frame paints. ColorRect default modulate is
@@ -304,7 +262,7 @@ func _ready() -> void:
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_gate_gameplay_ux()
-	_build_language_boxes()
+	_choice.chosen.connect(_choose)
 
 	if wait_for_click:
 		# Entry screen: the night world at the camera's laguna start pose,
@@ -324,12 +282,6 @@ func _ready() -> void:
 		# ProceduralWorld.generation_finished.
 		_curtain.modulate.a = gate_dim_alpha
 		_title.modulate.a = 0.0
-		# Container stays opaque and the BOXES carry the alpha: the proximity ramp
-		# is per-box, and the container's own modulate is reserved for the single
-		# fade-out on choose (it multiplies through, so driving both would fight).
-		_choice.modulate.a = 1.0
-		for box: Panel in _boxes:
-			box.modulate.a = 0.0
 		if _time_manager != null:
 			_was_time_paused = _time_manager.paused
 			_time_manager.paused = true
@@ -349,52 +301,6 @@ func _ready() -> void:
 
 
 # ----------------------------------------------------------------------------
-# Language boxes
-#
-# The scene authors two boxes so they render styled in the editor; this fills in
-# their strings from LocaleManager.SUPPORTED so the list has exactly one home.
-# A box's text is LITERAL — "español" is not a translation of "english", both are
-# printed at once and each is written in the language it selects.
-# ----------------------------------------------------------------------------
-
-func _build_language_boxes() -> void:
-	_boxes.clear()
-	var supported: Array[Dictionary] = LocaleManager.SUPPORTED
-	for i: int in range(_choice.get_child_count()):
-		var box := _choice.get_child(i) as Panel
-		if box == null:
-			continue
-		if i >= supported.size():
-			# More boxes authored than locales shipped: drop the extra rather than
-			# leaving a box that selects nothing.
-			box.visible = false
-			continue
-		_boxes.append(box)
-		(box.get_node(^"Stack/Name") as Label).text = String(supported[i]["native"])
-		(box.get_node(^"Stack/Flag") as TextureRect).texture = \
-			load(String(supported[i]["flag"])) as Texture2D
-	if _boxes.size() < supported.size():
-		push_warning("TitleIntro: %d locales shipped but only %d boxes authored in %s."
-			% [supported.size(), _boxes.size(), scene_file_path])
-
-	# Mark the previous session's pick. Purely a floor alpha + a different frame;
-	# it is NOT pre-clicked, because the player asked to be asked every launch.
-	_preselected = _index_of_locale(LocaleManager.saved_locale())
-	if _preselected >= 0:
-		(_boxes[_preselected].get_node(^"Frame") as Panel) \
-			.add_theme_stylebox_override(&"panel", _FRAME_ACCENT)
-
-
-func _index_of_locale(code: String) -> int:
-	if code.is_empty():
-		return -1
-	for i: int in range(mini(_boxes.size(), LocaleManager.SUPPORTED.size())):
-		if LocaleManager.SUPPORTED[i]["code"] == code:
-			return i
-	return -1
-
-
-# ----------------------------------------------------------------------------
 # Gameplay UX gating
 #
 # Hover-poll systems (UXOverlay) read mouse position every frame regardless
@@ -410,7 +316,7 @@ func _gate_gameplay_ux() -> void:
 	# UXOverlay drives the hover cursor and candidate hints. Disable + hide.
 	for n: Node in tree.get_nodes_in_group(&"ux_overlay"):
 		_register_gated(n)
-	# HUD (minimap, equipped slot, season wheel) — hide for the whole cinematic
+	# HUD (the corner buttons) — hide for the whole cinematic
 	# so it doesn't sit over the pre-title lake shot. Restored in
 	# _restore_gameplay_ux when the intro finishes.
 	for n: Node in tree.get_nodes_in_group(&"hud"):
@@ -473,9 +379,6 @@ func _restore_gameplay_ux() -> void:
 # ----------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if _tracking_prompt:
-		_update_prompt_intensity(delta)
-
 	if not _animating:
 		return
 	if anim_fps <= 0.0:
@@ -575,10 +478,10 @@ func _stage_reveal(token: int) -> bool:
 	# Curtain is now fully opaque — the hidden moment to snap the camera's X over
 	# the player (the lake→player horizontal correction) and swap to daytime, both
 	# invisible behind the solid curtain.
-	var player := get_tree().get_first_node_in_group(&"player")
-	if player != null and player.has_method(&"snap_camera_over_player"):
-		player.snap_camera_over_player()
-	if control_time_of_day and _time_manager != null and _time_manager.has_method("set_time"):
+	var player := get_tree().get_first_node_in_group(&"player") as Player
+	if player != null:
+		player.camera.snap_over_player()
+	if control_time_of_day and _time_manager != null:
 		_time_manager.set_time(day_time_of_day)
 	# Curtain is solid: clear any rain shown over the pre-title lake shot so
 	# gameplay begins dry. Normal weather rolls resume from here. Hidden behind
@@ -676,44 +579,7 @@ func _activate_gate() -> void:
 	_gate_pending = false
 	_awaiting_click = true
 	_running = true
-	# Boxes stay at alpha 0 here and _update_prompt_intensity lerps each one up
-	# toward its resting level from the next frame — a ~0.3s fade-in. Setting
-	# them straight to prompt_min_alpha made them POP fully-formed on the exact
-	# frame the loading overlay finished fading.
-	_tracking_prompt = true
-
-
-# Per-frame: drive each box's alpha from how close the mouse is to THAT box. On
-# top of / inside one → prompt_max_alpha; at prompt_falloff_px or beyond →
-# prompt_min_alpha. Distance is measured to the box's rect (0 when inside) so the
-# whole box is the target, not just its centre. Exponential smoothing keeps the
-# ramp from snapping/jittering as the cursor moves.
-#
-# Running it per box is what makes the two read as a CHOICE: approaching one
-# lights it while the other stays dim, so which one you are about to commit to is
-# legible before you click.
-func _update_prompt_intensity(delta: float) -> void:
-	var k: float = 1.0 - exp(-prompt_track_speed * delta)
-	for i: int in range(_boxes.size()):
-		var box: Panel = _boxes[i]
-		var target: float
-		if _highlight >= 0:
-			# Keyboard/joypad is driving: proximity is meaningless, so the
-			# highlighted box is simply lit and the rest are floored.
-			target = prompt_max_alpha if i == _highlight else prompt_min_alpha
-		else:
-			var rect: Rect2 = box.get_global_rect()
-			var m: Vector2 = box.get_global_mouse_position()
-			var closest := Vector2(
-				clampf(m.x, rect.position.x, rect.end.x),
-				clampf(m.y, rect.position.y, rect.end.y)
-			)
-			# Linear ramp: intensity falls off evenly with distance from the box.
-			var t: float = clampf(m.distance_to(closest) / maxf(prompt_falloff_px, 1.0), 0.0, 1.0)
-			target = lerpf(prompt_max_alpha, prompt_min_alpha, t)
-		if i == _preselected:
-			target = maxf(target, prompt_preselect_alpha)
-		box.modulate.a = lerpf(box.modulate.a, target, k)
+	_choice.open()
 
 
 # The player picked a language. That IS the begin click — setting the locale is
@@ -725,10 +591,8 @@ func _update_prompt_intensity(delta: float) -> void:
 # for us: TranslationServer.set_locale propagates
 # NOTIFICATION_TRANSLATION_CHANGED through the whole tree and Control re-renders
 # on receipt — nothing here has to walk the UI.
-func _choose(index: int) -> void:
-	if index < 0 or index >= _boxes.size():
-		return
-	LocaleManager.set_locale(String(LocaleManager.SUPPORTED[index]["code"]))
+func _choose(locale: String) -> void:
+	LocaleManager.set_locale(locale)
 	_begin_from_click()
 
 
@@ -740,14 +604,7 @@ func _choose(index: int) -> void:
 func _begin_from_click() -> void:
 	_awaiting_click = false
 
-	# Stop proximity tracking so _process stops fighting the fade-out tween.
-	# Both boxes fade together via the container — the choice is already made, so
-	# singling out the picked one would only delay the cinematic.
-	_tracking_prompt = false
-	var fade: Tween = create_tween()
-	fade.tween_property(_choice, "modulate:a", 0.0, 0.25) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	fade.tween_callback(_choice.hide)
+	_choice.close()
 
 	# Resume time-of-day; the intro drives night→day from here.
 	if _time_manager != null:
@@ -757,45 +614,14 @@ func _begin_from_click() -> void:
 	_start_music()
 
 	# Release the opening camera pan held by Player during the gate.
-	var player := get_tree().get_first_node_in_group(&"player")
-	if player != null and player.has_method(&"start_opening_pan"):
-		player.start_opening_pan()
+	var player := get_tree().get_first_node_in_group(&"player") as Player
+	if player != null:
+		player.camera.release_pan()
 
 	# After the pause restore above, so start_run's own unpause isn't clobbered.
 	begun.emit()
 
 	_run_intro()
-
-
-# Gate input. Two ways in, because the boxes must be reachable without a mouse
-# (the old gate took any key, so requiring a click would regress joypad players):
-#   mouse    — a press inside a box picks it; a press anywhere else does nothing
-#   keyboard — ui_left/ui_right move the highlight, ui_accept commits it
-# Mouse MOTION hands control back to proximity by clearing the highlight, so the
-# two schemes can't both claim to be "the selected one" at once.
-func _handle_gate_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		_highlight = -1
-		return
-
-	if event is InputEventMouseButton and event.pressed:
-		var at: Vector2 = (event as InputEventMouseButton).global_position
-		for i: int in range(_boxes.size()):
-			if _boxes[i].get_global_rect().has_point(at):
-				_choose(i)
-				return
-		return
-
-	if _boxes.is_empty():
-		return
-	if event.is_action_pressed(&"ui_left"):
-		_highlight = (maxi(_highlight, 0) - 1 + _boxes.size()) % _boxes.size()
-	elif event.is_action_pressed(&"ui_right"):
-		_highlight = (maxi(_highlight, 0) + 1) % _boxes.size()
-	elif event.is_action_pressed(&"ui_accept"):
-		# Nothing highlighted yet: fall back to the previous session's pick, else
-		# the first box. Pressing Enter should never be a no-op here.
-		_choose(_highlight if _highlight >= 0 else maxi(_preselected, 0))
 
 
 func _request_fullscreen() -> void:
@@ -828,7 +654,7 @@ func _input(event: InputEvent) -> void:
 	# land on a box and a key press must be a deliberate move/confirm.
 	if _awaiting_click:
 		get_viewport().set_input_as_handled()
-		_handle_gate_input(event)
+		_choice.handle_input(event)
 		return
 
 	if not _running:
@@ -843,7 +669,7 @@ func _input(event: InputEvent) -> void:
 	# key, mouse click, and motion / axis event is intentionally
 	# consumed-but-not-skip so the player can't blow past the title by mashing a
 	# key or clicking the scene, and a bumped mouse can't skip either.
-	var is_skip: bool = event.is_action_pressed(&"ui_cancel") and not event.echo
+	var is_skip: bool = event.is_action_pressed(&"ui_cancel") and not event.is_echo()
 	if not is_skip:
 		return
 
@@ -866,9 +692,9 @@ func _input(event: InputEvent) -> void:
 	# Snap the opening camera pan to its rest target. The pan is owned by
 	# Player (top_level camera, independent _process loop), so we ask it to
 	# finish — no-op if the pan already completed.
-	var player := get_tree().get_first_node_in_group(&"player")
-	if player != null and player.has_method(&"finish_opening_pan_now"):
-		player.finish_opening_pan_now()
+	var player := get_tree().get_first_node_in_group(&"player") as Player
+	if player != null:
+		player.camera.finish_pan()
 	_run_skip_fade(_cancel_token)
 
 
@@ -884,7 +710,7 @@ func _run_skip_fade(token: int) -> void:
 		return
 	# Ensure we land on the daytime target even if the user skipped before
 	# the curtain reached full opacity.
-	if control_time_of_day and _time_manager != null and _time_manager.has_method("set_time"):
+	if control_time_of_day and _time_manager != null:
 		_time_manager.set_time(day_time_of_day)
 	# A skip kills the reveal tween, so its dry-weather reset may never have run.
 	# Ensure gameplay starts dry regardless of when the player skipped.
@@ -895,8 +721,9 @@ func _run_skip_fade(token: int) -> void:
 # Clear rain shown over the pre-title lake shot so gameplay begins dry. Normal
 # weather rolls resume from here. No-op on maps without a DayNight controller.
 func _reset_weather_dry() -> void:
-	var dnc := get_tree().get_first_node_in_group(&"day_night_controller")
-	if dnc != null and dnc.has_method(&"reset_weather_dry"):
+	var dnc := get_tree().get_first_node_in_group(
+			DayNightSceneController.GROUP) as DayNightSceneController
+	if dnc != null:
 		dnc.reset_weather_dry()
 
 

@@ -6,9 +6,6 @@
 
 [node name="Cinematic" unique_id=1542461529 instance=ExtResource("1_base")]
 
-[node name="LayerConfigurator" parent="." index="21" unique_id=1961331091]
-altitudes = Array[int]([0, 2, 4, 6, 8, 10, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-
 [node name="TitleIntro" parent="." index="27" unique_id=924306497]
 play_intro = false
 

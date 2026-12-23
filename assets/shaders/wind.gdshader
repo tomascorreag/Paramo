@@ -23,7 +23,7 @@ shader_type canvas_item;
 
 // The world clock, in seconds — replaces the TIME built-in so the sway freezes
 // with the rest of the world under get_tree().paused. Written by the WorldClock
-// autoload; see scripts/systems/world_clock.gd. Never use TIME in a world shader.
+// autoload; see scripts/systems/run/world_clock.gd. Never use TIME in a world shader.
 global uniform float world_time;
 
 uniform vec2 wind_strength = vec2(1.0, 0.3);

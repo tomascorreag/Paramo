@@ -12,10 +12,9 @@ extends Node
 ## process; regenerate() clears and repaints per run (the expensive part is
 ## the paint, not node churn — measured in benchmark_sim_world.gd).
 ##
-## Object placement goes through ObjectPainter.paint() with a seed-derived
-## rng — the exact call the game's ProceduralWorld makes since object
-## placement was made seed-deterministic — so rock layouts match the game
-## cell-for-cell at the same seed.
+## Object placement goes through ObjectPainter.begin_populate(), the call
+## ProceduralWorld makes, so rock layouts match the game cell for cell at the
+## same seed.
 
 const TILE_SET_PATH: String = "res://resources/tiles/base_tileset.tres"
 # Mirrors procedural_base.tscn: Ground0..Ground16 (altitudes 0..32) walkable,
@@ -33,11 +32,6 @@ var tile_set: TileSet = null
 var grid: TerrainGrid = null
 ## The player-spawn cell the game would have picked for this seed.
 var spawn_cell: Vector2i = Vector2i(-1, -1)
-
-# Bare ProceduralWorld instance used ONLY for its spawn-pick logic
-# (_find_starting_cell and helpers are instance-pure over the grid — verified;
-# reusing the instance keeps one source of truth without a static refactor).
-var _spawn_picker: Node = null
 
 
 func _ready() -> void:
@@ -60,13 +54,6 @@ func _ready() -> void:
 	# suppressed by giving it layers first; bounds set per run).
 	add_child(pathfinder)
 
-	_spawn_picker = load("res://scripts/systems/procedural_world.gd").new()
-
-
-func _exit_tree() -> void:
-	if _spawn_picker != null:
-		_spawn_picker.free()
-		_spawn_picker = null
 
 
 ## Generate + paint + rebuild + populate for `params` (seed already set by the
@@ -94,19 +81,11 @@ func regenerate(params: TerrainGenerationParams, ecosystem: EcosystemProfile = n
 	pathfinder.bounds_clip = Rect2i(0, 0, params.width, params.height)
 	pathfinder.rebuild()
 
-	# Deterministic object pass: the same seeded-rng path the game now uses
-	# (ProceduralWorld._object_rng — identical derivation), so rock layouts
-	# match the game per seed. Runs AFTER rebuild so the fresh TileGrid
-	# exists for occupant registration, like the game.
-	var obj_rng := RandomNumberGenerator.new()
-	obj_rng.seed = params.seed ^ ObjectPainter.OBJECT_SEED_XOR
-	# begin_spawn / pick / guarantee / spawn, in ProceduralWorld's order: the
-	# spawn is picked before ensure_flagship_near writes its frailejón, so both
-	# worlds land on the same cell and the same extra plant per seed.
-	var spawn_ctx := ObjectPainter.begin_spawn(
-			grid, object_parent, pathfinder, obj_rng, ecosystem)
-	spawn_cell = _spawn_picker._find_starting_cell(grid)
-	ObjectPainter.ensure_flagship_near(spawn_ctx, spawn_cell)
+	# Same call as the game, so rocks, plants and the spawn match it per seed. AFTER
+	# rebuild, so the fresh TileGrid exists for occupant registration.
+	var spawn_ctx := ObjectPainter.begin_populate(
+			grid, object_parent, pathfinder, params.seed, ecosystem)
+	spawn_cell = spawn_ctx.get("spawn_cell", Vector2i(-1, -1))
 	if not spawn_ctx.is_empty():
 		while not ObjectPainter.spawn_step(spawn_ctx, 0x7FFFFFFF):
 			pass

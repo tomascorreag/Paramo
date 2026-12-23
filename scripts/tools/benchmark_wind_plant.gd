@@ -31,7 +31,7 @@ extends SceneTree
 ##       --path . --script res://scripts/tools/benchmark_wind_plant.gd \
 ##       -- --plants 95 --frames 240
 
-const PLANT_SCENE := "res://scenes/tools/frailejon.tscn"
+const PLANT_SCENE := "res://scenes/objects/frailejon.tscn"
 # Species used by the SCENE arm (the draw-call / batching measurement). Kept as
 # a fixed list so that arm's cost is comparable across runs.
 const SPECIES := [
@@ -63,24 +63,11 @@ var _host: Node2D
 
 
 func _init() -> void:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		match args[i]:
-			"--plants":
-				i += 1
-				_plants = int(args[i])
-			"--frames":
-				i += 1
-				_timed = int(args[i])
-			"--fill":
-				_fill = true
-			"--passes":
-				i += 1
-				_passes = int(args[i])
-			"--verify":
-				_verify = true
-		i += 1
+	_plants = ToolArgs.value("--plants", _plants)
+	_timed = ToolArgs.value("--frames", _timed)
+	_fill = ToolArgs.has("--fill")
+	_passes = ToolArgs.value("--passes", _passes)
+	_verify = ToolArgs.has("--verify")
 	_run.call_deferred()
 
 
@@ -233,8 +220,8 @@ wind_plant motion check")
 	# wind_material are the ones that have to move, so adding or removing one
 	# cannot silently escape this check.
 	var swaying: Array[String] = []
-	for kind in ObjectPainter.kinds():
-		var d := ObjectPainter.data_for(kind) as PlantObjectData
+	for kind in ObjectRegistry.kinds():
+		var d := ObjectRegistry.plant_for(kind)
 		if d != null and d.wind_material != null:
 			swaying.append(d.resource_path)
 	if swaying.is_empty():

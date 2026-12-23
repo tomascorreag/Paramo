@@ -82,7 +82,7 @@ render_mode blend_premul_alpha;
 
 // The world clock, in seconds — replaces the TIME built-in so the rain freezes
 // with the rest of the world under get_tree().paused. Written by the WorldClock
-// autoload; see scripts/systems/world_clock.gd. It carries the same 3600 s
+// autoload; see scripts/systems/run/world_clock.gd. It carries the same 3600 s
 // rollover TIME had, so the cycle math below is unchanged. Never use TIME in a
 // world shader.
 global uniform float world_time;
@@ -106,7 +106,7 @@ uniform vec2 viewport_size = vec2(480.0, 270.0);
 uniform vec2 camera_offset = vec2(0.0);
 
 // --- Lantern (single point light driven by PlayerLightController) -----------
-// All values are pushed each frame by scripts/vfx/rain.gd. When the lantern is
+// All values are pushed each frame by scripts/vfx/rain_layer.gd. When the lantern is
 // off, `lantern_energy` is 0 and `lantern_factor` short-circuits to 0, so the
 // rain renders exactly as it did before this feature.
 //

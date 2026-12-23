@@ -18,18 +18,11 @@ const _HARNESS = preload("res://scripts/tools/verify_terrain_invariants.gd")
 
 
 func _init() -> void:
-	var args := OS.get_cmdline_user_args()
-	var seeds: int = 12
-	var i := 0
-	while i < args.size():
-		if args[i] == "--seeds" and i + 1 < args.size():
-			seeds = int(args[i + 1])
-			i += 1
-		i += 1
-	var overrides: Dictionary = {}
+	var seeds: int = ToolArgs.value("--seeds", 12)
+	var scen_def: Dictionary = {}
 	for scen in _HARNESS.SCENARIOS:
 		if scen["name"] == "level1":
-			overrides = scen["overrides"]
+			scen_def = scen
 	var species: Array[AnimalSpeciesData] = []
 	species.assign(FaunaSpawner.new().species)
 	print("report_fauna — level1, %d seeds" % seeds)
@@ -41,8 +34,7 @@ func _init() -> void:
 			var by_biome: Dictionary = {}
 			var sheltered: int = 0
 			for s in seeds:
-				var params := _HARNESS._make_params(overrides)
-				params.seed = s
+				var params := _HARNESS._make_params(scen_def, s)
 				var grid: TerrainGrid = TerrainGenerator.generate(params)
 				var rng := RandomNumberGenerator.new()
 				rng.seed = s ^ ObjectPainter.OBJECT_SEED_XOR

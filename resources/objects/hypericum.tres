@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" uid="uid://berx8gfedslfb" path="res://assets/sprites/flora/photos/hypericum.png" id="photo"]
 [ext_resource type="Texture2D" uid="uid://bek6w1kh3l33d" path="res://assets/sprites/flora/photos/hypericum_live.png" id="photo_live"]
 [ext_resource type="Material" uid="uid://cmcbpwi8lirfb" path="res://resources/materials/wind_hypericum.tres" id="wind"]
+[ext_resource type="Texture2D" uid="uid://ba57wvbfkvqxw" path="res://assets/sprites/UX/icons/hypericum.tres" id="sow_icon"]
 
 [resource]
 script = ExtResource("1")
@@ -15,6 +16,9 @@ growth_chance = 0.035
 water_affinity = -0.1
 trample_resistance = 1.5
 wind_material = ExtResource("wind")
+sow_icon = ExtResource("sow_icon")
+unlock_price = 8.0
+build_hint_key = &"TUTORIAL_BUILD_HYPERICUM"
 scientific_name = "Hypericum juniperinum"
 family = "hypericaceae"
 height_m = 1.0

@@ -148,7 +148,7 @@ func test_left_click_is_refused_during_walk_then_act() -> void:
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.pressed = true
-	ev.position = get_viewport().get_canvas_transform() * _ux.cell_visual_center(dest)
+	ev.position = get_viewport().get_canvas_transform() * _ux.pathfinder.cell_visual_center(dest)
 	watch_signals(_c2m)
 
 	tic._pending_action = TileAction.new()
@@ -162,6 +162,23 @@ func test_left_click_is_refused_during_walk_then_act() -> void:
 	assert_signal_emit_count(_c2m, "path_dispatched", 1, "control: the click itself is a valid move")
 	_player.stop()
 	await _wait_until_still()
+
+
+# The denied flash borrows the lock marker and hides it when it ends, 0.25 s later.
+func test_a_denied_flash_does_not_hide_the_lock_that_follows_it() -> void:
+	_ux.process_mode = Node.PROCESS_MODE_INHERIT   # off on this map, and its tweens with it
+	var cell: Vector2i = _player.current_cell
+	_ux.flash_denied(cell)
+	assert_eq(_ux._locked_x.modulate, Palette.DANGER, "control: the flash is on")
+	_ux.lock_at(cell)
+	await wait_seconds(0.4)
+	assert_true(_ux._locked_x.visible)
+	assert_eq(_ux._locked_x.modulate, Color.WHITE, "and not in the flash's colour")
+	_ux.unlock()
+
+	_ux.flash_denied(cell)
+	await wait_seconds(0.4)
+	assert_false(_ux._locked_x.visible, "left alone, the flash still clears itself")
 
 
 func test_arrived_signal_fires_once_per_walk() -> void:

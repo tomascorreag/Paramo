@@ -136,6 +136,13 @@ living plant.
 |---|---|---|---|---|---|
 | `conejo_trap_0` | *Sylvilagus andinus* | Nicolás Baresch Uribe (nbareschu), in collaboration with Sergio Collazos, Fundación Guayacanal | Cundinamarca, CO | 2021-11-02 | <https://www.inaturalist.org/observations/145843278> |
 
+### Camera shutter — `assets/audio/camera_shutter.wav`
+- **License:** Creative Commons Zero v1.0 Universal (`CC0-1.0`). No attribution
+  is owed; recorded for traceability.
+- **Source:** "nikonf4" by Heigh-hoo,
+  <https://freesound.org/people/Heigh-hoo/sounds/16071/> (licence read on the
+  sound page, 2026-12-23). One shot cut from Freesound's Ogg preview, mono, levelled.
+
 ## Removed
 
 Kept here so neither decision gets quietly reversed by someone reaching for the

@@ -6,6 +6,7 @@
 [ext_resource type="StyleBox" uid="uid://cki27kvgffc87" path="res://resources/ui/styleboxes/frame_border.tres" id="4_ti_frame"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/icons/flag_colombia.tres" id="5_ti_flag_co"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/icons/flag_uk.tres" id="6_ti_flag_uk"]
+[ext_resource type="Script" path="res://scripts/ui/language_choice.gd" id="7_ti_choice"]
 
 [node name="TitleIntro" type="CanvasLayer" unique_id=624321436]
 layer = 200
@@ -53,6 +54,7 @@ mouse_filter = 2
 theme = ExtResource("3_ti_theme")
 theme_override_constants/separation = 8
 alignment = 1
+script = ExtResource("7_ti_choice")
 
 [node name="Box0" type="Panel" parent="LanguageChoice" unique_id=351402905]
 custom_minimum_size = Vector2(100, 56)

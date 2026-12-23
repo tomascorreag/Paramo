@@ -246,31 +246,6 @@ func resolve_biome_thresholds() -> Array:
 	return thresholds
 
 
-# Top of the GRASS band in perturbed-altitude units (= units of biome_score).
-# Used by the painter's grass variant picker to map biome_score into a [0, 1]
-# "grass centrality" — a cell at score 0 is deep in the grass region (returns
-# 1.0), a cell at the grass top is at the boundary (returns 0.0).
-#
-# If multiple GRASS bands exist (designer can split GRASS into multiple bands
-# with different weights), returns the highest grass-band top. If no GRASS
-# band exists, returns top_altitude as a sane fallback so the density math
-# in the painter doesn't divide by zero.
-func grass_band_top() -> float:
-	var thresholds: Array = resolve_biome_thresholds()
-	var best: float = 0.0
-	for entry in thresholds:
-		if entry[1] != TerrainCell.Biome.GRASS:
-			continue
-		var t: float = entry[0]
-		if is_inf(t):
-			t = float(top_altitude)
-		if t > best:
-			best = t
-	if best <= 0.0:
-		best = float(top_altitude)
-	return best
-
-
 # --- Lake -------------------------------------------------------------------
 
 ## Lake disc radius in cells (before aspect stretching and noise jitter).
@@ -464,10 +439,3 @@ func grass_band_top() -> float:
 ## Spatial frequency of the cliff noise. Lower = larger smooth runs of
 ## same-altitude cells along the edge; higher = per-cell jitter.
 @export_range(0.01, 0.5, 0.01) var cliff_noise_frequency: float = 0.15
-
-## When true, the river's south-exit cell is converted into a tall WATERFALL
-## with drop_height extended down through the cliff floor (and `void_basin`
-## set so the painter skips the basin pool). When false, the river terminates
-## as today — a single-cube fall at the boundary. No effect when
-## cliff_depth_steps == 0.
-@export var cliff_river_waterfall: bool = true

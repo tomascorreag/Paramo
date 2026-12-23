@@ -46,11 +46,7 @@ class Sheet extends Control:
 
 
 func _initialize() -> void:
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out_dir = argv[i + 1]
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
 	_run.call_deferred()
 
 

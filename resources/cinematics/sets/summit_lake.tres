@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="CinematicSet" format=3 uid="uid://d35wv0nfvroc5"]
 
 [ext_resource type="Script" uid="uid://dkt7wah8xpi0j" path="res://scripts/cinematics/cinematic_set.gd" id="1_set"]
-[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/procedural_test_1.tres" id="2_params"]
+[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/level1.tres" id="2_params"]
 
 [resource]
 script = ExtResource("1_set")

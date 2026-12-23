@@ -26,7 +26,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var args := _parse_args()
+	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		_print_usage()
 		quit(1)
@@ -85,14 +85,6 @@ func _find_procedural_world(node: Node) -> ProceduralWorld:
 		if found != null:
 			return found
 	return null
-
-
-func _parse_args() -> Array:
-	var raw: PackedStringArray = OS.get_cmdline_user_args()
-	var out: Array = []
-	for s in raw:
-		out.append(s)
-	return out
 
 
 func _print_usage() -> void:

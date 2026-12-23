@@ -125,14 +125,14 @@ const TRACE_COLUMNS: PackedStringArray = [
 # targets for scenario balance overrides.
 const _SYSTEM_DEFS: Array = [
 	["SimWeatherHost", "res://scripts/tools/sim/sim_weather_host.gd"],
-	["WaterCycle", "res://scripts/systems/water_cycle.gd"],
-	["ClimateController", "res://scripts/systems/climate_controller.gd"],
-	["RegrowthManager", "res://scripts/systems/regrowth_manager.gd"],
-	["VisitorFlow", "res://scripts/systems/visitor_flow.gd"],
+	["WaterCycle", "res://scripts/systems/climate/water_cycle.gd"],
+	["ClimateController", "res://scripts/systems/climate/climate_controller.gd"],
+	["RegrowthManager", "res://scripts/systems/ecology/regrowth_manager.gd"],
+	["VisitorFlow", "res://scripts/systems/economy/visitor_flow.gd"],
 	# AFTER VisitorFlow: it connects to that node's visitors_arrived by group
 	# lookup in _ready, so the flow has to exist first.
-	["VisitorSpawner", "res://scripts/systems/visitor_spawner.gd"],
-	["UnlockState", "res://scripts/systems/unlock_state.gd"],
+	["VisitorSpawner", "res://scripts/systems/economy/visitor_spawner.gd"],
+	["UnlockState", "res://scripts/systems/economy/unlock_state.gd"],
 ]
 
 ## The headless world to run against. Assigned by the owner; reused across
@@ -162,10 +162,9 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 			push_warning("SimRunner: unknown terrain param '%s' (typo?)" % k)
 			continue
 		params.set(k, terrain_overrides[k])
-	# The Pathfinder is reused across runs, and traversal edges + cell
-	# penalties deliberately SURVIVE rebuild (they track live structures in
-	# the game) — scrub last run's ladders or they leak.
-	world.pathfinder.clear_all_cell_penalties()
+	# The Pathfinder is reused across runs, and traversal edges deliberately
+	# SURVIVE rebuild (they track live structures in the game) — scrub last
+	# run's ladders or they leak.
 	world.pathfinder.clear_all_traversal_edges()
 	world.regenerate(params, SimScenarios.ecosystem(map))
 	var initial_grass: int = int(world.cell_census().get(0, 0))
@@ -191,9 +190,20 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 			push_warning("SimRunner: no balance target '%s'" % target_name)
 			continue
 		for prop: String in balance[target_name]:
+			# "resource:prop" reaches into a resource the system holds. It is shared with
+			# everything else that loaded it, so this run gets its own copy.
+			var own: String = prop.get_slice(":", 0)
 			if is_autoload:
-				autoload_restore.append([target, prop, target.get(prop)])
-			target.set(prop, balance[target_name][prop])
+				autoload_restore.append([target, own, target.get(own)])
+			var holder: Object = target
+			if ":" in prop:
+				holder = (target.get(own) as Resource).duplicate()
+				target.set(own, holder)
+			var key: String = prop.get_slice(":", prop.get_slice_count(":") - 1)
+			if key not in holder:
+				push_warning("SimRunner: %s has no '%s'" % [target_name, prop])
+				continue
+			holder.set(key, balance[target_name][prop])
 
 	# Typed references for the per-tick loop below: ~8 dynamic call()/get()
 	# lookups per tick x ~23k ticks/run is real dispatch cost, and this script
@@ -261,7 +271,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 		bot.regrowth = regrowth
 		bot.cell = world.spawn_cell
 		if bot.cell.x < 0:
-			# _find_starting_cell can legitimately fail; an inert bot would
+			# SpawnPicker can legitimately fail; an inert bot would
 			# silently read as a no-bot baseline in the CSV.
 			push_warning("SimRunner: seed %d has no spawn cell — bot is inert"
 					% run_seed)
