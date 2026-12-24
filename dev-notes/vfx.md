@@ -55,6 +55,31 @@ straight to the window it was 55-70% of the web frame on an integrated GPU
 ([performance](performance.md)). The camera's fraction of a pixel goes on the quad,
 which is a `Sprite2D` because a `Control` snaps its position to whole pixels.
 
+**The first drop of a run used to cost a 316 ms frame on web.** Dry rain is hidden,
+a hidden item is never drawn, and the shader compiles on its first draw. The
+loading screen's `SHADER_WARM_FRAMES` never covered it, for the same reason.
+`RainLayer._warm_up` now draws the real pass at amount 0 (transparent) for the
+first 12 frames of the scene. Measured 2026-12-24 with
+`scripts/debug/profile_rain_onset.gd`, 1440x723, seed 26, worst of the first 12
+wet frames, one run each:
+
+| | no warm-up | warm-up | second storm, no warm-up |
+|---|---|---|---|
+| Chrome, Intel iGPU | 316.0 ms | 3.8 ms | 3.9 ms |
+| Chrome, RTX 5070 Ti | 316.0 ms | 3.1 ms | 3.6 ms |
+
+Two earlier pairs on the iGPU gave 310 and 314 ms against 3.5 and 3.6. The same
+figure on both GPUs points at the compile, which is CPU work, and not at fill. On
+desktop GL the same frame was 3.6 ms against a 1.5 ms median. The compile has not
+gone away: it is paid while the map loads.
+
+```bash
+$G --path . --headless --export-release "Web Profile"    # mkdir -p build/web-profile first
+python scripts/tools/run_web_profile.py --extra "profile=rain&seed=26"          # &nowarm for the old behaviour
+python scripts/tools/run_web_profile.py --extra "profile=rain&seed=26" --browser-arg=--force_low_power_gpu
+$G --path . --scene res://scenes/main.tscn -- --profile=rain --seed=26 --cold   # desktop
+```
+
 **`verify_rain_equivalence.gd`** renders the current shader and a reference copy
 to two SubViewports **in the same frame** (their `TIME` built-in must match — you
 cannot compare across runs) and diffs the readback across 11 uniform sets,

@@ -11,9 +11,9 @@ concessions in systems it depends on.
 
 | Step | id | Copy key | Advances on |
 |---|---|---|---|
-| 1 | `welcome` | `NARRATIVE_WELCOME` | dwell, or any key/click |
+| 1 | `welcome` | `NARRATIVE_WELCOME` | dwell, or any key/click (the card included) |
 | 2 | `charge` | `NARRATIVE_CHARGE` | dwell, or any key/click |
-| 3 | `move` | `TUTORIAL_MOVE` | `ClickToMoveController.path_dispatched`, **twice** |
+| 3 | `move` | `TUTORIAL_MOVE` | `ClickToMoveController.path_dispatched` |
 | 4 | `discover` | `TUTORIAL_DISCOVER_FRAILEJON` | `SpeciesCodex.discovered` with an Espeletia (skipped if one is known) |
 | 5 | `journal` | `TUTORIAL_JOURNAL` | `FieldJournal.opened` |
 | 6 | `bitacora` | `TUTORIAL_BITACORA` | `FieldJournal.spread_changed` to `bitacora` (skipped if already there) |
@@ -25,7 +25,7 @@ concessions in systems it depends on.
 | 12 | `close_journal_ladder` | `TUTORIAL_CLOSE_JOURNAL` | `FieldJournal.closed` |
 | 13 | `build_ladder` | `TUTORIAL_BUILD_LADDER` | `TraversalPlacementController.placement_began`, or `UnlockState.placement_paid` |
 | 14 | `build_endpoint` | `TUTORIAL_ENDPOINT_LADDER` | `UnlockState.placement_paid` (skipped unless a placement is open) |
-| 15 | `roam` | *(no copy — the strip is gone)* | a fixed `_ROAM_SECONDS` (12) hold |
+| 15 | `roam` | *(no copy — the strip is gone)* | a fixed `_ROAM_SECONDS` (6) hold |
 | 16 | `fire_follow` | `TUTORIAL_FIRE_FOLLOW` | **polled**: the fire's cell entering the frame |
 | 17 | `fire_douse` | `TUTORIAL_FIRE_DOUSE` | `FireManager.tile_extinguished`, or `tile_burned` on that cell |
 | 18 | `closing` | `NARRATIVE_CLOSING` | dwell, or any key/click |
@@ -45,22 +45,28 @@ concessions in systems it depends on.
 - **The spawn is picked once, before the guarantee.** `SpawnPicker.player_cell` reads object flags; the new flag can shrink the chosen plateau and move a re-run pick. `ObjectPainter.begin_populate` picks, then guarantees, and hands the pick back as `ctx["spawn_cell"]`.
 - **`SimWorld` makes the same calls in the same order**, so the game and the sim still agree per seed. But the extra plant and its rng draw shift growth stages and rock variants after it, so a before/after sim pair across this change is not paired.
 
-**No line leaves the screen inside `_MIN_ON_SCREEN` (2.5s)**, however fast it is
-satisfied. Several steps can be completed by an action already in flight — a
-click landing mid-fade dispatches a path, a key held over from the previous step
-opens the journal — and the narrative can be clicked through; without the floor
-a line appears and vanishes inside a few frames and reads as a flicker. A step
-completed early disconnects its signal immediately (so it can't complete twice)
-and parks in `_completion_pending` until the floor elapses. It sits just above
-`_DWELL_FLOOR` (2.4), so the shortest narrative line is paced by the floor rather
-than by its own reading time; the test caps it at `_DWELL_CEILING` so it can
-never pace a long one.
+**Paced down 2026-12-24.** The strip was the slow part: every step took 3.2 s however fast the player did it (2.5 s floor + 0.7 s hand-off), and a click on a story line was held to the same floor. **MEASURED** on level1 seed 6, windowed, by a script that acts 1 s after each line is up; the old totals are from a headless run of the same script:
 
-**`"repeat": 2` on the move step.** One dispatched path is often a mis-click or
-a one-tile nudge; the second is where the ground reads as a destination. The
-count lives in the step table (`_step_progress` against `"repeat"`, default 1)
-rather than in `_on_moved`, so any step can ask for more than one of its own
-signal.
+| | before | after |
+|---|---|---|
+| a step done after 1 s | 3.2 s | 1.3 s |
+| the two story lines, unclicked (Spanish) | 15.1 s | 10.6 s |
+| the whole FTUE, nothing clicked through | 59.8 s | 42.0 s |
+| the whole FTUE, story lines clicked through | 49.6 s | 32.5 s |
+
+What moved: `_MIN_ON_SCREEN` 2.5 → 1.0, `_ADVANCE_DELAY` 0.45 → 0.1, `TutorialStrip.FADE` 0.25 → 0.15, `_DWELL_FLOOR` 2.4 → 1.0 (the 20 characters a second stay), `_ROAM_SECONDS` 12 → 6, one walk instead of two, `_DOCK_SPEED` 5 → 12. The hand-off runs in `_process` (`_tick_hand_off`) and waits for a book a find is raising, so the shop line does not come up over the world.
+
+**No line leaves the screen inside `_MIN_ON_SCREEN` (1.0 s)**, however fast it is
+satisfied; a story line has `_MIN_BEFORE_CLICK` (0.25 s), enough that a double click
+can't take two. Several steps can be completed by an action already in flight — a
+click landing mid-fade dispatches a path, a key held over from the previous step
+opens the journal; without the floor a line appears and vanishes inside a few frames and reads as a flicker. A step
+completed early disconnects its signal immediately (so it can't complete twice)
+and parks in `_completion_pending` until the floor elapses.
+
+A step can ask for its signal more than once with `"repeat"` (`_step_progress`
+against it, default 1). None does: the move step wanted two walks until 2026-12-24,
+but the step after it has the player walk to a plant anyway.
 
 **A third opening line (`NARRATIVE_SEASONS`, "ten seasons stand between today
 and the rains") was cut 2026-08-14** — three panels of prose before the player
@@ -78,13 +84,15 @@ so lines can be added at either end but not into the middle.
 
 A narrative step is `{"narrative": true}` in `_STEPS` and is the one kind of step
 with **no completion signal** — there is no action to report. It advances on a
-dwell of `2.4 s + 0.05 s per character of the translated line` (clamped to 8),
+dwell of `1 s + 0.05 s per character of the translated line` (clamped to 7),
 which is per-character so the ~25% longer Spanish gets proportionally longer to
 read, and on any key or mouse press, which does **not** consume the event: the
 click that ends the last narrative line is also the click that starts the walk
 the next step asks for. Esc and the wheel are not answers to a line and leave it
 up. The dwell is counted by `_process`, which stops under the pause menu, so a line
-cannot expire behind it.
+cannot expire behind it. The card itself takes clicks (`TutorialStrip.card_clicked`):
+its panel stops the mouse, so before 2026-12-24 the one place a click did nothing was
+the card. An arrow at its right end (`NextGlyph`) marks a line that a click moves on.
 
 They are the only copy in the project written in **sentence case**. CLAUDE.md's
 lowercase convention covers chrome; in-world narrative is explicitly out of its
@@ -144,7 +152,8 @@ click, so step 8 has already completed and disconnected by the time
 journal button, the open shop page, a target cell) — recomputed per frame from
 the live rect so it tracked the camera, the player and the book's rise. Cut as
 noise: the lines are short enough to be unambiguous, and a rectangle chasing the
-cursor competes with the world it is pointing into. It took
+cursor competes with the world it is pointing into. (Marks came back in another form
+on 2026-12-24, see "Pointing"; nothing outlines UI.) It took
 `UXOverlay.cell_visual_center`, the reachable-ring target search and four peer
 lookups with it.
 
@@ -174,7 +183,7 @@ run ever introduces. The arc is one scripted meeting with it.
 ### The quiet beat
 
 Step 9 has **no copy at all**, and that is its content. `"quiet": true` fades the
-strip away and leaves it away for 12 s; the skip button stays. An FTUE that
+strip away and leaves it away for 6 s, with no panel left to click or hover. An FTUE that
 never lets go teaches the player to wait for the next line rather than to look at
 the world — and the aura only works on a player who has stopped watching the
 bottom of the screen. It is also what buys the arc its distance: the fire is lit
@@ -222,8 +231,11 @@ unreachable from the natural ignition path and from spread:
 - **`contained`** — the entry carries `"contained": true` and `_advance_burns`
   skips its spread roll. A fire lit to be walked to must still be ONE fire when
   the player arrives; the step asks for a single right click, and a front that
-  has crossed six tiles by then is a different and unwinnable lesson. It lives on
-  the burn entry rather than in a side table so it cannot outlive the fire.
+  has crossed six tiles by then is a different and unwinnable lesson. Since
+  2026-12-24 rain does not put it out either: the run opens in the rain, and at
+  the faster pace the fire is lit during it, so on three seeds of three rain took
+  it before the player arrived and the douse step was dropped. It lives on the
+  burn entry rather than in a side table so it cannot outlive the fire.
 - **`fuel`** — 30 against `FireProfile.fuel_default`'s 1.0. A default tile burns
   out in ~9 s and the walk over is longer than that. 30 is ~4.5 minutes: not a
   timer the player can feel, which is the point. `fuel_max` takes the same value,
@@ -267,14 +279,14 @@ No new `TutorialGate` bit, and dousing is never withheld: a spontaneous fire can
 start on day one while the player idles on an early step, so a burning cell opens
 the menu with its bucket whatever the mask says.
 
-A **hold to skip tutorial** button sits in its own row under the strip for the whole FTUE: it fades in once in `_begin` and never fades out — not on the hand-off beats, not on the quiet step (since 2026-09-12; before that it followed the strip's fades). Centred, with `_SKIP_GAP` (5px) of clear air between
+A **hold to skip tutorial** button has its own row under the strip. Since 2026-12-24 it is hidden until the pointer is on or around the strip (`tick_skip_reveal`: the panel and the button's own row, grown by `_SKIP_REACH`), and goes `_SKIP_LINGER` (1.5 s) after it leaves; hidden, it takes no clicks. A pointer already there when the strip comes up does not count until it moves or clicks: the language boxes stand where the strip does. The row keeps its place, so the panel does not move. Centred, with `_SKIP_GAP` (5px) of clear air between
 the two — they are
 separate objects (one is the tutorial talking, the other is a control that ends
 it) and touching edges read as one widget. It ends the whole FTUE; the tutorial
 runs on every run rather than once, and the skip is what makes that acceptable.
 
-**It is a hold, not a click, since 2026-08-14.** The button is on screen for the
-entire FTUE and ending the FTUE cannot be undone, so
+**It is a hold, not a click, since 2026-08-14.** The button is under the card the
+player clicks and ending the FTUE cannot be undone, so
 `pressed` is not connected at all: `button_down` starts a fill that sweeps across
 the button, `skip()` fires when it reaches the far edge at `_SKIP_HOLD` (1.1 s),
 and `button_up` **or `mouse_exited`** drains it at `_SKIP_DECAY` × the fill rate
@@ -406,12 +418,25 @@ TraversalPlacementController). `test_tutorial.gd` asserts those signals still
 exist by name, because a rename would leave a step that silently never
 completes.
 
+**Pointing at the world, 2026-12-24.** Every step that asks for something marks where. `TutorialController._pointer_for` says what, and `TutorialPointer` finds it and draws a gold tile outline (`CellOutline`, pulsing):
+
+| Step | Mark |
+|---|---|
+| `move` | an open tile 2–6 steps away, as near the frailejón as that gets |
+| `discover` | the frailejón that is the shortest walk away, which also pulses toward white |
+| `discover_more` | the same for the nearest species the codex does not have |
+| `build` (a plant) | the nearest open tile |
+| `fire_douse` | the burning tile |
+| `journal`, `close_journal`, `shop` with the book shut | the HUD's journal button bobs (`HUD.bob_journal`); under the open book a click there closes it too, through the scrim |
+
+A ramp, or a tile the strip covers, is only picked when there is no other. The mark stays put while it is good and in view, and is looked for again every half second when it is not. `fire_follow` has none on purpose: the glow is the lesson. A click on the card of one of these steps does not skip it (with nothing identified the shop sells nothing), it makes the mark beat harder once (`nudge`). Closing the book centres the strip, which in a small window covered the button.
+
 **Pointing, 2026-09-14.** Four presentation cues on top of the copy, none of which change what completes a step:
 
-- **The discover step pulses the nearest frailejón toward white** (`Frailejon.set_highlight`, driven by `_update_pulse` at up to `_PULSE_MAX` 0.35 over `_PULSE_PERIOD` 2.2 s). It rides the flash material (the same per-plant duplicate and `flash_amount` mix as SpawnFlash, colour `BUILD_COLOR`), so it sways with the plant and is alpha-only under the palette rule. The plant is picked once when the line appears, so it doesn't hop as the player walks. A real flash outranks it: `set_highlight` only records the amount while a tween runs, which is what lets the discovery flash play out when the step ends.
+- **The discover step pulses the nearest frailejón toward white** (`Frailejon.set_highlight`, driven by `TutorialPointer` at up to `PULSE_MAX` 0.35 over `PULSE_PERIOD` 1.6 s). It rides the flash material (the same per-plant duplicate and `flash_amount` mix as SpawnFlash, colour `BUILD_COLOR`), so it sways with the plant and is alpha-only under the palette rule. The plant is picked once when the line appears, so it doesn't hop as the player walks. A real flash outranks it: `set_highlight` only records the amount while a tween runs, which is what lets the discovery flash play out when the step ends.
 - **Captions ride above the strip.** `TileInteractionController`'s toast asks `TutorialController.caption_floor()` each frame and eases up over the strip, back down when it leaves (the quiet step, the end). Read off the strip's layout rect, not its alpha, so a hand-off fade doesn't bounce the caption.
 - **The dock side follows the spread** (it slides, `_DOCK_SPEED`): beside the left page on the bitácora, so the species plate reads, and beside the right page on resources, so the shop does.
-- **The book bobs what the step names.** `FieldJournal.set_cue(tab, entries)` (the tutorial says what; the book animates it on its own `PROCESS_MODE_ALWAYS` clock, `CUE_PERIOD` 1.6 s). The fore-edge tab travels ±`JournalForeEdge.WIGGLE_PX` (2, off the paper) with its hit rect; shop swatches ±`JournalKnownSet.WIGGLE_PX` (1), no further than the hover lift, so no new warp-block crossings. `_cue_for` decides: the bitácora step bobs the tab; a shop step bobs the tab back to resources while on the bitácora, and its entries once the shop shows.
+- **The book bobs what the step names.** `FieldJournal.set_cue(tab, entries)` (the tutorial says what; the book animates it on its own `PROCESS_MODE_ALWAYS` clock, `CUE_PERIOD` 1.6 s). The fore-edge tab travels ±`JournalForeEdge.WIGGLE_PX` (2, off the paper) with its hit rect; shop swatches ±`JournalKnownSet.WIGGLE_PX` (1), no further than the hover lift, so no new warp-block crossings, and an entry still for sale shows in full ink at the top of the bob. `_cue_for` decides: the bitácora step bobs the tab; a shop step bobs the tab back to resources while on the bitácora, and its entries once the shop shows.
 
 **While the book is open the strip docks beside a page** (`TutorialStrip.dock_at`, per frame off `FieldJournal.page_right_rect()`), because centred it covered the shop row the steps are asking about. **MEASURED 2026-09-14** with the shop step up: centred at 480×270 the strip spans y 209–244 against the frailejón swatch at 187–210 plus its buy tag below; at 360×202 (1440×810 windowed) 141–176 against 153–176, fully covered. Moving it DOWN was the first idea and does not fit: at 360×202 there are 26 px under the row for a 35 px strip and an 18 px skip row. The right page starts at x 264 / 204 and the strip is 200 wide, so docking puts it at x 62–262 / 2–202, over the bottom of the left page (the calendar, or the species plate on the bitácora spread), which none of the book steps point at. Those 360×202 numbers predate the book fitting the window (journal.md, "Fitting the window"): at 1440×810 the book now draws at 3 device pixels per texel, so the right page starts at logical x 198 and the left page ends at 162.75. The dock clamps to the screen, giving the strip x 0–200 on resources and 160–360 on the bitácora, 2–3 logical px over each page's spine edge (computed from the measured page rects, not rendered).
 
@@ -428,8 +453,7 @@ would eat click-to-move across the whole window.
 
 **Two steps lead their copy with a mouse glyph** (`click.tres` / `rightclick.tres`
 — one 16px mouse with the left or the right button cut out of it), named by a
-`click` tag on the step: `move` is left, `build` is right, and nothing else has
-one. Left-vs-right is the only thing in this FTUE a player can get wrong having
+`click` tag on the step. Left-vs-right is the only thing in this FTUE a player can get wrong having
 read the line correctly, and it is the part a shape carries better than a word in
 a second language. The steps that ask for a KEY (the journal is Space) carry no
 glyph — a mouse over "press space" teaches the wrong input, and
@@ -446,8 +470,8 @@ panel — a sibling of it, not a child. Inside the `PanelContainer` it drove the
 panel's width and added a row of height to every step. Below it, it does
 neither: the strip keeps `custom_minimum_size.x = 200` and `SIZE_SHRINK_CENTER`,
 so even the longer Spanish label ("mantén para saltar el tutorial") widens only
-the column, never the panel. The one thing it does not get free is the fade —
-it doesn't inherit the panel's modulate, so the tween drives both.
+the column, never the panel. It doesn't inherit the panel's modulate, which is what
+lets it come and go on its own.
 
 **Superseded 2026-08-14:** the button used to be a free-floating sibling parked
 half over the centre of the strip's bottom edge by a `_position_skip_button()`

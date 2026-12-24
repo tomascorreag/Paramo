@@ -2,14 +2,16 @@ class_name TutorialStrip
 extends MarginContainer
 
 ## The FTUE's panel: one wrapped line of copy at bottom-centre with an optional
-## mouse glyph leading it, and the hold-to-skip button in its own row below. It
-## knows how to look and where to stand; what it says and when is
-## TutorialController's.
+## mouse glyph leading it, and the hold-to-skip button in its own row below, which
+## only shows while the pointer is around the panel. It knows how to look and where to
+## stand; what it says and when is TutorialController's.
 ##
 ## Built in code, not a .tscn: the layout is driven by whatever line it is given.
 
 ## The skip button was held to the end of its sweep.
 signal skip_held_out
+## The panel itself was clicked. The click goes no further.
+signal card_clicked
 
 const _FRAME_STYLEBOX: StyleBox = preload("res://resources/ui/styleboxes/frame_border.tres")
 
@@ -22,6 +24,9 @@ const _CLICK_ICONS: Dictionary = {
 	&"left": preload("res://assets/sprites/UX/icons/click.tres"),
 	&"right": preload("res://assets/sprites/UX/icons/rightclick.tres"),
 }
+
+## Trails a line that a click moves on from.
+const _NEXT_ICON: Texture2D = preload("res://assets/sprites/UX/icons/chevron_left.tres")
 
 ## Air between the glyph and the copy it belongs to.
 const _CLICK_GAP: int = 5
@@ -43,10 +48,10 @@ const _SKIP_GAP: float = 5.0
 ## resources spread the RIGHT page (the shop).
 const _DOCK_GAP: float = 2.0
 ## How fast the strip slides to a new dock, as an exponential rate per second.
-## ~0.6 s to arrive: slow enough to read as the panel stepping aside.
-const _DOCK_SPEED: float = 5.0
+## ~0.3 s to arrive: slow enough to read as the panel stepping aside.
+const _DOCK_SPEED: float = 12.0
 
-const FADE: float = 0.25
+const FADE: float = 0.15
 
 ## How long the skip button has to be held down. Long enough that a stray click
 ## on a button parked in the middle of the screen cannot end the FTUE, short
@@ -55,16 +60,33 @@ const _SKIP_HOLD: float = 1.1
 ## Release drains the bar this many times faster than holding fills it: fast
 ## enough to read as "let go and it's off", slow enough to be seen happening.
 const _SKIP_DECAY: float = 4.0
+## How long the skip button stays after the pointer leaves, and how far around the
+## panel and the button still counts as being there.
+const _SKIP_LINGER: float = 1.5
+const _SKIP_REACH: float = 8.0
 
 var _panel: Control
 var _label: Label
 ## The mouse glyph leading the copy, shown only on steps that ask for a click.
 var _click_glyph: TextureRect
+## The arrow trailing a line that waits for nothing but a click.
+var _next_glyph: TextureRect
 var _skip_button: Button
 ## The sweep that fills the skip button while it is held.
 var _skip_fill: NinePatchRect
 var _skip_held: bool = false
 var _skip_hold: float = 0.0
+## Seconds the skip button has left to be shown.
+var _skip_shown: float = 0.0
+## False on a step with no line: the panel is not there to be clicked or hovered.
+var _present: bool = true
+## Where the pointer was when the strip came up, INF once it has moved or clicked.
+## The language boxes are where the strip stands, so the click that picked one leaves
+## it on the card.
+var _rested_at: Vector2 = Vector2.ZERO
+var _seen_pointer: bool = false
+## Where the pointer is. A test puts it somewhere.
+var _pointer_at: Callable = func() -> Vector2: return get_viewport().get_mouse_position()
 
 ## The strip's centre x as it slides, or -1 before the first frame.
 var _dock_x: float = -1.0
@@ -99,6 +121,7 @@ func _ready() -> void:
 	_panel.name = "Strip"
 	_panel.custom_minimum_size = Vector2(_STRIP_WIDTH, 0)
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_panel.gui_input.connect(_on_panel_input)
 	column.add_child(_panel)
 
 	# The two-node fill + frame pattern: PanelContainer's own `panel` stylebox
@@ -149,6 +172,14 @@ func _ready() -> void:
 	# copy's own colour from the theme — one font_color edit moves both.
 	_click_glyph.self_modulate = _label.get_theme_color(&"font_color", &"Label")
 
+	_next_glyph = PixelUI.make_icon_sized(_NEXT_ICON)
+	_next_glyph.name = "NextGlyph"
+	_next_glyph.flip_h = true
+	_next_glyph.size_flags_vertical = Control.SIZE_SHRINK_END
+	_next_glyph.self_modulate = _click_glyph.self_modulate
+	_next_glyph.visible = false
+	row.add_child(_next_glyph)
+
 	# The skip button is the column's second row, under the strip and clear of
 	# it. Inside the PANEL it drove the panel's width and added a row of height
 	# to every step; as a sibling BELOW the panel it does neither — the strip
@@ -159,6 +190,7 @@ func _ready() -> void:
 	_skip_button.name = "Skip"
 	_skip_button.text = "UI_SKIP_TUTORIAL"
 	_skip_button.focus_mode = Control.FOCUS_NONE
+	_skip_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Held, not pressed: `pressed` is not wired at all, so there is no single
 	# click anywhere in this UI that can end the FTUE. button_down starts the
 	# fill, and anything that ends the press — releasing, or dragging off the
@@ -182,9 +214,14 @@ func _ready() -> void:
 
 ## Put a line up. `key` is a TRANSLATION KEY assigned verbatim, so the label
 ## re-translates itself if the locale changes. `tag` names the mouse button the
-## line asks for (_CLICK_ICONS), or `&""` for none.
-func show_line(key: String, tag: StringName) -> void:
+## line asks for (_CLICK_ICONS), or `&""` for none; `passes` marks a line that a
+## click moves on from. No key, no panel.
+func show_line(key: String, tag: StringName, passes: bool = false) -> void:
+	_present = not key.is_empty()
+	# Faded out it would still take the clicks meant for the ground under it.
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _present else Control.MOUSE_FILTER_IGNORE
 	_label.text = key
+	_next_glyph.visible = passes
 	_click_glyph.visible = _CLICK_ICONS.has(tag)
 	if _click_glyph.visible:
 		var tex: Texture2D = _CLICK_ICONS[tag]
@@ -193,6 +230,11 @@ func show_line(key: String, tag: StringName) -> void:
 		# this node outlives that texture — a glyph authored at another size would
 		# otherwise be squeezed into the first one's box.
 		_click_glyph.custom_minimum_size = tex.get_size()
+
+
+## The panel on screen. Its LAYOUT rect, whatever its alpha.
+func panel_rect() -> Rect2:
+	return _panel.get_global_rect()
 
 
 ## The top edge of the panel, in screen pixels. Its LAYOUT rect, whatever its alpha.
@@ -208,13 +250,14 @@ func fade_to(target: float) -> void:
 	t.tween_property(_panel, "modulate:a", target, FADE)
 
 
-## The skip button is the strip's SIBLING, not its child, so the strip's fades
-## never reach it: it comes up once with the FTUE and stays for all of it —
-## hand-off beats and the quiet step included.
-func fade_skip_in() -> void:
-	var t := create_tween()
-	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	t.tween_property(_skip_button, "modulate:a", 1.0, FADE)
+func _on_panel_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed \
+			and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_panel.accept_event()
+		_seen_pointer = true
+		_rested_at = Vector2.INF
+		card_clicked.emit()
 
 
 # --- Docking ----------------------------------------------------------------
@@ -255,6 +298,24 @@ static func dock_center(view_w: float, on_bitacora: bool, left_page: Rect2,
 
 
 # --- Hold to skip -----------------------------------------------------------
+
+## Show the skip button while the pointer is on or around the strip, and for a moment
+## after, once it has moved; it takes no clicks while hidden. Its row keeps its place, so the panel does
+## not move when it appears.
+func tick_skip_reveal(delta: float) -> void:
+	var at: Vector2 = _pointer_at.call()
+	if not _seen_pointer:
+		_seen_pointer = true
+		_rested_at = at
+	elif at != _rested_at:
+		_rested_at = Vector2.INF
+	var near: bool = _present and _rested_at == Vector2.INF and _panel.get_global_rect().merge(_skip_button.get_global_rect()) \
+			.grow(_SKIP_REACH).has_point(at)
+	_skip_shown = _SKIP_LINGER if (near or _skip_held) else maxf(_skip_shown - delta, 0.0)
+	var shown: bool = _skip_shown > 0.0
+	_skip_button.mouse_filter = Control.MOUSE_FILTER_STOP if shown else Control.MOUSE_FILTER_IGNORE
+	_skip_button.modulate.a = move_toward(_skip_button.modulate.a, float(shown), delta / FADE)
+
 
 func _on_skip_down() -> void:
 	_skip_held = true

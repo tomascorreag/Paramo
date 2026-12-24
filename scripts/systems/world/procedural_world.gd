@@ -12,8 +12,9 @@ const PAINT_ROWS_PER_FRAME: int = 6
 const _ALL_ROWS: int = 0x7FFFFFFF
 const SPAWN_ROWS_PER_FRAME: int = 6
 # Extra frames the world is allowed to draw beneath the loading overlay before
-# it fades — long enough for WebGL to compile the water / post-process / rain
-# shaders while still hidden, so the first visible frame doesn't stutter.
+# it fades — long enough for WebGL to compile the water / post-process
+# shaders while still hidden, so the first visible frame doesn't stutter. Rain is
+# not drawn while dry, so it warms itself (RainLayer._warm_up).
 const SHADER_WARM_FRAMES: int = 3
 
 # ============================================================================
@@ -298,7 +299,7 @@ func _generate(
 		)
 
 	# Shader pre-warm: hold the overlay up while the just-painted world (water /
-	# post-process / rain materials) draws hidden, so WebGL compiles those
+	# post-process materials) draws hidden, so WebGL compiles those
 	# shaders before the player can see the map. Then linger (pacing — see
 	# overlay_linger), fade out and free.
 	if overlay != null:

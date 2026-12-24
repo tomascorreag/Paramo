@@ -715,7 +715,7 @@ func _noise_ms() -> float:
 ## A software-rasterizer guard reading that value can never fire, which is worse
 ## than no guard at all: it reports "GPU: WebKit WebGL" and looks like it checked.
 ## WEBGL_debug_renderer_info is the only thing that actually knows.
-func _gl_renderer() -> String:
+static func _gl_renderer() -> String:
 	if not OS.has_feature("web"):
 		return RenderingServer.get_video_adapter_name()
 	var js := """
@@ -740,7 +740,7 @@ func _gl_renderer() -> String:
 ## renderer string rather than off a launch flag, because the flag is what was
 ## REQUESTED and the string is what was GRANTED; Chrome's `--headless=new` may or
 ## may not get the real GPU depending on driver and machine.
-func _software_rasterizer() -> bool:
+static func _software_rasterizer() -> bool:
 	var a: String = _gl_renderer().to_lower()
 	for needle in ["swiftshader", "llvmpipe", "software", "basic render", "mesa offscreen"]:
 		if a.contains(needle):

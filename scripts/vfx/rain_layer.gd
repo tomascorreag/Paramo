@@ -20,6 +20,13 @@ const PARAM_LANTERN_RADIUS: StringName = &"lantern_radius_px"
 const PARAM_LANTERN_ENERGY: StringName = &"lantern_energy"
 const PARAM_LANTERN_COLOR: StringName = &"lantern_color"
 
+## Frames the dry rain pass is drawn at load, see _warm_up. The buffer only renders
+## once its quad has been on screen for a frame, and the desktop driver was measured
+## stalling a second time on about the seventh draw.
+const WARM_FRAMES: int = 12
+## Engine metadata that turns the warm-up off, so profile_rain_onset.gd can price it.
+const SKIP_WARM_UP: StringName = &"skip_rain_shader_warmup"
+
 const LANTERN_FAR_OFFSCREEN := Vector2(-100000.0, -100000.0)
 
 @onready var _rect: ColorRect = $RainRect
@@ -30,6 +37,7 @@ var _vp_size: Vector2 = Vector2(480, 270)
 var _ambient: CanvasModulate
 var _lantern: PlayerLightController
 var _lantern_lookup_done: bool = false
+var _warming: bool = false
 
 
 func _ready() -> void:
@@ -46,6 +54,8 @@ func _ready() -> void:
 	# suppressed while TimeManager is paused — so without this the title gate's
 	# paused window would render the scene's default rain_amount over the lake.
 	set_amount(0.0)
+	if not Engine.has_meta(SKIP_WARM_UP):
+		_warm_up()
 	# The CanvasModulate that tints the World canvas. Same tint applied to the
 	# world — using the BG rect instead darkens rain (BG is HSV-halved to avoid
 	# double-tinting). If absent (e.g. rain instanced outside a gameplay map)
@@ -54,6 +64,21 @@ func _ready() -> void:
 	# Lantern lookup deferred so Player._ready (which mounts the controller and
 	# adds it to LANTERN_GROUP) has run first.
 	call_deferred(&"_resolve_lantern")
+
+
+# A canvas shader is compiled on its first draw, on the main thread, and a hidden
+# rect is never drawn: the bill used to arrive with the first drop of the run. So
+# the pass is shown while the map loads. At amount 0 every drop is discarded and
+# the output is transparent, so nothing appears even over the title's lake. It is
+# the real rect, buffer and quad, so nothing is left for the first storm to build.
+func _warm_up() -> void:
+	var tree := get_tree()
+	_warming = true
+	set_amount(get_amount())
+	for _i in WARM_FRAMES:
+		await tree.process_frame
+	_warming = false
+	set_amount(get_amount())
 
 
 # Rain is drawn at LOGICAL resolution and upscaled. The shader snaps to logical
@@ -150,7 +175,7 @@ func set_amount(amount: float) -> void:
 	# during the idle majority of play. The epsilon re-shows it the instant a
 	# storm ramps up (RAMPING_UP writes amount > 0 the same frame).
 	if _rect != null:
-		var wet: bool = a > 0.001
+		var wet: bool = a > 0.001 or _warming
 		_rect.visible = wet
 		_quad.visible = wet
 	if _mat == null:

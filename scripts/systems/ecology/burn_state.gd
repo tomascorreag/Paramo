@@ -17,7 +17,7 @@ var fuel: float = 1.0
 var fuel_max: float = 1.0
 ## This fire's own intensity ceiling. Some fires stay small; see FireDynamics.intensity.
 var max_intensity: float = 1.0
-## Never spreads. The FTUE's scripted fire only; see FireManager.ignite.
+## Never spreads, and rain does not put it out. The FTUE's scripted fire only; see FireManager.ignite.
 var contained: bool = false
 ## What ignition painted over, for putting the grass back.
 var grass_coord: Vector2i = Vector2i(-1, -1)

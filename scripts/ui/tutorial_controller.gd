@@ -28,21 +28,22 @@ extends CanvasLayer
 ## strip has not introduced yet does nothing, so the player cannot get ahead of
 ## the lesson or complete a step before being asked for it.
 ##
-## The copy is the whole instruction, plus one glyph. An earlier version also drew
-## a pulsing outline around the thing to click (the journal button, a target
-## cell); it was removed as noise — the lines are short enough to be unambiguous,
-## and a rectangle chasing the cursor competes with the world it is pointing into.
-## What stayed is a MOUSE glyph leading the two steps that ask for a click, left
-## or right button cut out of it (TutorialStrip): left/right is the one thing in
-## this FTUE that a player can get wrong while having read the line correctly,
-## and it is the part a glyph carries better than a word in a second language.
+## Every line that asks for something also marks it on screen (TutorialPointer: a tile,
+## a plant, the journal button; FieldJournal.set_cue inside the book), and the steps
+## that ask for a click lead with a MOUSE glyph, left or right button cut out of it
+## (TutorialStrip): left/right is the one thing in this FTUE that a player can get
+## wrong while having read the line correctly.
+##
+## Clicking the card moves on from a line that asks for nothing. On one that asks for
+## something it makes the mark beat harder: the steps build on each other (nothing
+## identified, nothing to buy), so passing one by would strand the next.
 ##
 ## Advancing is signal-driven, never polled: each instruction step names the
 ## signal that proves the player did the thing. There is no "close enough"
 ## heuristic and no timer — a step ends when the game itself reports the action.
 ## The narrative steps are the one exception, because there is no action to
 ## report: they hold for a dwell computed from the length of the line, and any
-## key or click ends them early.
+## key or click ends them at once.
 ##
 ## Layer TUTORIAL (150) sits ABOVE the journal, because two of its steps are read
 ## with the book open, and PROCESS_MODE_ALWAYS keeps the strip animating while
@@ -50,9 +51,9 @@ extends CanvasLayer
 ##
 ## Runs on EVERY run (no persistence): this is a vertical slice that gets demoed
 ## from a cold boot repeatedly, and a first-run flag in user://settings.cfg would
-## make the common case the untested one. The skip button on every panel is what
-## makes that acceptable — and because it sits under the strip for the whole
-## FTUE, and ending the FTUE cannot be undone, it is a HOLD rather
+## make the common case the untested one. The skip button under every panel is what
+## makes that acceptable. It shows while the pointer is around the strip, and because
+## ending the FTUE cannot be undone, it is a HOLD rather
 ## than a click: a fill sweeps across it while the button is down and fires at
 ## the far edge, draining back if released. `pressed` is never connected.
 
@@ -61,35 +62,27 @@ const GROUP: StringName = &"tutorial"
 ## Clear air between a caption (a plant being named) and the top of the strip.
 const _CAPTION_GAP: float = 3.0
 
-## The "un frailejón crece cerca" step pulses the nearest frailejón toward
-## white: this far at the top of the pulse (never flat white, which would read
-## as the build flash), over this period.
-const _PULSE_MAX: float = 0.35
-const _PULSE_PERIOD: float = 2.2
+## Beat between one line fading out and the next coming up.
+const _ADVANCE_DELAY: float = 0.1
 
-## Beat between "you did it" and the next line appearing. Long enough to read as
-## a response to the action rather than as a jump cut.
-const _ADVANCE_DELAY: float = 0.45
-
-## No line leaves the screen before this many seconds, however fast the player
+## No instruction leaves the screen before this many seconds, however fast the player
 ## satisfies it. Several steps can be completed by an action already in flight —
 ## a click mid-fade dispatches a path, the journal opens on a key held from the
 ## step before — and a line that appears and vanishes inside a few frames reads
-## as a flicker rather than as instruction. Applies to the narrative's
-## click-to-continue too, so a player mashing through the opening still sees
-## every line.
-const _MIN_ON_SCREEN: float = 2.5
+## as a flicker rather than as instruction.
+const _MIN_ON_SCREEN: float = 1.0
+## The same for a line that a click moves on from: only enough that a double click
+## can't take two.
+const _MIN_BEFORE_CLICK: float = 0.25
 
 ## Narrative dwell = floor + per-character, clamped. Per-character rather than a
 ## flat number because Spanish runs ~25% longer than English and would otherwise
 ## be given the same time to read a longer line; this makes the two locales pace
 ## themselves. 20 chars/second is a slow-ish read, which is what a line you see
-## once should get; the ceiling is there because three lines at the floor plus
-## per-char is already ~20 s of prose before the player is asked to do anything,
-## and that is the budget.
-const _DWELL_FLOOR: float = 2.4
+## once should get; the floor is the time to notice it.
+const _DWELL_FLOOR: float = 1.0
 const _DWELL_PER_CHAR: float = 0.05
-const _DWELL_CEILING: float = 8.0
+const _DWELL_CEILING: float = 7.0
 
 # --- The fire arc -----------------------------------------------------------
 #
@@ -103,7 +96,7 @@ const _DWELL_CEILING: float = 8.0
 ## reading as part of the tutorial's rhythm and start reading as play — the
 ## player has to have LOOKED AWAY from the bottom of the screen for the aura to
 ## be the thing that gets their attention back.
-const _ROAM_SECONDS: float = 12.0
+const _ROAM_SECONDS: float = 6.0
 
 # Ordered. `key` is a TRANSLATION KEY — it is assigned to Label.text verbatim so
 # the line re-translates itself if the locale changes mid-step (see CLAUDE.md:
@@ -136,12 +129,10 @@ const _FRAILEJON: StringName = &"@frailejon"
 const _STEPS: Array[Dictionary] = [
 	{"id": &"welcome", "key": "NARRATIVE_WELCOME", "narrative": true},
 	{"id": &"charge", "key": "NARRATIVE_CHARGE", "narrative": true},
-	# Two walks, not one. The first click is often a mis-click or a one-tile
-	# nudge, and a player who has moved once has not yet learned that the
-	# ground is a destination — the second one is where it becomes a verb.
+	# One walk: the next step has the player walk to a plant anyway.
 	{
 		"id": &"move", "key": "TUTORIAL_MOVE",
-		"grants": TutorialGate.Action.MOVE, "repeat": 2, "click": &"left",
+		"grants": TutorialGate.Action.MOVE, "click": &"left",
 	},
 	# The first right click the game accepts, and the menu it opens holds only
 	# the magnifier (TutorialGate.Action.INSPECT). Specifically a frailejón: it
@@ -233,11 +224,14 @@ var _step_progress: int = 0
 var _dwell: float = 0.0
 ## The gate was shut ahead of the first line; see _process.
 var _gate_shut: bool = false
-## Completed, but held back by _MIN_ON_SCREEN. The step's signal is already
+## Seconds until the next line, while _advancing.
+var _hand_off: float = 0.0
+## Completed, but held back by _min_on_screen(). The step's signal is already
 ## disconnected at this point; only the hand-off is waiting.
 var _completion_pending: bool = false
 
 var _strip: TutorialStrip
+var _pointer := TutorialPointer.new()
 
 ## What the shop step bought, so the build step can name it. Empty until then.
 var _bought_type: StringName = &""
@@ -266,6 +260,7 @@ func _ready() -> void:
 		return
 	_strip = TutorialStrip.new()
 	_strip.skip_held_out.connect(skip)
+	_strip.card_clicked.connect(_on_card_clicked)
 	add_child(_strip)
 	visible = false
 
@@ -295,17 +290,22 @@ func _process(delta: float) -> void:
 			_begin()
 		return
 	# Under the pause menu no line is being read.
-	if not _advancing and not PauseMenu.is_blocking():
+	if _advancing:
+		_tick_hand_off(delta)
+	elif not PauseMenu.is_blocking():
 		_step_elapsed += delta
-		if _completion_pending and _step_elapsed >= _MIN_ON_SCREEN:
+		if _completion_pending and _step_elapsed >= _min_on_screen():
 			_completion_pending = false
 			_advance()
 		elif _is_narrative() and _step_elapsed >= _dwell:
 			_complete_step()
 		_tick_fire_follow()
+	if _finished:
+		return
 	_strip.dock_at(_dock_target(), delta)
 	_update_cues()
-	_update_pulse()
+	_update_pointer(delta)
+	_strip.tick_skip_reveal(delta)
 	_strip.tick_skip_hold(delta)
 
 
@@ -313,10 +313,12 @@ func _process(delta: float) -> void:
 
 ## Where the strip belongs: beside the open book (which side by spread, see
 ## TutorialStrip.dock_center), centred otherwise. Read per frame off the live page
-## rects, which move with a window resize.
+## rects, which move with a window resize. Centred for closing the book too: beside the
+## shop it covers the journal button in a small window, and that is what bobs.
 func _dock_target() -> float:
 	var view_w: float = get_viewport().get_visible_rect().size.x
-	if _journal != null and is_instance_valid(_journal) and _journal.is_open():
+	if _journal != null and is_instance_valid(_journal) and _journal.is_open() \
+			and _kind() != &"close_journal":
 		return TutorialStrip.dock_center(view_w, _journal.spread() == &"bitacora",
 				_journal.page_left_rect(), _journal.page_right_rect())
 	return view_w * 0.5
@@ -351,61 +353,35 @@ static func _cue_for(kind: StringName, spread: StringName, sells: Array[StringNa
 	return {"tab": tab, "entries": entries}
 
 
-## The frailejón the discover step's line is about, pulsing while it is up.
-var _pulse_plant: Frailejon = null
-## Searched once per showing of the step, so a map with no frailejón in reach
-## doesn't walk the occupant registry every frame.
-var _pulse_looked: bool = false
+## Mark what the current step asks for in the world. Nothing during a hand-off, as in
+## _update_cues.
+func _update_pointer(delta: float) -> void:
+	var target: StringName = &""
+	if not (_advancing or _completion_pending) and _step >= 0 and _step < _STEPS.size():
+		target = _pointer_for(_STEPS[_step], _book_is_up(), _bought_type)
+	_pointer.point_at(target, _fire.cell, _strip.panel_rect(), delta)
 
 
-func _update_pulse() -> void:
-	if _current_id() != &"discover" or _advancing or _completion_pending:
-		_release_pulse()
-		return
-	if _pulse_plant == null or not is_instance_valid(_pulse_plant):
-		if _pulse_looked:
-			return
-		_pulse_looked = true
-		_pulse_plant = _closest_frailejon()
-		if _pulse_plant == null:
-			return
-	# From 0, so it fades in with the line rather than popping on.
-	var wave: float = 0.5 - 0.5 * cos(_step_elapsed / _PULSE_PERIOD * TAU)
-	_pulse_plant.set_highlight(_PULSE_MAX * wave)
-
-
-func _release_pulse() -> void:
-	if _pulse_plant != null and is_instance_valid(_pulse_plant):
-		_pulse_plant.set_highlight(0.0)
-	_pulse_plant = null
-
-
-## The Espeletia occupant nearest the player (Chebyshev), or null. Chosen once,
-## when the line appears, and kept: re-picking as the player walks would hop
-## the pulse between plants.
-func _closest_frailejon() -> Frailejon:
-	if _pathfinder == null or not is_instance_valid(_pathfinder) \
-			or _player == null or not is_instance_valid(_player):
-		return null
-	var grid := _pathfinder.grid()
-	if grid == null:
-		return null
-	var anchor: Vector2i = _player.current_cell
-	var best: Frailejon = null
-	var best_d: int = 0x7FFFFFFF
-	for kind: StringName in ObjectRegistry.kinds():
-		if not ObjectRegistry.is_espeletia(kind):
-			continue
-		var occupants: Dictionary = grid.occupants_of_kind(kind)
-		for cell: Vector2i in occupants:
-			var node := occupants[cell] as Frailejon
-			if node == null:
-				continue
-			var d: int = TileGrid.chebyshev(cell, anchor)
-			if d < best_d:
-				best_d = d
-				best = node
-	return best
+## What a step has the player act on, for TutorialPointer, or `&""` where something
+## else already shows it: the book's own cues (_cue_for), the x marks of an open
+## placement, the glow of the fire at the edge of the screen. Pure, for the test.
+static func _pointer_for(step: Dictionary, book_up: bool, bought: StringName) -> StringName:
+	match step.get("kind", step["id"]):
+		&"move":
+			return TutorialPointer.WALK
+		&"discover":
+			return TutorialPointer.FRAILEJON if step.get("finds", &"") == _FRAILEJON \
+					else TutorialPointer.NEW_PLANT
+		&"journal", &"close_journal":
+			return TutorialPointer.JOURNAL_BUTTON
+		&"shop":
+			return &"" if book_up else TutorialPointer.JOURNAL_BUTTON
+		&"build":
+			# Where a structure can start depends on the ledge or the gap it is for.
+			return TutorialPointer.OPEN_GROUND if ObjectRegistry.plant_for(bought) != null else &""
+		&"fire_douse":
+			return TutorialPointer.FIRE
+	return &""
 
 
 ## How far up from the bottom of the screen a caption has to sit to clear the
@@ -423,7 +399,7 @@ func caption_floor() -> float:
 func _clear_cues() -> void:
 	if _journal != null and is_instance_valid(_journal):
 		_journal.set_cue(false, [] as Array[StringName])
-	_release_pulse()
+	_pointer.clear()
 
 
 ## The follow step is the FTUE's ONE polled completion, and the exception proves
@@ -459,7 +435,6 @@ func _begin() -> void:
 	_running = true
 	visible = true
 	_resolve_peers()
-	_strip.fade_skip_in()
 	_show_step(0)
 
 
@@ -482,14 +457,12 @@ func _show_step(index: int) -> void:
 	_step_elapsed = 0.0
 	_step_progress = 0
 	_completion_pending = false
-	_pulse_looked = false
 	TutorialGate.restrict_to(_granted_mask())
 	TutorialGate.restrict_purchases(_granted_purchases())
-	_strip.show_line(_step_key(), click_tag())
+	_strip.show_line(_step_key(), click_tag(), _is_narrative())
 	_connect_step_signal()
 	# A quiet step fades the strip AWAY and leaves it away — it has no copy, and
 	# an empty panel sitting at the bottom of the screen is worse than no panel.
-	# The skip button stays: the FTUE is still running, gate and all.
 	_strip.fade_to(0.0 if _is_quiet() else 1.0)
 	if _is_narrative():
 		_dwell = _reading_time(tr(_step_key()))
@@ -651,7 +624,7 @@ func _on_roam_elapsed(index: int) -> void:
 		_complete_step()
 
 
-## Any key or click ends a narrative line early. Deliberately does NOT consume
+## Any key or click ends a narrative line at once. Deliberately does NOT consume
 ## the event: the FTUE never takes input away from the game, and the click that
 ## skips the last narrative line is also the click that starts the walk the next
 ## step is about to ask for.
@@ -679,6 +652,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT])
 	if pressed:
 		_complete_step()
+
+
+## The strip takes a click on the card itself, so it never gets to _unhandled_input.
+func _on_card_clicked() -> void:
+	if not _running or PauseMenu.is_blocking():
+		return
+	if _is_narrative():
+		_complete_step()
+	else:
+		_pointer.nudge()
 
 
 ## The build step's line for one type, or "" for a type with none of its own. A ladder
@@ -725,7 +708,7 @@ func _on_book_moved() -> void:
 
 ## Called from the step's completion signal (or its dwell timer). Two things can
 ## still hold the line on screen: a "repeat" count not yet reached, and the
-## _MIN_ON_SCREEN floor. The signal is disconnected as soon as the count IS
+## _min_on_screen() floor. The signal is disconnected as soon as the count IS
 ## reached, so a second click / a second purchase during the wait or the hand-off
 ## beat can't double-advance.
 func _complete_step() -> void:
@@ -735,15 +718,20 @@ func _complete_step() -> void:
 	if _step_progress < int(_STEPS[_step].get("repeat", 1)):
 		return
 	_disconnect_step_signal()
-	if _step_elapsed < _MIN_ON_SCREEN:
+	if _step_elapsed < _min_on_screen():
 		_completion_pending = true
 		return
 	_advance()
 
 
+func _min_on_screen() -> float:
+	return _MIN_BEFORE_CLICK if _is_narrative() else _MIN_ON_SCREEN
+
+
 ## The hand-off: fade this line out, and bring the next one up after a beat.
 func _advance() -> void:
 	_advancing = true
+	_hand_off = TutorialStrip.FADE + _ADVANCE_DELAY
 	_strip.fade_to(0.0)
 	# Light the fire on the way OUT of the roam step rather than on the way into
 	# the step that talks about it: the aura then comes up during the hand-off
@@ -752,11 +740,14 @@ func _advance() -> void:
 	# that starts a moment later, which reads as the tutorial causing it.
 	if _current_id() == &"roam":
 		_fire.light(_pathfinder, _player)
-	var next: int = _step + 1
-	# process_always so the beat still elapses when the step that just completed
-	# left the tree paused (opening the journal does exactly that).
-	var timer := get_tree().create_timer(_ADVANCE_DELAY + TutorialStrip.FADE, true)
-	timer.timeout.connect(_show_step.bind(next))
+
+
+## A find raises the book once its flash is over, and the next line is about what is in
+## it, so that line waits for the book.
+func _tick_hand_off(delta: float) -> void:
+	_hand_off -= delta
+	if _hand_off <= 0.0 and not (_book_is_up() and not _journal.is_open()):
+		_show_step(_step + 1)
 
 
 func _finish() -> void:
@@ -974,3 +965,8 @@ func _resolve_peers() -> void:
 	# honest than two, and both nodes exist for the whole run.
 	_pathfinder = tree.get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	_player = tree.get_first_node_in_group(&"player") as Player
+	_pointer.pathfinder = _pathfinder
+	_pointer.player = _player
+	_pointer.codex = _codex
+	_pointer.hud = tree.get_first_node_in_group(&"hud") as HUD
+	_pointer.overlay = tree.get_first_node_in_group(UXOverlay.GROUP_NAME) as UXOverlay
