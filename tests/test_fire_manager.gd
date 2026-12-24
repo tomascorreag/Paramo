@@ -230,6 +230,19 @@ func test_rain_leaves_a_contained_fire_burning_but_a_bucket_does_not() -> void:
 
 # --- The rules over painted ground ----------------------------------------------
 
+func test_the_scripted_fire_glows_from_the_first_frame() -> void:
+	_manager.spawn_vfx = false
+	_manager._grid = _grid
+	for cell: Vector2i in [Vector2i(3, 3), Vector2i(5, 3)]:
+		_put_grass(cell)
+		assert_true(_manager.ignite(cell, cell.x == 3, 30.0))
+	var heat := func(cell: Vector2i) -> float:
+		var b: BurnState = _manager._burning[cell]
+		return FireDynamics.intensity(_manager.profile, b.age, b.fuel_fraction(), b.max_intensity)
+	assert_almost_eq(heat.call(Vector2i(3, 3)), _manager.profile.max_intensity_max, 0.001)
+	assert_eq(heat.call(Vector2i(5, 3)), 0.0, "any other fire starts as kindling")
+
+
 ## Grass at `cell` on real terrain art, so FireManager can burn it. A `rise` makes it a slope.
 func _put_grass(cell: Vector2i, altitude: int = 0, rise: Vector2i = Vector2i.ZERO) -> void:
 	if _layer.tile_set == null:

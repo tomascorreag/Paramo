@@ -27,9 +27,6 @@ extends SceneTree
 ##   - The two fire-arc lines carry the same left/right glyph pair as the build
 ##     steps, and are the only place in the FTUE where a step asks the player to
 ##     look AWAY from the strip — they have to read at a glance.
-##   - The `roam` state renders an EMPTY frame on purpose. That step's whole
-##     content is the strip being gone; a panel showing up in that capture means
-##     the quiet flag stopped being honoured.
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
@@ -225,6 +222,8 @@ func _build(locale: String, step: int, bought: StringName) -> void:
 	# stopped).
 	(_tutorial.get(&"_fire") as RefCounted).set(&"cell", Vector2i.ZERO)
 	_tutorial.call(&"_show_step", step)
+	# It would type in from the _process stopped above.
+	(_tutorial.get(&"_strip") as Object).call(&"finish_typing")
 	# The strip fades in over 0.25 s and nothing else drives the alpha; jump it.
 	var strip := _tutorial.get_node_or_null(^"StripAnchor/Column/Strip") as Control
 	if strip != null:

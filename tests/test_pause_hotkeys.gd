@@ -132,12 +132,19 @@ func test_a_closing_journal_does_not_unpause_under_the_pause_menu() -> void:
 	assert_false(get_tree().paused, "with no pause menu the book hands the game back")
 
 
-func test_keys_do_not_advance_an_ftue_line_behind_the_pause_menu() -> void:
-	# Never added to the tree: _ready would build the whole strip UI. The
-	# handler under test only reads _running / _step.
-	var tut: TutorialController = autofree(TutorialController.new())
+# On its first line, which is all there: the first key would only finish typing it.
+func _tutorial_with_its_line_typed() -> TutorialController:
+	var tut := TutorialController.new()
+	add_child_autofree(tut)
+	tut.set_process(false)
 	tut._running = true
-	tut._step = 0
+	tut._show_step(0)
+	tut._strip.finish_typing()
+	return tut
+
+
+func test_keys_do_not_advance_an_ftue_line_behind_the_pause_menu() -> void:
+	var tut := _tutorial_with_its_line_typed()
 	assert_true(tut._is_narrative(), "step 0 must be a narrative line for this test")
 
 	var key := InputEventKey.new()
@@ -154,9 +161,7 @@ func test_keys_do_not_advance_an_ftue_line_behind_the_pause_menu() -> void:
 
 
 func test_pausing_or_scrolling_does_not_burn_an_ftue_line() -> void:
-	var tut: TutorialController = autofree(TutorialController.new())
-	tut._running = true
-	tut._step = 0
+	var tut := _tutorial_with_its_line_typed()
 	var esc := InputEventKey.new()
 	esc.keycode = KEY_ESCAPE
 	esc.physical_keycode = KEY_ESCAPE

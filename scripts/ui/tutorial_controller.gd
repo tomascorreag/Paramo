@@ -5,9 +5,8 @@ extends CanvasLayer
 ## park's voice (two narrative lines), teaches the verbs of the game in the
 ## order the player needs them — walk, identify a frailejón, read it in the
 ## bitácora, buy it, plant it, identify a second species, buy and build a
-## ladder — then gets out of the way, lets a fire start where the player can't
-## see it, and teaches the last verb by making them go and put it out. A third
-## narrative line signs off.
+## ladder — then lets a fire start where the player can't see it, and teaches the
+## last verb by making them go and put it out. A third narrative line signs off.
 ##
 ## The plant comes before the ladder because discovery gates the shop: a species
 ## is only for sale once it has been identified, so the one loop worth teaching
@@ -16,10 +15,9 @@ extends CanvasLayer
 ## step always has something on screen to point at.
 ##
 ## The fire arc is the one part of this that acts on the world rather than
-## describing it. It is three steps: a QUIET one with no copy at all (the strip
-## is gone and the player has the mountain), then a fire lit off-screen that the
-## player follows the screen-edge aura to, then the douse. See the "the fire
-## arc" constant block, and dev-notes/ftue.md.
+## describing it: a fire lit off-screen the moment the last find is made, that the
+## player follows the screen-edge aura (FireAuraOverlay) to, then the douse. See
+## dev-notes/ftue.md.
 ##
 ## This is the script: the steps, what completes each, and what each allows. The
 ## panel is TutorialStrip and the fire is TutorialFire. Never pauses the game — the world
@@ -34,7 +32,8 @@ extends CanvasLayer
 ## (TutorialStrip): left/right is the one thing in this FTUE that a player can get
 ## wrong while having read the line correctly.
 ##
-## Clicking the card moves on from a line that asks for nothing. On one that asks for
+## Every line types itself in, and a click on the card finishes the typing. The next
+## click moves on from a line that asks for nothing. On one that asks for
 ## something it makes the mark beat harder: the steps build on each other (nothing
 ## identified, nothing to buy), so passing one by would strand the next.
 ##
@@ -43,7 +42,7 @@ extends CanvasLayer
 ## heuristic and no timer — a step ends when the game itself reports the action.
 ## The narrative steps are the one exception, because there is no action to
 ## report: they hold for a dwell computed from the length of the line, and any
-## key or click ends them at once.
+## key or click finishes their typing, then ends them.
 ##
 ## Layer TUTORIAL (150) sits ABOVE the journal, because two of its steps are read
 ## with the book open, and PROCESS_MODE_ALWAYS keeps the strip animating while
@@ -84,20 +83,6 @@ const _DWELL_FLOOR: float = 1.0
 const _DWELL_PER_CHAR: float = 0.05
 const _DWELL_CEILING: float = 7.0
 
-# --- The fire arc -----------------------------------------------------------
-#
-# After the build step the FTUE goes quiet, the player walks the mountain for a
-# while, and then a fire starts somewhere they can't see. The screen-edge aura
-# (FireAuraOverlay) is already in the game and already points at off-screen
-# fires; this arc exists to make the player meet it once, deliberately, before
-# a real fire does it for them.
-
-## How long the strip stays gone before the fire starts. Long enough to stop
-## reading as part of the tutorial's rhythm and start reading as play — the
-## player has to have LOOKED AWAY from the bottom of the screen for the aura to
-## be the thing that gets their attention back.
-const _ROAM_SECONDS: float = 6.0
-
 # Ordered. `key` is a TRANSLATION KEY — it is assigned to Label.text verbatim so
 # the line re-translates itself if the locale changes mid-step (see CLAUDE.md:
 # a `tr()`-ed string would freeze that label in one language).
@@ -124,6 +109,9 @@ const _ROAM_SECONDS: float = 6.0
 #
 # "finds" on a discover step narrows what counts; without it, any species the
 # codex has not seen before does.
+#
+# "then_world": the find raises the book, and the next line is about the mountain
+# behind it, so that line waits for the book to be shut (_tick_hand_off).
 const _FRAILEJON: StringName = &"@frailejon"
 
 const _STEPS: Array[Dictionary] = [
@@ -164,7 +152,7 @@ const _STEPS: Array[Dictionary] = [
 	# has been identified. Any new species counts, grasses included.
 	{
 		"id": &"discover_more", "kind": &"discover",
-		"key": "TUTORIAL_DISCOVER_MORE", "click": &"right",
+		"key": "TUTORIAL_DISCOVER_MORE", "click": &"right", "then_world": true,
 	},
 	# The ladder half is "disabled" (2026-09-14): stepped over, and its "sells"
 	# and "grants" never reach the gate. Delete the flag to bring it back.
@@ -190,16 +178,8 @@ const _STEPS: Array[Dictionary] = [
 		"id": &"build_endpoint", "key": "TUTORIAL_ENDPOINT",
 		"placement_only": true, "click": &"left",
 	},
-	# A held beat with NOTHING on screen. The verbs are all taught by now, the
-	# strip is gone, and the player has the mountain to themselves for
-	# _ROAM_SECONDS. It is the only step with no copy, and that is its content:
-	# an FTUE that never lets go teaches the player to wait for the next line
-	# instead of to look at the world. It also buys the distance the next step
-	# needs — the fire is lit where the player ISN'T, and where that is depends
-	# on where they wandered.
-	{"id": &"roam", "key": "", "quiet": true},
-	# The fire is already burning when this line appears (lit on the way out of
-	# `roam`, so the screen-edge aura is up before the copy explains it). Both
+	# The fire is already burning when this line appears (lit on the way out of the
+	# step before, so the screen-edge aura is up before the copy explains it). Both
 	# fire steps are "fire_only": if no cell could be lit, the whole arc is
 	# stepped over rather than pointing at a fire that isn't there.
 	{"id": &"fire_follow", "key": "TUTORIAL_FIRE_FOLLOW", "fire_only": true, "click": &"left"},
@@ -237,7 +217,7 @@ var _pointer := TutorialPointer.new()
 var _bought_type: StringName = &""
 
 ## The scripted fire. Its cell is NO_CELL for "there isn't one" —
-## which is both the state before the roam step ends AND the state after a
+## which is both the state before it is lit AND the state after a
 ## failed search, and is what makes the two fire steps skip themselves.
 var _fire := TutorialFire.new()
 
@@ -294,6 +274,7 @@ func _process(delta: float) -> void:
 		_tick_hand_off(delta)
 	elif not PauseMenu.is_blocking():
 		_step_elapsed += delta
+		_strip.tick_typing(delta)
 		if _completion_pending and _step_elapsed >= _min_on_screen():
 			_completion_pending = false
 			_advance()
@@ -318,7 +299,7 @@ func _process(delta: float) -> void:
 func _dock_target() -> float:
 	var view_w: float = get_viewport().get_visible_rect().size.x
 	if _journal != null and is_instance_valid(_journal) and _journal.is_open() \
-			and _kind() != &"close_journal":
+			and _kind() != &"close_journal" and _strip.is_present():
 		return TutorialStrip.dock_center(view_w, _journal.spread() == &"bitacora",
 				_journal.page_left_rect(), _journal.page_right_rect())
 	return view_w * 0.5
@@ -385,12 +366,12 @@ static func _pointer_for(step: Dictionary, book_up: bool, bought: StringName) ->
 
 
 ## How far up from the bottom of the screen a caption has to sit to clear the
-## strip, in pixels; 0 while there is no strip (not running, or the quiet
-## step). Read by TileInteractionController's toast. Off the strip's LAYOUT
+## strip, in pixels; 0 while there is no strip (not running, or waiting for the
+## book to be shut). Read by TileInteractionController's toast. Off the strip's LAYOUT
 ## rect, not its alpha, so a hand-off fade between two lines doesn't drop the
 ## caption and lift it straight back.
 func caption_floor() -> float:
-	if not _running or _strip == null or _is_quiet():
+	if not _running or _strip == null or not _strip.is_present():
 		return 0.0
 	return get_viewport().get_visible_rect().size.y \
 			- _strip.panel_top() + _CAPTION_GAP
@@ -461,15 +442,11 @@ func _show_step(index: int) -> void:
 	TutorialGate.restrict_purchases(_granted_purchases())
 	_strip.show_line(_step_key(), click_tag(), _is_narrative())
 	_connect_step_signal()
-	# A quiet step fades the strip AWAY and leaves it away — it has no copy, and
-	# an empty panel sitting at the bottom of the screen is worse than no panel.
-	_strip.fade_to(0.0 if _is_quiet() else 1.0)
+	_strip.fade_to(1.0)
 	if _is_narrative():
 		_dwell = _reading_time(tr(_step_key()))
 		# The narrative is the coordinator talking: voice it (CoordinatorVoice).
 		get_tree().call_group(CoordinatorVoice.GROUP, &"say", tr(_step_key()))
-	elif _is_quiet():
-		_arm_roam_timer()
 
 
 ## The mouse button the current step asks for, or `&""` for the steps that ask
@@ -528,7 +505,7 @@ func _kind() -> StringName:
 	return _STEPS[_step].get("kind", _STEPS[_step]["id"])
 
 
-## Whether the current step has anything to say right now. Two steps can answer
+## Whether a step (the current one) has anything to say right now. Two steps can answer
 ## no. The second-click step exists for the traversals, and asking a player who
 ## just planted a frailejon to "click one of the x marks" would point at nothing
 ## — read off the placement controller's live state rather than off
@@ -548,15 +525,14 @@ func _kind() -> StringName:
 ## for the frailejón), and the bitácora step when the book is already turned to
 ## it. Each asks its live peer, and a missing peer (the preview tool) means the
 ## step shows.
-func _step_applies() -> bool:
-	var step: Dictionary = _STEPS[_step]
+func _step_applies(step: Dictionary = _STEPS[_step]) -> bool:
 	if _is_disabled(step):
 		return false
 	if bool(step.get("placement_only", false)):
 		return _traversal != null and _traversal.is_placing()
 	if bool(step.get("fire_only", false)):
 		return _fire.is_lit()
-	match _kind():
+	match step.get("kind", step["id"]):
 		&"discover":
 			if _codex == null or not is_instance_valid(_codex):
 				return true
@@ -591,12 +567,6 @@ func _is_narrative() -> bool:
 			and bool(_STEPS[_step].get("narrative", false))
 
 
-## A step with no copy, whose content is the absence of the strip.
-func _is_quiet() -> bool:
-	return _step >= 0 and _step < _STEPS.size() \
-			and bool(_STEPS[_step].get("quiet", false))
-
-
 ## The id of the step on screen, or `&""` outside the table.
 func _current_id() -> StringName:
 	if _step < 0 or _step >= _STEPS.size():
@@ -611,20 +581,7 @@ static func _reading_time(line: String) -> float:
 			_DWELL_FLOOR, _DWELL_CEILING)
 
 
-## Complete the quiet step in _ROAM_SECONDS of PLAY: the book is up on the last find
-## when it begins. Bound to the step INDEX, so a timer that outlives its step can't
-## complete whatever is up when it lands.
-func _arm_roam_timer() -> void:
-	var timer := get_tree().create_timer(_ROAM_SECONDS, false)
-	timer.timeout.connect(_on_roam_elapsed.bind(_step))
-
-
-func _on_roam_elapsed(index: int) -> void:
-	if _step == index:
-		_complete_step()
-
-
-## Any key or click ends a narrative line at once. Deliberately does NOT consume
+## Any key or click finishes typing a narrative line, and the next ends it. Deliberately does NOT consume
 ## the event: the FTUE never takes input away from the game, and the click that
 ## skips the last narrative line is also the click that starts the walk the next
 ## step is about to ask for.
@@ -651,17 +608,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			or (click != null and click.pressed
 			and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT])
 	if pressed:
+		_press_on()
+
+
+## Finish the line that is typing; one that is all there moves on, or makes its mark
+## beat harder if it asks for something.
+func _press_on() -> void:
+	if _strip.is_typing():
+		_strip.finish_typing()
+	elif _is_narrative():
 		_complete_step()
+	else:
+		_pointer.nudge()
 
 
 ## The strip takes a click on the card itself, so it never gets to _unhandled_input.
 func _on_card_clicked() -> void:
 	if not _running or PauseMenu.is_blocking():
 		return
-	if _is_narrative():
-		_complete_step()
-	else:
-		_pointer.nudge()
+	_press_on()
 
 
 ## The build step's line for one type, or "" for a type with none of its own. A ladder
@@ -718,6 +683,8 @@ func _complete_step() -> void:
 	if _step_progress < int(_STEPS[_step].get("repeat", 1)):
 		return
 	_disconnect_step_signal()
+	# Done before it was all there: show the rest for as long as it stays.
+	_strip.finish_typing()
 	if _step_elapsed < _min_on_screen():
 		_completion_pending = true
 		return
@@ -733,20 +700,36 @@ func _advance() -> void:
 	_advancing = true
 	_hand_off = TutorialStrip.FADE + _ADVANCE_DELAY
 	_strip.fade_to(0.0)
-	# Light the fire on the way OUT of the roam step rather than on the way into
-	# the step that talks about it: the aura then comes up during the hand-off
-	# beat, so the glow is already on the edge of the screen when the line
-	# explaining it appears. The other order has the player reading about a fire
-	# that starts a moment later, which reads as the tutorial causing it.
-	if _current_id() == &"roam":
+	# Light the fire on the way OUT of the step before it rather than on the way into
+	# the step that talks about it, so the glow is already on the edge of the screen
+	# when the line explaining it appears. The other order has the player reading about
+	# a fire that starts a moment later, which reads as the tutorial causing it.
+	if _fire_is_next():
 		_fire.light(_pathfinder, _player)
 
 
-## A find raises the book once its flash is over, and the next line is about what is in
-## it, so that line waits for the book.
+## Whether the fire arc comes after the current step, once the steps that don't apply
+## are stepped over.
+func _fire_is_next() -> bool:
+	if bool(_STEPS[_step].get("fire_only", false)):
+		return false
+	for i: int in range(_step + 1, _STEPS.size()):
+		if bool(_STEPS[i].get("fire_only", false)):
+			return true
+		if _step_applies(_STEPS[i]):
+			return false
+	return false
+
+
+## A find raises the book once its flash is over. The next line is about what is in it
+## and waits for it to open, or about the world ("then_world") and waits for it to shut.
 func _tick_hand_off(delta: float) -> void:
 	_hand_off -= delta
-	if _hand_off <= 0.0 and not (_book_is_up() and not _journal.is_open()):
+	if _hand_off > 0.0:
+		return
+	if _book_is_up() and bool(_STEPS[_step].get("then_world", false)):
+		_strip.leave()
+	elif not _book_is_up() or _journal.is_open():
 		_show_step(_step + 1)
 
 
@@ -961,7 +944,7 @@ func _resolve_peers() -> void:
 	_traversal = tree.get_first_node_in_group(TraversalPlacementController.GROUP_NAME) as TraversalPlacementController
 	# The fire arc's two: where the player is standing, and what a cell's world
 	# position and altitude are. Resolved here with the rest even though they are
-	# not needed until the roam step ends — one lookup point is easier to keep
+	# not needed until the last find — one lookup point is easier to keep
 	# honest than two, and both nodes exist for the whole run.
 	_pathfinder = tree.get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	_player = tree.get_first_node_in_group(&"player") as Player

@@ -314,6 +314,8 @@ func test_the_game_starts_with_nothing_unlocked() -> void:
 
 func test_placing_the_trap_does_not_finish_the_tutorials_planting_step() -> void:
 	var tutorial := TutorialController.new()
+	tutorial._strip = TutorialStrip.new()
+	add_child_autofree(tutorial._strip)
 	autofree(tutorial)
 	tutorial._running = true
 	tutorial._bought_type = &"frailejon"
