@@ -17,9 +17,8 @@ extends Node
 # on its own is not that: it also fires for every structure placement, which must
 # leave burning cells untouched.
 #
-# Ignition tuning sits at the top of this file (BASE_IGNITION_RATE, day/altitude/
-# water falloff). Burn/intensity/spread/fuel tuning lives in FireDynamics. Drop
-# BASE_IGNITION_RATE (here) or FireDynamics.SPREAD_RATE for a calmer slice.
+# Every tuning value is in FireProfile (resources/fire/fire_profile.tres). Drop
+# ignition_rate_per_sample or spread_rate for a calmer slice.
 #
 # Public signal:
 #   tile_burned(cell)   emitted after a cell completes its burn.
@@ -32,68 +31,16 @@ const _Clock := preload("res://scripts/systems/run/time_manager.gd")
 
 # --- Tuning ----------------------------------------------------------------
 
-# Per-sample chance, before all multipliers. Combined with K_IGNITION_SAMPLES
-# this becomes ~K * BASE expected new-fire attempts per tick.
-# 0.04 -> 0.01 (balance decision 2026-08-06): at 0.04 a 128-run sim sweep
-# averaged ~2,450 ignitions/run with ~150 concurrent fires — 90% burned out
-# untouched and the bot's ~6 douses/day were statistically irrelevant.
-const BASE_IGNITION_RATE_PER_SAMPLE: float = 0.01
-const K_IGNITION_SAMPLES: int = 4 # per ignition tick
+## Every tunable number, shared with FireDynamics. A resource rather than constants so
+## the balance sim can override one for a run (`FireManager.profile:spread_rate`).
+var profile: FireProfile = preload("res://resources/fire/fire_profile.tres")
+
+# Not in the profile: these are the simulation's step, which sim_runner's DT must equal.
 const IGNITION_TICK_SECONDS: float = 0.25
 
 ## How often a burning cell rolls to spread. Matched to IGNITION_TICK_SECONDS,
 ## and to sim_runner's DT — see sim_tick for why those must agree.
 const SPREAD_TICK_SECONDS: float = 0.25
-
-# Burn progression, intensity, spread chance, and fuel consumption all live in
-# FireDynamics now (the testable sim math). What remains here is ignition
-# rolling, terrain gating, and the grass↔dirt swaps. A fire GROWS on its own
-# from kindling and spreads BECAUSE it grew (intensity >= FireDynamics.SPREAD_MIN)
-# — there is no isolated-cap ceiling anymore.
-
-# Fuel a freshly-lit tile carries, before per-tile variety. FireDynamics is
-# calibrated against FUEL_DEFAULT; a tile with more fuel simply burns longer.
-const FUEL_DEFAULT: float = 1.0
-# +/- fraction of hashed per-tile variation on FUEL_DEFAULT, so adjacent tiles
-# don't burn in lockstep. Deterministic per cell. This is also the seam where a
-# real long-vs-short-grass fuel value would come from later (see _fuel_for_cell).
-const FUEL_VARIANCE: float = 0.35
-
-const WATER_SEARCH_R: int = 6 # max bounded BFS radius (cells)
-const ALTITUDE_FALLOFF_SCALE: float = 4.0 # exp(-alt / scale)
-const DAY_SIGMA: float = 0.18 # day-curve gaussian width
-
-# Ceiling on simultaneously burning cells — but read the next paragraph before
-# treating it as one.
-#
-# IT ONLY GATES RANDOM IGNITION. `_roll_spread` calls `_ignite` directly rather
-# than through `can_ignite`, so a fire front walks straight past this number.
-# MEASURED at the previous value of 80, 12 seeds: peak_fires averaged 95 and hit
-# 145. So it bounds how many fires the world STARTS, not how many burn, and the
-# per-frame cost it is supposed to bound (FireManager._advance_burns, ~6 us per
-# burning cell) scales with the number it does not control.
-const MAX_CONCURRENT_BURNING: int = 64 # ignition cap — see above, NOT a ceiling
-
-## First day_count on which the world lights its own fires. 1 = the opening day
-## (day_count 0) never spontaneously ignites, which is what the FTUE is built on:
-## the player learns to walk, read the journal and build without a fire on the
-## mountain. Set to 0 for the pre-FTUE behaviour.
-##
-## Gates `_roll_ignitions` ONLY. `_roll_spread` and the public `ignite()` (the
-## debug ignite action, the balance simulator's scripted burns) are untouched —
-## on day 0 there is nothing to spread from anyway, and silencing the debug key
-## would cost more than it buys.
-var first_ignition_day: int = 1
-
-# --- Rain coupling ---
-# Spread chance hits zero at this rain intensity. Linear ramp from 0 (no rain
-# = full spread) to RAIN_SPREAD_ZERO_AT (spread = 0).
-const RAIN_SPREAD_ZERO_AT: float = 0.2
-# Above this intensity, burning cells start rolling for extinguish each tick.
-const RAIN_EXTINGUISH_THRESHOLD: float = 0.33
-# Per-second extinguish chance at rain=1.0. Scales linearly between the
-# threshold and 1.0.
-const RAIN_EXTINGUISH_RATE_PER_SECOND: float = 0.8
 
 const PROCEDURAL_WORLD_GROUP: StringName = &"procedural_world"
 
@@ -206,13 +153,13 @@ func is_burning(cell: Vector2i) -> bool:
 
 
 ## Is the world allowed to start its OWN fires right now? False through the
-## FTUE's opening day (see first_ignition_day). Says nothing about spread or
+## FTUE's opening day (see FireProfile.first_ignition_day). Says nothing about spread or
 ## about the public ignite() — both bypass it deliberately. Public so the gate
 ## is testable without reaching into _roll_ignitions.
 func spontaneous_ignition_allowed() -> bool:
 	if _time_manager == null:
 		return true
-	return _time_manager.day_count >= first_ignition_day
+	return _time_manager.day_count >= profile.first_ignition_day
 
 
 ## True iff `cell` could be set alight right now. Public because callers outside
@@ -231,7 +178,7 @@ func can_ignite(cell: Vector2i) -> bool:
 		return false
 	# Respect the same safety cap the random rolls do — a debug tool shouldn't be
 	# able to walk past the bound the whole VFX budget is sized against.
-	if _burning.size() >= MAX_CONCURRENT_BURNING:
+	if _burning.size() >= profile.max_concurrent_burning:
 		return false
 	return _is_grass(cell)
 
@@ -481,13 +428,14 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 	if _burning.is_empty():
 		return
 	# Cache rain-derived multipliers once per tick rather than per cell.
-	var spread_mult: float = clampf(1.0 - rain / RAIN_SPREAD_ZERO_AT, 0.0, 1.0)
+	var fire: FireProfile = profile
+	var spread_mult: float = clampf(1.0 - rain / fire.rain_spread_zero_at, 0.0, 1.0)
 	var extinguish_p: float = 0.0
-	if rain > RAIN_EXTINGUISH_THRESHOLD:
-		var rain_excess: float = (rain - RAIN_EXTINGUISH_THRESHOLD) \
-				/ maxf(1.0 - RAIN_EXTINGUISH_THRESHOLD, 0.0001)
+	var threshold: float = fire.rain_extinguish_threshold
+	if rain > threshold:
+		var rain_excess: float = (rain - threshold) / maxf(1.0 - threshold, 0.0001)
 		extinguish_p = clampf(rain_excess, 0.0, 1.0) \
-				* RAIN_EXTINGUISH_RATE_PER_SECOND * delta
+				* fire.rain_extinguish_per_second * delta
 
 	var completed: Array[Vector2i] = []
 	var extinguished: Array[Vector2i] = []
@@ -513,8 +461,9 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 		# rate set by how hot it is.
 		burn.age += delta
 		var fuel_frac: float = burn.fuel_fraction()
-		var intensity: float = FireDynamics.intensity(burn.age, fuel_frac, burn.max_intensity)
-		burn.fuel -= FireDynamics.fuel_consumed(intensity, delta)
+		var intensity: float = FireDynamics.intensity(fire, burn.age, fuel_frac,
+				burn.max_intensity)
+		burn.fuel -= FireDynamics.fuel_consumed(fire, intensity, delta)
 
 		var vfx := burn.live_vfx()
 		if vfx != null:
@@ -531,7 +480,7 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 		# fire costs nothing per tick instead of walking four neighbours to
 		# refuse them all.
 		if spread_dt > 0.0 and not burn.contained \
-				and intensity >= FireDynamics.SPREAD_MIN and spread_mult > 0.0:
+				and intensity >= fire.spread_min and spread_mult > 0.0:
 			_roll_spread(cell, intensity, spread_dt, spread_mult)
 
 		if burn.fuel <= 0.0:
@@ -546,8 +495,9 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 
 func _roll_spread(from_cell: Vector2i, intensity: float, delta: float, rain_mult: float) -> void:
 	# Spread chance rises with the source fire's intensity (quadratic above the
-	# gate) — slow just over SPREAD_MIN, aggressive once hot. See FireDynamics.
-	var p_per_neighbour: float = FireDynamics.spread_probability(intensity, delta, rain_mult)
+	# gate) — slow just over spread_min, aggressive once hot. See FireDynamics.
+	var p_per_neighbour: float = FireDynamics.spread_probability(
+			profile, intensity, delta, rain_mult)
 	if p_per_neighbour <= 0.0:
 		return
 	# Strict elevation rule: a burning slope can't propagate, and spread only
@@ -570,7 +520,7 @@ func _roll_spread(from_cell: Vector2i, intensity: float, delta: float, rain_mult
 
 
 func _roll_ignitions() -> void:
-	if _burning.size() >= MAX_CONCURRENT_BURNING:
+	if _burning.size() >= profile.max_concurrent_burning:
 		return
 	if _grid == null:
 		return
@@ -583,7 +533,7 @@ func _roll_ignitions() -> void:
 	# Cheap early-out: at deep midnight, day_mult is near zero — skip the sampling.
 	if day_mult < 0.001:
 		return
-	for i in K_IGNITION_SAMPLES:
+	for i in profile.ignition_samples:
 		var c := Vector2i(
 			b.position.x + rng.randi() % b.size.x,
 			b.position.y + rng.randi() % b.size.y,
@@ -595,11 +545,11 @@ func _roll_ignitions() -> void:
 
 		var alt_mult: float = _altitude_falloff(_grid.altitude_center(c))
 		var water_mult: float = _water_falloff(c)
-		var p: float = BASE_IGNITION_RATE_PER_SAMPLE * day_mult * alt_mult \
+		var p: float = profile.ignition_rate_per_sample * day_mult * alt_mult \
 				* water_mult * _climate_ignition_multiplier()
 		if rng.randf() < p:
 			_ignite(c)
-			if _burning.size() >= MAX_CONCURRENT_BURNING:
+			if _burning.size() >= profile.max_concurrent_burning:
 				return
 
 
@@ -656,23 +606,23 @@ func _ignite(cell: Vector2i, contained: bool = false, fuel_override: float = -1.
 	burn.fuel = fuel
 	burn.fuel_max = fuel
 	burn.contained = contained
-	burn.max_intensity = rng.randf_range(FireDynamics.MAX_INTENSITY_MIN, FireDynamics.MAX_INTENSITY_MAX)
+	burn.max_intensity = rng.randf_range(profile.max_intensity_min, profile.max_intensity_max)
 	burn.plant = plant
 	burn.grass_coord = atlas_coords
 	burn.grass_layer = layer
 	_burning[cell] = burn
 
 
-# How much fuel a tile carries when it ignites. Uniform FUEL_DEFAULT today, with
+# How much fuel a tile carries when it ignites. Uniform fuel_default today, with
 # deterministic per-cell variance so burn durations differ tile-to-tile. This is
 # the seam for real per-tile fuel later (long vs short grass).
 func _fuel_for_cell(cell: Vector2i) -> float:
-	# Hash the cell to a stable [-1, 1] and scale by FUEL_VARIANCE.
+	# Hash the cell to a stable [-1, 1] and scale by fuel_variance.
 	# posmod, not %: hash() can be negative and GDScript's % keeps the sign, which
 	# would push jitter below -1 and starve some tiles to near-zero fuel.
 	var h: int = posmod(hash(cell), 2000)
-	var jitter: float = (float(h) / 1000.0 - 1.0) * FUEL_VARIANCE
-	return maxf(FUEL_DEFAULT * (1.0 + jitter), 0.05)
+	var jitter: float = (float(h) / 1000.0 - 1.0) * profile.fuel_variance
+	return maxf(profile.fuel_default * (1.0 + jitter), 0.05)
 
 
 func _extinguish(cell: Vector2i) -> void:
@@ -744,23 +694,22 @@ func _day_curve() -> float:
 	if _time_manager == null:
 		return 1.0
 	var t: float = _time_manager.time_of_day
-	var dx: float = (t - 0.5) / DAY_SIGMA
+	var dx: float = (t - 0.5) / profile.day_sigma
 	return exp(-dx * dx)
 
 
 func _altitude_falloff(alt: float) -> float:
 	# Smooth falloff: ~1.0 at altitude 0, ~exp(-3) ≈ 0.05 at altitude 12.
-	return clampf(exp(-maxf(alt, 0.0) / ALTITUDE_FALLOFF_SCALE), 0.0, 1.0)
+	return clampf(exp(-maxf(alt, 0.0) / profile.altitude_falloff_scale), 0.0, 1.0)
 
 
 func _water_falloff(cell: Vector2i) -> float:
 	var d: int = _distance_to_water(cell)
 	if d <= 0:
 		return 0.0
-	if d >= WATER_SEARCH_R:
+	if d >= profile.water_search_radius:
 		return 1.0
-	# Smooth ramp from 0 at d=1 to ~1.0 at d=WATER_SEARCH_R.
-	return clampf(float(d) / float(WATER_SEARCH_R), 0.0, 1.0)
+	return clampf(float(d) / float(profile.water_search_radius), 0.0, 1.0)
 
 
 # --- Tile classification ---------------------------------------------------
@@ -858,15 +807,16 @@ static func _scan_dirt_walkable_by_kind(tile_set: TileSet) -> Dictionary:
 
 func _distance_to_water(cell: Vector2i) -> int:
 	# Bounded BFS, memoised. Returns 0 if `cell` itself is water,
-	# WATER_SEARCH_R if no water is found within the radius.
+	# water_search_radius if no water is found within the radius.
 	if _water_dist_cache.has(cell):
 		return _water_dist_cache[cell]
 
+	var radius: int = profile.water_search_radius
 	var visited: Dictionary[Vector2i, bool] = {}
 	var queue: Array = [[cell, 0]]
 	var head: int = 0
 	visited[cell] = true
-	var result: int = WATER_SEARCH_R
+	var result: int = radius
 	while head < queue.size():
 		var entry: Array = queue[head]
 		head += 1
@@ -878,7 +828,7 @@ func _distance_to_water(cell: Vector2i) -> int:
 			result = d
 			break
 
-		if d >= WATER_SEARCH_R:
+		if d >= radius:
 			continue
 		for dir in _NEIGHBOR_DIRS:
 			var n := c + dir

@@ -51,8 +51,8 @@ extends Control
 ## THE PHOTOS ARE POLAROIDS, AND THEY ARE NOT DRAWN IN THE PAGE. The page's
 ## content is a 157x231 SubViewport at one texel per logical pixel, so a
 ## picture drawn inside it is pixel art by construction. Each photograph (the
-## GBIF CC0 herbarium sheet and the iNaturalist CC0 field photo, kept at their
-## 256x256 bake by scripts/tools/bake_flora_photos.gd) is instead handed to a
+## GBIF CC0 herbarium sheet and the iNaturalist CC0 field photo, at the
+## 192x192 of scripts/tools/bake_flora_photos.gd) is instead handed to a
 ## JournalPhotoFloat this plate owns: a linear-filtered TextureRect OVER the
 ## book at window resolution, bent to the page by photo_warp.gdshader with the
 ## page's own curves. A second float on top of each carries the polaroid frame
@@ -61,19 +61,26 @@ extends Control
 ## `photo_rects()`) and the floats render it. The polaroids are not ink, so
 ## they are EXEMPT from the rendered-palette audit.
 ##
+## AN ANIMAL'S IS THE PLAYER'S OWN: the first camera-trap picture they found of it, cropped as
+## on the trap's polaroid. It answers to the mouse (JournalPagePolaroid) and deals the rest.
+##
 ## THE GAME FACTS ARE BULLETED PHRASES, NOT "label: value" PAIRS ("Suelo seco",
 ## "Crece rápido"), sentence-cased here over lowercase CSV chrome, and words,
 ## not numbers: PlantFacts writes them. No price: this is a notebook page.
 ##
 ## ONE FIELD NOTE, ROTATING. A species has 2-3 researched facts (`fact_keys`)
-## and the page prints one; which one is `fact_index`, and FieldJournal advances
+## and the page prints one (an animal's two, where a plant has its sheet); which one is `fact_index`, and FieldJournal advances
 ## it every time the page is shown. It word-wraps (`wrap_lines`, which keeps a
 ## number with its unit) in its quadrant, and
 ## tests/test_journal_bitacora.gd measures every fact's wrapped height in both
 ## locales against the quadrant's lines.
 
 ## What a quadrant holds.
-enum Kind { FACTS, SHEET, FIELD, NOTE }
+## NOTE_2, the next field note, takes the SHEET's place on a page with no herbarium sheet (an
+## animal's).
+enum Kind { FACTS, SHEET, FIELD, NOTE, NOTE_2 }
+
+const _BETWEEN_NOTES_PX: int = 6
 
 ## Which spread this section belongs to. FieldJournal.show_spread flips
 ## visibility on every section by this tag.
@@ -229,7 +236,7 @@ enum Kind { FACTS, SHEET, FIELD, NOTE }
 ## Marks each game fact; wrapped lines hang under the text, not the bullet.
 const _BULLET: String = "•"
 
-var _data: PlantObjectData = null
+var _data: SpeciesPage = null
 ## Which of `fact_keys` prints; FieldJournal advances it per showing.
 var fact_index: int = 0
 ## Print nothing at all (the facing page of an odd last species).
@@ -240,6 +247,10 @@ var _stage_rects: Array[TextureRect] = []
 ## first use and parented to BookArt, the page container's grandparent — the
 ## same home as the shop tooltip, and for the same reason: above the paper.
 var _floats: Array[JournalPhotoFloat] = []
+## The hand on the first polaroid, when it is the player's own picture.
+var _held: JournalPagePolaroid = null
+## That polaroid is off the page, in the journal's album.
+var _lent: bool = false
 
 
 func _ready() -> void:
@@ -296,10 +307,12 @@ func _on_visibility_changed() -> void:
 
 
 func _sync_floats() -> void:
-	var on: bool = is_visible_in_tree() and _data != null
+	var on: bool = is_visible_in_tree() and _data != null and not _lent
 	for f: JournalPhotoFloat in _floats:
 		if is_instance_valid(f):
 			f.visible = on and f.texture != null
+	if _held != null and is_instance_valid(_held):
+		_held.visible = on and not _data.pictures.is_empty()
 
 
 # queue_free only: this fires from tree_exiting, when the parent may be in the
@@ -309,10 +322,13 @@ func _drop_floats() -> void:
 		if is_instance_valid(f):
 			f.queue_free()
 	_floats.clear()
+	if _held != null and is_instance_valid(_held):
+		_held.queue_free()
+	_held = null
 
 
 ## Show one species, printing its `fact_keys[index]`. Null is `set_blank`.
-func set_species(data: PlantObjectData, index: int = 0) -> void:
+func set_species(data: SpeciesPage, index: int = 0) -> void:
 	_data = data
 	_blank = data == null
 	fact_index = maxi(0, index)
@@ -325,7 +341,7 @@ func set_blank() -> void:
 	set_species(null)
 
 
-func species() -> PlantObjectData:
+func species() -> SpeciesPage:
 	return _data
 
 
@@ -342,7 +358,7 @@ func active_name_font() -> Font:
 ## The key itself stays lowercase; the shop tooltip and the discovery toast
 ## print it as authored.
 func name_text() -> String:
-	return JournalTitle.cased(tr(String(_data.name_key))) if _data != null else ""
+	return JournalTitle.cased(tr(String(_data.species.name_key))) if _data != null else ""
 
 
 ## Height of one data line's box (8 for tiny5_8_tight at 8).
@@ -375,6 +391,12 @@ func arrangement() -> Array[Kind]:
 	if _data == null:
 		return [Kind.FACTS, Kind.SHEET, Kind.FIELD, Kind.NOTE]
 	var n: int = absi(hash(String(_data.id))) % 12
+	# No herbarium sheet: the photograph and the facts on top, in either order, and a field
+	# note under each.
+	if _data.species.sheet == null:
+		if n % 2 == 0:
+			return [Kind.FIELD, Kind.FACTS, Kind.NOTE_2, Kind.NOTE]
+		return [Kind.FACTS, Kind.FIELD, Kind.NOTE, Kind.NOTE_2]
 	var note_q: int = 2 + n % 2
 	# Lehmer code: the rest, mod 6, decoded digit by digit into an order of
 	# the three other kinds.
@@ -435,6 +457,13 @@ func text_width_px(q: int) -> int:
 	return quadrant_rect(q).end.x - text_left_px(q)
 
 
+## Width a field note wraps in inside quadrant `q`. Of two side by side the left one stops
+## _BETWEEN_NOTES_PX short, or its longest line reads on into the other.
+func note_width_px(q: int) -> int:
+	var beside: bool = q % 2 == 0 and quadrant_of(Kind.NOTE_2) >= 0
+	return text_width_px(q) - (_BETWEEN_NOTES_PX if beside else 0)
+
+
 ## Columns from a fact's bullet to its text: the bullet's advance plus one
 ## column, rounded up to the warp's column grid so the text after it still
 ## starts on it. Not the bullet plus a space: that snaps to 8 and costs every
@@ -459,10 +488,28 @@ func photos() -> Array[Texture2D]:
 	var out: Array[Texture2D] = []
 	if _data == null:
 		return out
-	for tex: Texture2D in [_data.photo, _data.photo_live]:
-		if tex != null:
-			out.append(tex)
+	for photo: PhotoData in _photo_data():
+		out.append(photo.texture)
 	return out
+
+
+func _photo_data() -> Array[PhotoData]:
+	var out: Array[PhotoData] = []
+	for photo: PhotoData in [_data.species.sheet, _data.field_photo()]:
+		if photo != null:
+			out.append(photo)
+	return out
+
+
+## The part of `photo` in a polaroid's square window, in fractions of it: all of a square
+## one, and of a camera trap's wide one what its polaroid shows.
+static func printed_part(photo: PhotoData) -> Rect2:
+	var trap := photo as TrapPhotoData
+	if trap == null:
+		return Rect2(0, 0, 1, 1)
+	var picture := trap.texture
+	var crop := Polaroid.crop_of(trap)
+	return Rect2(crop.position / picture.get_size(), crop.size / picture.get_size())
 
 
 ## The quadrant each of `photos()` is pasted in.
@@ -470,9 +517,9 @@ func photo_quadrants() -> Array[int]:
 	var out: Array[int] = []
 	if _data == null:
 		return out
-	if _data.photo != null:
+	if _data.species.sheet != null:
 		out.append(quadrant_of(Kind.SHEET))
-	if _data.photo_live != null:
+	if _data.field_photo() != null:
 		out.append(quadrant_of(Kind.FIELD))
 	return out
 
@@ -508,20 +555,25 @@ func text_lines() -> Array[Dictionary]:
 	if _blank:
 		return out
 	out.append({"text": name_text(), "size": name_font_size, "font": active_name_font()})
-	out.append({"text": _data.scientific_name, "size": font_size})
+	out.append({"text": _data.species.scientific_name, "size": font_size})
 	return out
 
 
 ## The game facts, one phrase each, in print order. Empty with no species.
 func fact_lines() -> PackedStringArray:
-	return PlantFacts.lines(_data, ecosystems) if _data != null else PackedStringArray()
+	return _data.fact_lines(ecosystems) if _data != null else PackedStringArray()
 
 
-## The field note printed this time, or "" with no species / no facts.
-func note_text() -> String:
-	if _data == null or _data.fact_keys.is_empty():
+## The field note printed this time in the quadrant of `kind` (NOTE or NOTE_2), or "" when
+## the page has none there.
+func note_text(kind: Kind = Kind.NOTE) -> String:
+	if _data == null or quadrant_of(kind) < 0:
 		return ""
-	return tr(_data.fact_keys[fact_index % _data.fact_keys.size()])
+	var keys := _data.species.fact_keys
+	var nth: int = 0 if kind == Kind.NOTE else 1
+	if keys.size() <= nth:
+		return ""
+	return tr(keys[(fact_index + nth) % keys.size()])
 
 
 ## Every field note the species has, for the tests to measure all of them.
@@ -529,7 +581,7 @@ func all_note_texts() -> PackedStringArray:
 	var out := PackedStringArray()
 	if _data == null:
 		return out
-	for key: String in _data.fact_keys:
+	for key: String in _data.species.fact_keys:
 		if not key.is_empty():
 			out.append(tr(key))
 	return out
@@ -565,7 +617,7 @@ func facts_lines() -> int:
 
 ## Lines a note of `text` would take in the note's quadrant.
 func note_lines(text: String) -> int:
-	return lines_of(text, text_width_px(quadrant_of(Kind.NOTE)))
+	return lines_of(text, note_width_px(quadrant_of(Kind.NOTE)))
 
 
 ## Every run of ink this page draws, in its own local space, labelled — the
@@ -604,12 +656,13 @@ func ink_runs() -> Array[Dictionary]:
 		for k: int in maxi(1, lines_of(text, fact_width_px(q))):
 			out.append({"name": "fact %d" % i, "top": y, "height": line})
 			y += line
-	var note := note_text()
-	if not note.is_empty():
-		q = quadrant_of(Kind.NOTE)
-		var top: int = text_top_px(q)
-		for k: int in note_lines(note):
-			out.append({"name": "note", "top": top + k * line, "height": line})
+	for kind: Kind in [Kind.NOTE, Kind.NOTE_2]:
+		var note := note_text(kind)
+		if note.is_empty():
+			continue
+		q = quadrant_of(kind)
+		for k: int in lines_of(note, note_width_px(q)):
+			out.append({"name": "note", "top": text_top_px(q) + k * line, "height": line})
 	return out
 
 
@@ -641,7 +694,7 @@ func _stage_textures() -> Array[Texture2D]:
 	var out: Array[Texture2D] = []
 	if _data == null:
 		return out
-	for tex: Texture2D in _data.variants:
+	for tex: Texture2D in _data.figures:
 		if tex != null:
 			out.append(tex)
 	return out
@@ -763,7 +816,7 @@ func _place_floats() -> void:
 	var content := get_parent() as Control
 	if page == null or host == null or content == null:
 		return
-	var pics := photos()
+	var pics := _photo_data()
 	var frames := frame_rects()
 	var windows := photo_rects()
 	while _floats.size() < 2 * pics.size():
@@ -781,12 +834,38 @@ func _place_floats() -> void:
 			f.texture = null
 			continue
 		if i % 2 == 0:
-			f.texture = pics[p]
+			# A camera trap's picture is several times the window and imports with mipmaps.
+			f.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS \
+					if pics[p] is TrapPhotoData else CanvasItem.TEXTURE_FILTER_LINEAR
+			f.texture = pics[p].texture
+			f.print_part(printed_part(pics[p]))
 			f.place(page, content, windows[p])
 		else:
 			f.texture = frame_texture
 			f.place(page, content, frames[p])
+	if not _data.pictures.is_empty():
+		if _held == null:
+			_held = JournalPagePolaroid.new()
+			host.add_child(_held)
+			host.move_child(_held, _floats[1].get_index() + 1)
+			_held.clicked.connect(_deal_pictures)
+		var q := quadrant_rect(photo_quadrants()[0])
+		var paper := Rect2i(q.position, Vector2i(frame_window_px.end.x - 1, quadrant_rows_px))
+		_held.hold(_floats[0], _floats[1], _data.pictures, page, content, windows[0], frames[0], paper)
 	_sync_floats()
+
+
+# The polaroid leaves the page for the album, with the others of its animal, and comes back.
+func _deal_pictures() -> void:
+	var journal := FieldJournal.of(self)
+	if journal == null or _lent:
+		return
+	journal.album.open(_data.pictures, _held.card_pose())
+	_lent = true
+	_sync_floats()
+	journal.album.closed.connect(func() -> void:
+		_lent = false
+		_sync_floats(), CONNECT_ONE_SHOT)
 
 
 # Parents a float to BookArt DIRECTLY AFTER the pages and any float already
@@ -814,7 +893,7 @@ func _draw() -> void:
 	var nf := active_name_font()
 	draw_string(nf, Vector2(0, name_baseline_px()),
 		name_text(), HORIZONTAL_ALIGNMENT_CENTER, w, name_font_size, text_color)
-	_draw_centred(f, font_size, _data.scientific_name, subtitle_top_px, w)
+	_draw_centred(f, font_size, _data.species.scientific_name, subtitle_top_px, w)
 	# The facts in their quadrant, bulleted with a hanging indent, the note in
 	# its. (The polaroids are the floats'.)
 	var ascent: float = f.get_ascent(font_size)
@@ -829,11 +908,11 @@ func _draw() -> void:
 			font_size, text_color)
 		_draw_wrapped(f, Vector2(x + hang, y + ascent), text, width)
 		y += maxi(1, lines_of(text, width)) * line
-	var note := note_text()
-	if not note.is_empty():
-		q = quadrant_of(Kind.NOTE)
-		_draw_wrapped(f, Vector2(text_left_px(q), text_top_px(q) + ascent),
-			note, text_width_px(q))
+	for kind: Kind in [Kind.NOTE, Kind.NOTE_2]:
+		q = quadrant_of(kind)
+		if q >= 0:
+			_draw_wrapped(f, Vector2(text_left_px(q), text_top_px(q) + ascent),
+				note_text(kind), note_width_px(q))
 
 
 # A line centred across the page with its line box's TOP at `top`, so the

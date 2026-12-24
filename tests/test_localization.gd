@@ -19,10 +19,11 @@ const CSV_PATH: String = "res://assets/translations/paramo.csv"
 # being UPPER_SNAKE, which is the reason for that convention.
 const SCENE_DIRS: Array[String] = ["res://scenes/ui"]
 const SCRIPT_DIRS: Array[String] = ["res://scripts/ui", "res://scripts/tools", "res://scripts/systems"]
-# Data resources that carry keys. WorldObjectData.name_key is what ActionInspect
+# Data resources that carry keys. SpeciesData.name_key is what ActionInspect
 # prints when it identifies a plant, and it is authored per species .tres — so
 # the .tres files are as much a source of copy as a scene is.
-const RESOURCE_DIRS: Array[String] = ["res://resources/objects", "res://resources/fauna"]
+const RESOURCE_DIRS: Array[String] = ["res://resources/objects", "res://resources/structures",
+		"res://resources/fauna"]
 
 # A QUOTED UPPER_SNAKE literal — the shape a translation key has in both .tscn
 # and .gd. Unquoted GDScript constants look the same but never match.
@@ -40,6 +41,18 @@ const KEY_PREFIXES: Array[String] = [
 # narrative copy out of its scope, and this prefix is what marks it: NARRATIVE_*
 # is prose in the park's voice, written in sentence case.
 const SENTENCE_CASE_PREFIX: String = "NARRATIVE_"
+
+# American spellings the en_GB column must not use. "license" is only wrong as a
+# noun, so "licensed" passes. It is a list, not a dictionary: it catches the usual
+# slips, and a word it misses gets added here.
+const AMERICAN_SPELLINGS: String = "(?i)\\b(?:" \
+	+ "(?:col|flav|fav|hon|behavi|neighb|harb|lab|rum|vap|hum|arm|vig)or(?:s|ed|ing|ful|ite|able|hood)?" \
+	+ "|gray(?:s|ish)?|(?:center|theater|fiber|liter|(?:centi|kilo|milli)?meter|somber|meager)(?:s|ed)?" \
+	+ "|licenses?|defense|offense|catalogs?|dialogs?|plows?|molds?|artifacts?|skeptic(?:s|al)?" \
+	+ "|(?:travel|label|model|cancel|fuel|level|signal|marvel)(?:ed|ing|er|ers)" \
+	+ "|toward|afterward|gotten|trash|sidewalks?|vacations?|flashlights?" \
+	+ "|(?!(?:re|cap|over|under|down)siz)\\w{3,}(?:iz|yz)(?:e|es|ed|er|ers|ing|ation|ations)" \
+	+ ")\\b"
 
 var _csv: Dictionary = {}      # key -> {locale: value}
 var _locales: PackedStringArray = PackedStringArray()
@@ -97,6 +110,15 @@ func test_ui_copy_is_lowercase() -> void:
 				"%s/%s must be lowercase UI copy" % [key, locale])
 
 
+func test_english_copy_is_british() -> void:
+	var re := RegEx.new()
+	assert_eq(re.compile(AMERICAN_SPELLINGS), OK, "the spelling pattern must compile")
+	for key: String in _csv:
+		var hit := re.search(String(_csv[key]["en_GB"]))
+		assert_null(hit, "%s/en_GB uses the American '%s'"
+			% [key, hit.get_string() if hit != null else ""])
+
+
 # --- CSV vs the imported binaries -------------------------------------------
 
 func test_locales_are_registered_and_resolve() -> void:
@@ -127,20 +149,21 @@ func test_every_key_used_in_scenes_and_scripts_exists() -> void:
 		"translation keys used but not defined in the CSV")
 
 
-## Every plant in the object registry must be nameable: ActionInspect prints
+## Every species must be nameable: ActionInspect prints
 ## `name_key`, and an unnamed species identifies into the journal silently.
-func test_every_plant_has_a_name_key() -> void:
+func test_every_species_has_a_name_key() -> void:
 	for path: String in _collect_files(RESOURCE_DIRS, ["tres"]):
 		var data: Resource = load(path)
-		if not (data is PlantObjectData):
+		var species := _species_in(data)
+		if species == null:
 			continue
-		var key := String((data as PlantObjectData).name_key)
+		var key := String(species.name_key)
 		assert_true(_csv.has(key),
 			"%s: name_key '%s' must be a CSV key" % [path, key])
 
 
 ## Every plant needs an article word for BOTH genders in every locale, because
-## ActionInspect picks between them with WorldObjectData.name_gender. These keys
+## ActionInspect picks between them with SpeciesData.name_gender. These keys
 ## are indexed out of a table rather than written as literals at the call site,
 ## so the scan above cannot see them.
 func test_article_words_exist_for_both_genders() -> void:
@@ -173,6 +196,12 @@ func test_inspect_lines_carry_the_species_placeholder() -> void:
 			assert_true(String(_csv[key][locale]).contains("{0}"),
 				"%s/%s must contain the {0} placeholder" % [key, locale])
 	assert_gt(found, 0, "the inspect lines must exist")
+
+
+func _species_in(data: Resource) -> SpeciesData:
+	if data is PlantObjectData:
+		return (data as PlantObjectData).species
+	return (data as AnimalData).species if data is AnimalData else null
 
 
 func _keys_in(path: String) -> Array[String]:
@@ -217,15 +246,16 @@ func _walk(path: String, extensions: Array[String], out: Array[String]) -> void:
 	dir.list_dir_end()
 
 
-## Every plant's field notes must resolve: the bitacora prints `fact_keys`
+## Every species' field notes must resolve: the bitacora prints `fact_keys`
 ## through tr(), and a missing one would print as its own key. Two or three per
 ## species is the page's budget (tests/test_journal_bitacora.gd measures it).
-func test_every_plant_has_field_notes() -> void:
+func test_every_species_has_field_notes() -> void:
 	for path: String in _collect_files(RESOURCE_DIRS, ["tres"]):
 		var data: Resource = load(path)
-		if not (data is PlantObjectData):
+		var species := _species_in(data)
+		if species == null:
 			continue
-		var keys: PackedStringArray = (data as PlantObjectData).fact_keys
+		var keys: PackedStringArray = species.fact_keys
 		assert_between(keys.size(), 2, 3, "%s: two or three facts" % path)
 		for key: String in keys:
 			assert_true(_csv.has(key), "%s: fact key '%s' must be a CSV key" % [path, key])

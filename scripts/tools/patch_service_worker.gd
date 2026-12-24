@@ -17,6 +17,9 @@ extends SceneTree
 ##     version holds exactly one complete build;
 ##   - the completeness check runs for every request, not just the HTML, so a
 ##     partial cache never mixes with the network;
+##   - that install asks the server for each file (`no-cache`): GitHub Pages serves
+##     max-age=600, and within those minutes of a deploy addAll took the old build out
+##     of the HTTP cache and kept it as the new version;
 ##   - only an OK response is cached, and the offline page only answers a navigation.
 ##
 ## Workers already installed in players' browsers keep the old behaviour until this
@@ -32,7 +35,7 @@ const MARKER := "// PATCHED by scripts/tools/patch_service_worker.gd"
 const REPLACEMENTS: Array[Array] = [
 	[
 		"event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHED_FILES)));",
-		"event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(FULL_CACHE)));",
+		"event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(FULL_CACHE.map((f) => new Request(f, {cache: 'no-cache'})))));",
 	],
 	[
 		"\tif (isCacheable) {\n\t\t// And update the cache\n\t\tcache.put(event.request, response.clone());",

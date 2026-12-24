@@ -192,6 +192,23 @@ func test_a_cell_takes_two_hop_cycles() -> void:
 	w.free()
 
 
+func test_hopping_speed_does_not_depend_on_the_tick_rate() -> void:
+	# Root-driven steps end on an animation frame, not on a timer, so they carry
+	# leftover time by their own rule (MotionSheetWalker._step_time_left).
+	for hz: float in [60.0, 15.0, 4.0]:
+		var pair := _walker()
+		var w: MotionSheetWalker = pair[0]
+		w.follow_path([Vector2i(3, 2), Vector2i(4, 2), Vector2i(4, 3), Vector2i(3, 3),
+				Vector2i(2, 3)] as Array[Vector2i])
+		var ticks: int = 0
+		while w.is_moving() and ticks < 1000:
+			w.tick_movement(1.0 / hz)
+			ticks += 1
+		# Five cells x 1.0 s.
+		assert_between(float(ticks) / hz, 5.0 - 0.001, 5.0 + 1.0 / hz + 0.001, "at %d Hz" % hz)
+		w.free()
+
+
 func test_idle_shows_the_standing_pose() -> void:
 	var pair := _walker()
 	var w: MotionSheetWalker = pair[0]

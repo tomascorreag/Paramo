@@ -149,7 +149,7 @@ it was where the hand-picked table was looking.
   allocation it saves. **Reverted.** The remaining lever is the burn entry's
   shape (an Array-indexed record instead of string keys — invasive, several tests
   construct entries directly).
-- **`MAX_CONCURRENT_BURNING` is not a ceiling, and lowering it does nothing.**
+- **`max_concurrent_burning` is not a ceiling, and lowering it does nothing.**
   12 paired seeds, 80 → 64: `peak_fires` 95.3 → 98.8 (t=0.4), every metric inert,
   and the peak did not even fall. `_roll_spread` calls `_ignite` **directly**
   rather than through `can_ignite`, so only *random* ignition is gated and a fire
@@ -531,7 +531,7 @@ that rect. The real measure is distance from the walkable set, with
   `set(&"visible")`.
 - **The load must be frozen or it measures itself.** A first run asking for 40
   fires reached 199 across its blocks (fire spreads, and `_roll_spread` bypasses
-  `MAX_CONCURRENT_BURNING`). The harness now lights the field and then sets
+  `max_concurrent_burning`). The harness now lights the field and then sets
   `FireManager.set_process(false)`: only the **simulation** stops, every VFX node
   keeps animating, so the rendering load stays real **and** constant. Re-enabled
   for the census.

@@ -23,7 +23,6 @@ extends Node
 ## DayNightSceneController's group. It owns the weather state machine and is the
 ## only thing that knows the live rain intensity.
 
-const WATER: StringName = &"water"
 
 ## Ledger source tags. Split so the end-screen's source_breakdown() can say how
 ## much of the run's water fell as rain versus condensed out of the fog — one
@@ -105,8 +104,8 @@ func tick(delta: float) -> void:
 ## public so tests can drive it deterministically without waiting out the timer.
 func flush() -> void:
 	if _fog_accum > 0.0:
-		ResourceLedger.add(WATER, _fog_accum, SOURCE_FOG)
+		ResourceLedger.add(ResourceLedger.WATER, _fog_accum, SOURCE_FOG)
 		_fog_accum = 0.0
 	if _rain_accum > 0.0:
-		ResourceLedger.add(WATER, _rain_accum, SOURCE_RAIN)
+		ResourceLedger.add(ResourceLedger.WATER, _rain_accum, SOURCE_RAIN)
 		_rain_accum = 0.0

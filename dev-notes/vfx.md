@@ -276,7 +276,7 @@ compared against a rain pass.
 ```
 
 **MEASURED:** on an RTX 3080 every fire phase — including the 80-cell
-`MAX_CONCURRENT_BURNING` worst case — lands within a few tenths of a ms of the
+`max_concurrent_burning` worst case — lands within a few tenths of a ms of the
 empty baseline, i.e. at the noise floor. Desktop cannot resolve this shader's
 fill cost; what it times is the 80 nodes/draw calls. The tell is that 80
 *kindling* columns measure **dearer** than 80 mature ones despite 100x fewer
@@ -289,7 +289,7 @@ area). The real decision belongs on the web build; see
 
 The three grasses (*Calamagrostis*, *Chusquea*, *Cortaderia*) sway. The *Espeletia* and the two shrubs do not: a rosette is a thick woody trunk under dense marcescent leaves and is the thing in a paramo that visibly does not move. `PlantObjectData.wind_material` is the switch; null means still.
 
-**It is `wind.gdshader`, the tile shader, unmodified.** `resources/materials/wind_plant.tres` is a second material on it with the same amplitudes as `wind_heavy.tres` and a different mask. There is no plant-specific shader, and the attempt to write one is the substance of this section.
+**It is `wind.gdshader`, the tile shader, unmodified.** `resources/materials/wind_plant.tres` (since split into one `wind_<species>.tres` each) is a second material on it with the same amplitudes as `wind_heavy.tres` and a different mask. There is no plant-specific shader, and the attempt to write one is the substance of this section.
 
 ### Why a fork was wrong
 
@@ -364,7 +364,7 @@ The reason is that the offset is quantised to whole texels. Peak displacement at
 
 **The usable range is roughly 0.6x to 1.2x.** A set of five distinct intensities has to be expressed inside it — the ratios can be preserved by scaling the whole set (x2 turns 0.3/0.4/0.5/0.6 into 0.6/0.8/1.0/1.2), at the price of the strongest species swaying more than the ground rather than less.
 
-Scaled in the **strengths**, not in `wind_intensity`: `DayNightSceneController` writes `wind_intensity` on every material in its `wind_materials` array each frame from the day's wind curve and would overwrite it. All five ARE in that array (`gameplay_base.tscn`) — they were not at first, so plants ignored the day's wind entirely while the ground gusted, and `test_every_swaying_material_is_registered_for_the_day_wind_curve` now guards it.
+Scaled in the **strengths**, not in `wind_intensity`: `DayNightSceneController` writes `wind_intensity` on every material in its `wind_materials` array each frame from the day's wind curve and would overwrite it. The controller collects the plants' from `ObjectRegistry` in `_ready`; only the ground's three are listed in `gameplay_base.tscn` (`ground_wind_materials`). Plants were missing from a hand-kept list at first and ignored the day's wind while the ground gusted; `test_the_day_wind_drives_the_ground_and_every_swaying_plant` guards it.
 
 ### Cost
 

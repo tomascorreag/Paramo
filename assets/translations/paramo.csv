@@ -1,6 +1,6 @@
 keys,en_GB,es_CO
 UI_PAUSED,paused,pausa
-UI_QUIT_Q,quit?,¿salir?
+UI_RESTART,restart,reiniciar
 UI_SETTINGS,settings,ajustes
 UI_VOLUME,volume,volumen
 UI_FULLSCREEN,fullscreen,pantalla completa
@@ -15,6 +15,9 @@ UI_ABOUT_BY,by,por
 UI_ABOUT_SOURCE,source code,código fuente
 UI_ABOUT_LICENCE,mit licence,licencia mit
 UI_ABOUT_NOTICES,third-party licences,licencias de terceros
+UI_CREDITS,photo credits,créditos de fotos
+UI_CREDITS_NONE,the photos you come across are listed here,aquí aparecen las fotos que vas encontrando
+UI_CREDITS_CHANGES,"cropped, some brightened","recortadas, algunas aclaradas"
 UI_BACK,back,volver
 JOURNAL_SEASON_LOG,season log,temporadas
 JOURNAL_KNOWN_BUILDINGS,buildings,obras
@@ -27,6 +30,12 @@ JOURNAL_VAL_AND, and , y
 JOURNAL_VAL_WHERE_ALL,on every páramo,en todos los páramos
 JOURNAL_VAL_ALTITUDE,{0}-{1} m,{0}-{1} m
 JOURNAL_VAL_HEIGHT,up to {0} m tall,llega a {0} m
+JOURNAL_VAL_LENGTH,{0}-{1} cm long,mide {0}-{1} cm
+JOURNAL_VAL_ALTITUDE_BELOW,below {0} m,bajo los {0} m
+JOURNAL_VAL_ACTIVE_NIGHT,out at night,sale de noche
+JOURNAL_VAL_ACTIVE_DAY,out by day,sale de día
+JOURNAL_VAL_ACTIVE_ANY,out day and night,sale de día y de noche
+JOURNAL_VAL_HIDES_FROM_RAIN,hides from rain,se esconde de la lluvia
 JOURNAL_VAL_WATER_NEAR,near water,junto al agua
 JOURNAL_VAL_WATER_DRY,dry ground,suelo seco
 JOURNAL_VAL_WATER_ANY,any ground,cualquier suelo
@@ -63,6 +72,9 @@ NARRATIVE_FLORA_FACT_CHUSQUEA_3,After cutting and burning it grew at half the pa
 NARRATIVE_FLORA_FACT_CORTADERIA_1,"Grows on the Sphagnum edges of páramo lakes, forming continuous patches.","Crece en las orillas de Sphagnum de las lagunas de páramo, formando parches continuos."
 NARRATIVE_FLORA_FACT_CORTADERIA_2,"Its name means cutter, after its sharp serrated leaf edges.","Su nombre viene de cortar, por los bordes afilados y aserrados de sus hojas."
 NARRATIVE_FLORA_FACT_CORTADERIA_3,In Ecuador the leaves thatch roofs and the stalks become kite frames.,En Ecuador las hojas techan casas y con los tallos se arman cometas.
+NARRATIVE_FAUNA_FACT_CONEJO_1,"Hides by day in burrows, other animals' included, and in cracks in the ground.","De día se esconde en madrigueras, también ajenas, y en grietas del suelo."
+NARRATIVE_FAUNA_FACT_CONEJO_2,"Hard to see in Chingaza: look for its runways, tracks and dung.","En Chingaza cuesta verlo: busca sus caminos, huellas y excrementos."
+NARRATIVE_FAUNA_FACT_CONEJO_3,"Eats leaves, twigs and bark. The buzzard-eagle hunts it.","Come hojas, ramitas y corteza. El águila paramuna lo caza."
 FLORA_FRAILEJON,frailejon,frailejón
 FLORA_ESPELETIA_BARCLAYANA,frailejon motoso,frailejón motoso
 FLORA_ESPELETIA_HARTWEGIANA,frailejon,frailejón
@@ -96,7 +108,7 @@ GRAMMAR_STATEMENT,{0}.,{0}.
 GRAMMAR_EXCLAMATION,{0}!,¡{0}!
 TUTORIAL_MOVE,click the ground to walk there,haz clic en el suelo para caminar
 TUTORIAL_JOURNAL,press space to open your field journal,pulsa espacio para abrir tu cuaderno de campo
-TUTORIAL_CLOSE_JOURNAL,press space again to close the journal,pulsa espacio otra vez para cerrar el cuaderno
+TUTORIAL_CLOSE_JOURNAL,press space to close the journal. space opens it again,pulsa espacio para cerrar el cuaderno. con espacio lo vuelves a abrir
 TUTORIAL_DISCOVER_FRAILEJON,a frailejon grows nearby. right click it and pick the magnifier to identify it,un frailejón crece cerca. haz clic derecho en él y elige la lupa para identificarlo
 TUTORIAL_BITACORA,click the bitacora tab to read what you found,haz clic en la pestaña bitácora para leer lo que encontraste
 TUTORIAL_SHOP_FRAILEJON,click the resources tab and buy the frailejon on the right page,haz clic en la pestaña recursos y compra el frailejón en la página derecha
@@ -116,11 +128,14 @@ TUTORIAL_ENDPOINT,now click one of the marked cells to finish placing it,ahora h
 TUTORIAL_ENDPOINT_LADDER,now click a marked cell on top of the ledge. that is where the ladder lands,ahora haz clic en una casilla marcada encima del borde. ahí llega la escalera
 TUTORIAL_ENDPOINT_BRIDGE,now click a marked cell across the gap. the bridge spans to it,ahora haz clic en una casilla marcada al otro lado del vacío. el puente llega hasta ahí
 TUTORIAL_ENDPOINT_FENCE,now click a marked cell to end the run. the fence fills everything between,ahora haz clic en una casilla marcada para terminar el tramo. la cerca llena lo que hay en medio
-TUTORIAL_FIRE_FOLLOW,something is burning off the edge of the screen. walk toward the glow,algo se quema fuera de la pantalla. camina hacia el resplandor
+TUTORIAL_FIRE_FOLLOW,something is burning off the edge of the screen. walk towards the glow,algo se quema fuera de la pantalla. camina hacia el resplandor
 TUTORIAL_FIRE_DOUSE,right click the fire and pick the bucket. every cell you douse spends water,haz clic derecho en el fuego y elige el balde. cada casilla apagada gasta agua
 FAUNA_CONEJO,páramo rabbit,conejo de páramo
 UI_TRAP_TITLE,camera trap,cámara trampa
 UI_TRAP_EMPTY,no pictures yet,aún no hay fotos
-UI_TRAP_NEW,new,nueva
+UI_TRAP_TAKEN,day {0} · {1},día {0} · {1}
+UI_TRAP_FIND,drag a box around the animal,arrastra un recuadro alrededor del animal
+UI_TRAP_MISS,not there. keep looking,ahí no está. sigue buscando
+UI_TRAP_LOOSE,almost. fit the box to the animal,casi. ajusta el recuadro al animal
+UI_TRAP_UNKNOWN,unidentified animal,animal sin identificar
 UI_TRAP_STAMP,{0} · day {1} · {2},{0} · día {1} · {2}
-UI_TRAP_CREDIT,photo: {0},foto: {0}

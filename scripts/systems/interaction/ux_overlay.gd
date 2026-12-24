@@ -77,6 +77,9 @@ var _is_valid_endpoint: Callable = Callable()
 var _reachable_set: Dictionary[Vector2i, bool] = {}
 var _reachable_anchor: Vector2i = Pathfinder.NO_CELL
 
+# Outline of what the thing on the locked cell covers (show_area).
+var _area: CellOutline
+
 var _base_x_tween: Tween
 var _denied_tween: Tween
 
@@ -113,6 +116,9 @@ func _ready() -> void:
 	if c2m != null:
 		c2m.path_dispatched.connect(_on_user_path_dispatched)
 
+	_area = CellOutline.new()
+	add_child(_area)
+	move_child(_area, 0)
 	_apply_state_visibility()
 
 
@@ -163,6 +169,12 @@ func lock_at(cell: Vector2i) -> void:
 	_state = State.LOCKED
 	_invalidate_hover_cache()
 	_apply_state_visibility()
+
+
+## Outline `cells` until the lock is released: what a camera trap sees, say.
+func show_area(cells: Array[Vector2i]) -> void:
+	if _state == State.LOCKED:
+		_area.show_cells(cells, pathfinder)
 
 
 ## Release LOCKED state. No-op while in BRIDGE so the radial menu's deferred
@@ -484,6 +496,7 @@ func _update_candidate_visibility() -> void:
 
 func _apply_state_visibility() -> void:
 	_end_denied_flash()
+	_area.clear()
 	match _state:
 		State.HOVER, State.WALKING:
 			_locked_x.visible = false

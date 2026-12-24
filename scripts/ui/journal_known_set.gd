@@ -47,7 +47,7 @@ extends JournalSection
 ## — locked, cost, affordable — because the swatch's own fade is driven off it.
 ##
 ## DISCOVERY, when `require_discovery` is on. Contents are authored in the scene
-## as before, but a section with that flag asks the run's FloraCodex which of them
+## as before, but a section with that flag asks the run's SpeciesCodex which of them
 ## the player has actually identified in the world and draws only those — so the
 ## flora page fills in as the mountain is walked. Everything index-based below
 ## (cell sizes, hit rects, ink runs) is in DRAWN order, which is what makes
@@ -159,11 +159,11 @@ extends JournalSection
 		align_ink_bottom = value
 		_rebuild()
 
-## Draw only the entries the run's FloraCodex has recorded. Off for the buildings
+## Draw only the entries the run's SpeciesCodex has recorded. Off for the buildings
 ## section, which is a list of what the player CAN build and is complete from the
 ## first page turn; on for the flora, which is a list of what they have FOUND.
 ##
-## Inert without a FloraCodex in the tree — see the header.
+## Inert without a SpeciesCodex in the tree — see the header.
 @export var require_discovery: bool = false:
 	set(value):
 		require_discovery = value
@@ -234,9 +234,9 @@ static var _indices: Dictionary[String, TileKindIndex] = {}
 ## Fade applied to a locked entry's swatch, via the ink shader's `dim` uniform.
 const LOCKED_ALPHA: float = 0.4
 
-# The run's FloraCodex, bound in _ready when `require_discovery` is on. Null =
+# The run's SpeciesCodex, bound in _ready when `require_discovery` is on. Null =
 # no discovery system = draw everything.
-var _codex: FloraCodex = null
+var _codex: SpeciesCodex = null
 # Which entry ids the codex has recorded, or {} while nothing is bound. Guarded
 # by `_codex`, not by emptiness: an empty codex is a legitimate state (the run
 # has just started and the player has identified nothing), and it must hide every
@@ -273,7 +273,7 @@ func _ready() -> void:
 	# gui_disable_input anyway — IGNORE keeps this out of the picking pass.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if require_discovery and not Engine.is_editor_hint():
-		# Deferred: FloraCodex joins its group in its own _ready, and this node
+		# Deferred: SpeciesCodex joins its group in its own _ready, and this node
 		# sits inside the journal's SubViewport several scenes down — order
 		# unknown, exactly as JournalShopInput finds UnlockState.
 		_bind_codex.call_deferred()
@@ -286,7 +286,7 @@ func _ready() -> void:
 func _bind_codex() -> void:
 	if not is_inside_tree():
 		return
-	var codex := get_tree().get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
+	var codex := get_tree().get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
 	if codex == null:
 		return
 	_codex = codex

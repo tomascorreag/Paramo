@@ -74,6 +74,9 @@ const SORT_OFFSET: float = -15.0
 ## Fraction of a ladder step spent on the vertical leg, over the lower cell.
 const CLIMB_VERTICAL_FRAC: float = 0.65
 
+## Seconds added to a step's remaining time (see _step_time_left).
+const STEP_TIME_EPSILON: float = 0.000001
+
 
 @export var step_duration: float = 0.45
 @export var climb_duration_multiplier: float = 2.0
@@ -363,36 +366,60 @@ func _process(delta: float) -> void:
 ## simulator walks real visitors headlessly to find out what they cost the
 ## mountain. Requiring a Sprite2D would have forced a second, parallel movement
 ## model there, which is exactly the divergence this class exists to prevent.
+##
+## `delta` is a budget: a step or a pause that ends inside the tick hands what is
+## left to whatever comes next, so walking speed does not depend on the tick rate
+## (the game runs this at the frame rate, the simulator at 4 Hz). A tick longer
+## than a step takes several, and _on_step_started fires for each.
 func tick_movement(delta: float) -> void:
 	if _pathfinder == null:
 		return
 
-	if _stepping:
-		_walk_time += delta
-		_advance_anim(delta)
-		_step_t = _next_step_t(delta)
-		if _step_done():
+	var left := delta
+	while true:
+		if _stepping:
+			var used := minf(left, _step_time_left())
+			left -= used
+			_walk_time += used
+			_advance_anim(used)
+			_step_t = _next_step_t(used)
+			if not _step_done():
+				if left > 0.0:
+					continue  # a held animation frame made the step longer
+				_apply_step_interp(_step_t)
+				return
 			_finish_step()
+			# Arrival waits for the next tick: it rewinds the walk cycle, and the
+			# player counts this tick's footfalls off that cycle after we return.
+			if _path.is_empty() and _pause_left <= 0.0:
+				return
+		# Checked BEFORE the path, so a pause requested mid-step lands here — at
+		# the boundary — and before arrival, so a walker that stops on its last
+		# step finishes standing there rather than reporting home early.
+		elif _pause_left > 0.0:
+			var used := minf(left, _pause_left)
+			left -= used
+			_pause_left -= used
+			_rewind_anim()
+			if _pause_left > 0.0:
+				return
+		elif not _path.is_empty():
+			_begin_next_step()
 		else:
-			_apply_step_interp(_step_t)
-		return
+			if _walk_time != 0.0:
+				# Fully idle: rewind to the planted-foot pose so the next walk
+				# starts from frame 0.
+				_walk_time = 0.0
+				_rewind_anim()
+				_on_arrived()
+			return
 
-	# Checked BEFORE the path, so a pause requested mid-step lands here — at the
-	# boundary — and before arrival, so a walker that stops on its last step
-	# finishes standing there rather than reporting home early.
-	if _pause_left > 0.0:
-		_pause_left -= delta
-		_rewind_anim()
-		return
 
-	if not _path.is_empty():
-		_begin_next_step()
-	elif _walk_time != 0.0:
-		# Fully idle: rewind to the planted-foot pose so the next walk starts
-		# from frame 0.
-		_walk_time = 0.0
-		_rewind_anim()
-		_on_arrived()
+## Seconds until the current step is over, a hair long so that spending them ends
+## it whatever the float rounding. MotionSheetWalker overrides it along with
+## _next_step_t and _step_done.
+func _step_time_left() -> float:
+	return maxf(1.0 - _step_t, 0.0) * _step_duration_effective + STEP_TIME_EPSILON
 
 
 ## How far through the current step the walker is after `delta` more seconds,

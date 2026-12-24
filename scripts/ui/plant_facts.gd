@@ -26,14 +26,14 @@ static func lines(data: PlantObjectData, ecosystems: Array[EcosystemProfile]) ->
 	# Sentence case, put on here: the CSV keeps its phrases lowercase like the
 	# rest of the chrome, and a notebook line starts with a capital ("Llega a
 	# 3 m"). The field notes are authored in sentence case already.
-	out.append(_sentence(_height_text(data)))
-	out.append(_sentence(_altitude_text(data)))
-	out.append(_sentence(_tr(_water_key(data))))
-	out.append(_sentence(_tr(_trample_key(data))))
-	out.append(_sentence(_tr(_growth_key(data))))
+	out.append(sentence(_height_text(data)))
+	out.append(sentence(_altitude_text(data)))
+	out.append(sentence(_tr(_water_key(data))))
+	out.append(sentence(_tr(_trample_key(data))))
+	out.append(sentence(_tr(_growth_key(data))))
 	var where := _where_text(data, ecosystems)
 	if not where.is_empty():
-		out.append(_sentence(where))
+		out.append(sentence(where))
 	return out
 
 
@@ -46,10 +46,10 @@ static func _height_text(data: PlantObjectData) -> String:
 
 static func _altitude_text(data: PlantObjectData) -> String:
 	var band: Vector2i = data.altitude_band
-	return _tr("JOURNAL_VAL_ALTITUDE").format([_metres(band.x), _metres(band.y)])
+	return _tr("JOURNAL_VAL_ALTITUDE").format([metres(band.x), metres(band.y)])
 
 
-static func _metres(step: int) -> int:
+static func metres(step: int) -> int:
 	var m: float = _M_AT_ZERO + float(step) * _M_PER_STEP
 	return int(roundf(m / float(_M_ROUND))) * _M_ROUND
 
@@ -81,22 +81,26 @@ static func _growth_key(data: PlantObjectData) -> String:
 	return "JOURNAL_VAL_GROWTH_SLOW"
 
 
-# The mountains this species is on: every profile whose density table scales
-# it above zero (a kind missing from the table never spawns there).
 static func _where_text(data: PlantObjectData, ecosystems: Array[EcosystemProfile]) -> String:
+	# A kind missing from a mountain's density table never spawns there.
+	return where_text(ecosystems.filter(func(eco: EcosystemProfile) -> bool:
+			return eco != null and eco.scale_for(data.id) > 0.0), ecosystems.size())
+
+
+## "in chingaza and guerrero", for the mountains in `homes` out of `total`. Shared with
+## AnimalFacts.
+static func where_text(homes: Array[EcosystemProfile], total: int) -> String:
 	var names := PackedStringArray()
-	for eco: EcosystemProfile in ecosystems:
-		if eco == null or eco.scale_for(data.id) <= 0.0:
-			continue
+	for eco: EcosystemProfile in homes:
 		# Proper nouns: the mountains are capitalised whatever the chrome does.
-		names.append(_sentence(_tr(eco.display_key) if not eco.display_key.is_empty()
+		names.append(sentence(_tr(eco.display_key) if not eco.display_key.is_empty()
 				else String(eco.id)))
 	if names.is_empty():
 		return ""
 	# On every mountain the game has: one short phrase, not three names. The
 	# list wrapped to three lines in Spanish and, with 8-row lines, ran the
 	# facts into the note under them.
-	if names.size() > 1 and names.size() == ecosystems.size():
+	if names.size() > 1 and names.size() == total:
 		return _tr("JOURNAL_VAL_WHERE_ALL")
 	# "a, b and c": the last joiner is a word.
 	var listed: String = names[0]
@@ -106,7 +110,7 @@ static func _where_text(data: PlantObjectData, ecosystems: Array[EcosystemProfil
 	return _tr("JOURNAL_VAL_WHERE").format([listed])
 
 
-static func _sentence(text: String) -> String:
+static func sentence(text: String) -> String:
 	return text.substr(0, 1).to_upper() + text.substr(1) if not text.is_empty() else text
 
 

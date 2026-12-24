@@ -40,7 +40,7 @@ extends SceneTree
 ##                  ladder and the bridge affordable and the fence not, which is
 ##                  the one state where the per-entry fade has anything to say.
 ##   --known <ids>  comma-separated species the run has identified, e.g.
-##                  `frailejon,hypericum`. Installs a FloraCodex, which is what
+##                  `frailejon,hypericum`. Installs a SpeciesCodex, which is what
 ##                  puts the "known flora" section under discovery: with the flag
 ##                  the page prints only those, without it there is no codex and
 ##                  it prints every authored entry (the old picture). `--known ""`
@@ -152,19 +152,19 @@ func _install_shop() -> void:
 	root.add_child(node)
 
 
-# Same group-lookup story as the shop: FloraCodex is scene-scoped, and the
+# Same group-lookup story as the shop: SpeciesCodex is scene-scoped, and the
 # section that reads it binds deferred, so parenting it to the root before the
 # journal is instantiated is enough.
 func _install_known() -> void:
 	if not _install_codex:
 		return
-	var scr := load("res://scripts/systems/ecology/flora_codex.gd") as Script
+	var scr := load("res://scripts/systems/ecology/species_codex.gd") as Script
 	if scr == null:
-		push_warning("preview_run_calendar: could not load flora_codex.gd")
+		push_warning("preview_run_calendar: could not load species_codex.gd")
 		return
 	var node := Node.new()
 	node.set_script(scr)
-	node.name = "FloraCodex"
+	node.name = "SpeciesCodex"
 	root.add_child(node)
 	for id: String in _known:
 		node.call(&"discover", StringName(id.strip_edges()))

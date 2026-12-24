@@ -52,7 +52,9 @@ What rain does in the code, all modelled exactly: ignition ignores rain;
 spread is multiplied by `clamp(1 - rain/0.2, 0, 1)`; fires are put out at
 `0.8/s * (rain - 0.33)/0.67` above 0.33; water, dryness and regrowth are
 linear in it (dryness clamps at 0); visitors are counted from the day's mean
-rain and walk the next day; the last day's visitors are never paid.
+rain and walk the next day. The model never pays the last day's visitors, and the
+game did not either until 2026-12-24 (the run ended before they were counted). It
+does now: +11.5 tokens a run over 24 paired level1 seeds, nothing else moved.
 
 ## Where the constants come from
 
@@ -444,7 +446,7 @@ loop (R2) and the fence loops exist only because of the proposals.
 
 ## Re-running
 
-After any change to fire rules, `FireDynamics`, terrain generation, weather
+After any change to fire rules, `FireProfile`, `FireDynamics`, terrain generation, weather
 profiles or economy constants: update the CODE constants, re-run
 `fire_constants.py` if fire changed, re-run the probe and the sim runs
 (no_fire, no_bot ×4 salts, defaults; fit and held-out seed sets), refit in the

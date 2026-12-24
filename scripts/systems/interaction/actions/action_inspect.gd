@@ -2,7 +2,7 @@ class_name ActionInspect
 extends TileAction
 
 # Identify the plant on this cell: name it on screen and write it into the run's
-# FloraCodex, which is what the journal's "known flora" section prints. It is the
+# SpeciesCodex, which is what the journal's "known flora" section prints. It is the
 # only way that page fills in.
 #
 # It used to dump CellData to a debug toast, and that use is gone: a verb that
@@ -12,7 +12,7 @@ extends TileAction
 # Offered on a plant whether or not it is already known — the toast names it
 # again, which is the whole content of re-reading a field note. The state that
 # changes is the ICON: gold while the species is unrecorded (icon_for), plain
-# once it is in the book.
+# once it is in the book. A first sighting then opens the journal on its page.
 #
 # The coordinator SAYS the name rather than the screen labelling it ("¡Un
 # chusque!", "Esto es un frailejón."), which is what makes identifying a plant
@@ -56,7 +56,7 @@ const _LINES_KNOWN: Array[Dictionary] = [
 ]
 
 # [article][gender] -> the CSV key holding that word. Indexed by
-# WorldObjectData.NameGender, so the rows must stay in that enum's order.
+# SpeciesData.NameGender, so the rows must stay in that enum's order.
 const _ARTICLE_KEYS: Array[Array] = [
 	[&"GRAMMAR_ARTICLE_INDEFINITE_M", &"GRAMMAR_ARTICLE_INDEFINITE_F"],
 	[&"GRAMMAR_ARTICLE_AT_THE_M", &"GRAMMAR_ARTICLE_AT_THE_F"],
@@ -103,21 +103,25 @@ func execute(ctx: ActionContext) -> void:
 	# No codex = no discovery system, so nothing is ever "new" — the same rule
 	# icon_for follows, and it keeps preview tools off the first-sighting lines.
 	var first_sighting := false
-	if ctx.flora_codex != null:
-		first_sighting = ctx.flora_codex.discover(species)
+	if ctx.codex != null:
+		first_sighting = ctx.codex.discover(species)
 	_flash_plant(ctx, first_sighting)
-	var data: WorldObjectData = ObjectRegistry.data_for(species)
-	if ctx.tile_interaction == null or data == null or data.name_key == &"":
+	var data := ObjectRegistry.plant_for(species)
+	if ctx.tile_interaction == null or data == null:
 		return
-	var line := line_for(data, first_sighting)
+	var line := line_for(data.species, first_sighting)
 	ctx.tile_interaction.show_message(line, _DISPLAY_DURATION)
 	# The coordinator says it out loud too (CoordinatorVoice); no voice node, no sound.
 	ctx.tile_interaction.get_tree().call_group(CoordinatorVoice.GROUP, &"say", line)
+	# A find is read at once: the book comes up on its page when the flash is over.
+	var journal := FieldJournal.of(ctx.tile_interaction)
+	if first_sighting and ctx.opens_journal and journal != null:
+		journal.present(species, SpawnFlash.PHOTO_TOTAL)
 
 
 ## The sentence the coordinator says on identifying `data`. Public so tests can
 ## read it without a TileInteractionController in the tree.
-func line_for(data: WorldObjectData, first_sighting: bool) -> String:
+func line_for(data: SpeciesData, first_sighting: bool) -> String:
 	var line := _next_line(_LINES_NEW if first_sighting else _LINES_KNOWN)
 	var phrase := noun_phrase(data, line[&"article"] as int)
 	var clause := tr(line[&"key"] as StringName).format([phrase])
@@ -130,7 +134,7 @@ func line_for(data: WorldObjectData, first_sighting: bool) -> String:
 
 ## "un chusque" / "una cortadera" / "al chusque", per `article` and the species'
 ## authored gender. Public because it is the piece worth testing directly.
-func noun_phrase(data: WorldObjectData, article: int) -> String:
+func noun_phrase(data: SpeciesData, article: int) -> String:
 	var gender: int = clampi(int(data.name_gender), 0, 1)
 	return "%s %s" % [tr(_ARTICLE_KEYS[article][gender]), tr(String(data.name_key))]
 
@@ -188,6 +192,6 @@ func species_at(ctx: ActionContext) -> StringName:
 # No codex in the scene = no discovery system = everything known, so the plain
 # glyph is the honest one there (preview tools, bare action tests).
 func _is_known(ctx: ActionContext, species: StringName) -> bool:
-	if species == &"" or ctx.flora_codex == null:
+	if species == &"" or ctx.codex == null:
 		return true
-	return ctx.flora_codex.is_known(species)
+	return ctx.codex.is_known(species)

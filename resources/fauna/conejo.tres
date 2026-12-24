@@ -1,20 +1,93 @@
-[gd_resource type="Resource" script_class="AnimalSpeciesData" format=3]
+[gd_resource type="Resource" script_class="AnimalData" format=3]
 
-[ext_resource type="Script" path="res://scripts/data/animal_species_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/data/animal_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://scenes/entities/conejo.tscn" id="2_scene"]
 [ext_resource type="Script" path="res://scripts/data/trap_photo_data.gd" id="3_photo"]
-[ext_resource type="Texture2D" path="res://assets/sprites/fauna/photos/conejo_trap_0.png" id="4_trap0"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="5_species"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="6_photo"]
+[ext_resource type="Resource" path="res://resources/fauna/conejo_motion.tres" id="8_sheet"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="15_credit"]
+
+[sub_resource type="Resource" id="credit_baresch"]
+script = ExtResource("15_credit")
+author = "Nicolás Baresch Uribe"
+licence = "CC BY 4.0"
+source = "iNaturalist"
+source_url = "https://www.inaturalist.org/observations/145843278"
+
+[sub_resource type="Resource" id="credit_wild_colombia"]
+script = ExtResource("15_credit")
+author = "Fundación Wild Colombia"
+licence = "CC0 1.0"
+source = "Wildlife Insights"
+source_url = "http://n2t.net/ark:/63614/w12013434"
 
 [sub_resource type="Resource" id="trap_photo_0"]
 script = ExtResource("3_photo")
-texture = ExtResource("4_trap0")
-credit = "Nicolás Baresch Uribe, CC BY 4.0"
+file = "res://assets/sprites/fauna/photos/conejo_trap_0.png"
+credit = SubResource("credit_baresch")
+subject = Rect2(0.33, 0.44, 0.34, 0.31)
+
+[sub_resource type="Resource" id="trap_photo_1"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_1.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.4, 0.55, 0.31, 0.4)
+
+[sub_resource type="Resource" id="trap_photo_2"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_2.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.79, 0.71, 0.15, 0.27)
+
+[sub_resource type="Resource" id="trap_photo_3"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_3.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.39, 0.65, 0.205, 0.26)
+daylight = true
+
+[sub_resource type="Resource" id="trap_photo_4"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_4.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.145, 0.76, 0.11, 0.22)
+daylight = true
+
+[sub_resource type="Resource" id="trap_photo_5"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_5.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.81, 0.75, 0.13, 0.23)
+daylight = true
+
+[sub_resource type="Resource" id="trap_photo_6"]
+script = ExtResource("3_photo")
+file = "res://assets/sprites/fauna/photos/conejo_trap_6.png"
+credit = SubResource("credit_wild_colombia")
+subject = Rect2(0.325, 0.72, 0.105, 0.18)
+daylight = true
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("6_photo")
+file = "res://assets/sprites/fauna/photos/conejo_field.png"
+credit = SubResource("credit_baresch")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("5_species")
+name_key = &"FAUNA_CONEJO"
+scientific_name = "Sylvilagus apollinaris"
+family = "leporidae"
+fact_keys = PackedStringArray("NARRATIVE_FAUNA_FACT_CONEJO_1", "NARRATIVE_FAUNA_FACT_CONEJO_2", "NARRATIVE_FAUNA_FACT_CONEJO_3")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1_data")
 id = &"conejo"
-scientific_name = "Sylvilagus apollinaris"
-name_key = &"FAUNA_CONEJO"
+species = SubResource("species")
+length_cm = Vector2i(27, 40)
+sheet = ExtResource("8_sheet")
+page_frames = PackedInt32Array(4, 7, 8, 9)
 scene = ExtResource("2_scene")
 appearance = 0
 per_100_suitable_cells = 0.6
@@ -38,4 +111,4 @@ look_chance = 0.35
 flee_distance = 3
 flee_fps_scale = 1.6
 flee_radius = 6.0
-trap_photos = Array[ExtResource("3_photo")]([SubResource("trap_photo_0")])
+trap_photos = Array[ExtResource("3_photo")]([SubResource("trap_photo_1"), SubResource("trap_photo_0"), SubResource("trap_photo_2"), SubResource("trap_photo_3"), SubResource("trap_photo_4"), SubResource("trap_photo_5"), SubResource("trap_photo_6")])

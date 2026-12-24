@@ -67,7 +67,7 @@ Options:
 State of the code (read 2026-12-16):
 - The run **already opens wet**. `SeasonManager._load_default_cycle_if_empty` sets `[wet, dry, wet, dry, wet, dry]` (balance decision 2026-08-06: a dry opening charred ~45% of the map before the player could matter). `remaining_roadmap.md`'s "Dry-Wet-Dry-Wet" is stale.
 - **Wet does not mean no fire.** `wet.tres` has `allows_fire = false`, but nothing reads it (`season_profile.gd:32`: "FireManager gating hooks here in a later step"). Fire in a wet season is only damped by dryness (`dryness_equilibrium` 0.3).
-- `FireManager.first_ignition_day` (1) gates spontaneous ignition only; spread and `ignite()` are untouched.
+- `FireProfile.first_ignition_day` (1) gates spontaneous ignition only; spread and `ignite()` are untouched.
 
 Two ways to keep fire out until later:
 - **Raise `first_ignition_day` to the first dry season** (`days_per_season`, 4 at N=24).
@@ -85,7 +85,7 @@ Two ways to keep fire out until later:
 | # | Beat | Teaches | Built today | New |
 |---|---|---|---|---|
 | 1 | Arrival at the aunt's (house = spawn) | nothing; framing | narrative bracket, `TutorialGate` all closed | aunt NPC + dialogue presentation; a house on the map |
-| 2 | Aunt hands over the camera | inspect = take a photo | `ActionInspect` → `FloraCodex`; polaroids in the bitácora | re-skin inspect as the camera (verb name, icon, shutter feedback) |
+| 2 | Aunt hands over the camera | inspect = take a photo | `ActionInspect` → `SpeciesCodex`; polaroids in the bitácora | re-skin inspect as the camera (verb name, icon, shutter feedback) |
 | 3 | Register a frailejón, then a second species | walk, identify, journal, bitácora | steps 3–6 and `discover_more`; `ensure_flagship_near` | none beyond copy |
 | 4 | Return to the aunt | navigation home; a goal pointer | `walk_costs_from`; `FireAuraOverlay`-style edge cue | "go to NPC" step (polled like `fire_follow`); a home marker |
 | 5 | Aunt angry, sends you upriver | reading the water: up = higher altitude | rivers in `TileGrid` | "contamination" readout on the water (see beat 6) |
@@ -102,7 +102,7 @@ Beats 2–3 cost almost nothing: the bitácora already pages photographs per spe
 - **Home and goal markers.** One off-screen edge cue pointing at a cell, generalised from `FireAuraOverlay`. The fire arc already shows the rule: the target must be inside the aura's `REACH` or nothing points at it.
 - **Carcass site.** Picked like the tutorial fire: a cell on a river, upstream of the house, within a walk-cost cap, with a non-detour rule. SPIKE-GATED: whether level1's generator reliably gives a river with a reachable upstream reach near the spawn. Measure across 40 seeds the way `ensure_flagship_near` was (`SimWorld`, all three ecosystems); if it fails, guarantee one the same way the frailejón is guaranteed.
 - **Contamination.** Presentation only at first: a tint on the water tiles downstream of the carcass, removable when the carcass is reported. A real water-quality stock is GDD sub-argument 2 (laguna purity), not built; don't build it for the FTUE.
-- **Camera traps.** A placeable structure (fits `StructurePlacer`), sold in the shop, that reveals fauna in a radius over days. Fauna is presentation-only now (`dev-notes/fauna.md`); traps are the first thing that makes it gameplay. Discovered animals get bitácora pages the way plants do, which needs a fauna codex beside `FloraCodex`.
+- **Camera traps.** A placeable structure (fits `StructurePlacer`), sold in the shop, that reveals fauna in a radius over days. Fauna is presentation-only now (`dev-notes/fauna.md`); traps are the first thing that makes it gameplay. Built: finding the animal in the picture identifies it and opens its bitácora page (`SpeciesCodex` holds plants and animals).
 - **Hunter.** A threat. Phase 3 (threat spawner) is not built. For the FTUE, the hunter is off-screen and only exists as evidence (the carcass, later a trap photo).
 
 ## Ecosystem constraint

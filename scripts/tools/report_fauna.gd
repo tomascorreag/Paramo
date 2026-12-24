@@ -23,7 +23,7 @@ func _init() -> void:
 	for scen in _HARNESS.SCENARIOS:
 		if scen["name"] == "level1":
 			scen_def = scen
-	var species: Array[AnimalSpeciesData] = []
+	var species: Array[AnimalData] = []
 	species.assign(FaunaSpawner.new().species)
 	print("report_fauna — level1, %d seeds" % seeds)
 	for profile in ObjectPainter.profiles():
@@ -44,7 +44,7 @@ func _init() -> void:
 						profile.fauna_scale_for(data.id))
 				var frng := RandomNumberGenerator.new()
 				frng.seed = s ^ FaunaSpawner.SEED_XOR_FAUNA
-				var only: Array[AnimalSpeciesData] = [data]
+				var only: Array[AnimalData] = [data]
 				var homes := FaunaSpawner.plan_homes(grid, only, frng)
 				counts.append(homes.size())
 				for h: Array in homes:

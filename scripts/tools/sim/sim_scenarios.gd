@@ -68,7 +68,7 @@ const SCENARIOS: Dictionary = {
 	# steps-per-visitor constant against.
 	"no_fire": {
 		"bot": {"enabled": false},
-		"balance": {"FireManager": {"first_ignition_day": 999}},
+		"balance": {"FireManager": {"profile:first_ignition_day": 999}},
 	},
 	# The crowd wears the ground but the player does not — isolates the bot's
 	# own tracks, which are concentrated (it walks to fires, repeatedly, from

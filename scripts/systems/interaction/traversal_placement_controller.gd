@@ -60,6 +60,8 @@ var _preview_placer: StructurePlacer
 var _preview_cells: Array[Dictionary] = []
 var _preview_hover_cell: Vector2i = Pathfinder.NO_CELL
 var _preview_valid: bool = false
+## The end the ghost stops at, short of the hovered cell when the purse is.
+var _preview_far: Vector2i = Pathfinder.NO_CELL
 ## Whether the open placement got as far as being charged for. Read by cancel()
 ## to tell a finished structure from an abandoned one.
 var _paid_this_placement: bool = false
@@ -89,6 +91,7 @@ func _ready() -> void:
 	_placer = StructurePlacer.new(structure_layer_manager)
 	_preview_placer = StructurePlacer.new(structure_layer_manager, true)
 	_player = get_tree().get_first_node_in_group(&"player") as Player
+	ResourceLedger.resource_changed.connect(_on_resource_changed)
 
 
 # ----------------------------------------------------------------------------
@@ -183,18 +186,25 @@ func _process(_delta: float) -> void:
 		return
 	if _mode != Mode.AWAITING_ENDPOINT or pathfinder == null:
 		return
-	var hover := _resolve_hover()
+	var hover := _cell_aimed_at(get_viewport().get_mouse_position())
 	if hover == _preview_hover_cell:
 		return
 	_preview_hover_cell = hover
 	_refresh_preview(hover)
 
 
-# The cell being aimed at. A level structure is aimed on the origin's altitude
-# plane whatever is there, so the ghost can turn red over water; the others use
-# the click's own resolver, since their far end is at another altitude.
-func _resolve_hover() -> Vector2i:
-	var at := pathfinder.screen_to_world(get_viewport().get_mouse_position())
+# Tokens can arrive under a still pointer, and the ghost's colour is their verdict.
+func _on_resource_changed(id: StringName, _value: float, _delta: float) -> void:
+	if id == ResourceLedger.TOKENS:
+		_preview_hover_cell = Pathfinder.NO_CELL
+
+
+# The cell a screen point aims at, for the hover and the click alike. A level
+# structure is aimed on the origin's altitude plane whatever is there, so the ghost
+# can turn red over water; the others take the tile under the point, since their far
+# end is at another altitude.
+func _cell_aimed_at(screen: Vector2) -> Vector2i:
+	var at := pathfinder.screen_to_world(screen)
 	if not _blueprint.is_level:
 		return pathfinder.resolve_click(at)
 	return pathfinder.world_to_cell(
@@ -204,6 +214,7 @@ func _resolve_hover() -> Vector2i:
 func _refresh_preview(hover: Vector2i) -> void:
 	_clear_preview()
 	_preview_valid = false
+	_preview_far = Pathfinder.NO_CELL
 	if hover == Pathfinder.NO_CELL or _require_grid() == null:
 		return
 	# The ghost on screen is what the click builds, so everything below judges the
@@ -211,6 +222,7 @@ func _refresh_preview(hover: Vector2i) -> void:
 	var far := _affordable_end(hover)
 	if far == Pathfinder.NO_CELL:
 		return
+	_preview_far = far
 	var tiles := _blueprint.tiles(_site, far)
 	if tiles.is_empty():
 		return  # no such shape (a diagonal, say) — no ghost at all
@@ -243,14 +255,18 @@ func _refuse_aim() -> void:
 # Input
 # ----------------------------------------------------------------------------
 
+# Esc in _input, as the journal does: PauseMenu is later in the tree and would take
+# it in the unhandled pass, opening over a placement it left standing.
+func _input(event: InputEvent) -> void:
+	if _mode != Mode.IDLE and event.is_action_pressed(&"pause"):
+		_abandon()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _mode == Mode.IDLE:
 		return
 	if _is_cancel(event):
-		if _mode == Mode.APPROACHING and _player != null:
-			_player.stop()
-		cancel()
-		get_viewport().set_input_as_handled()
+		_abandon()
 		return
 	# While walking to build, only cancels are ours. A left-click is not consumed
 	# here: ClickToMoveController refuses it itself (is_approaching).
@@ -259,20 +275,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
 
-	var far_cell := pathfinder.resolve_click(pathfinder.screen_to_world(mb.position))
 	get_viewport().set_input_as_handled()
+	# The other half of a double click on the wheel, which opened this placement: it
+	# aims at nothing, and the fence it would buy is one the player never chose.
+	if mb.double_click:
+		return
+	# Judged afresh: the pointer can have jumped here since the last frame's ghost.
+	var aimed := _cell_aimed_at(mb.position)
+	_site.refresh()
+	_preview_hover_cell = aimed
+	_refresh_preview(aimed)
 	if debug_logging:
-		_log_click_diagnostic(far_cell)
-	if far_cell == Pathfinder.NO_CELL or not _preview_valid:
+		_log_click_diagnostic(aimed)
+	if not _preview_valid:
 		_refuse_aim()
 		return
-	_approach_or_place(far_cell)
+	_approach_or_place(_preview_far)
+
+
+func _abandon() -> void:
+	if _mode == Mode.APPROACHING and _player != null:
+		_player.stop()
+	cancel()
+	get_viewport().set_input_as_handled()
 
 
 static func _is_cancel(event: InputEvent) -> bool:
-	var key := event as InputEventKey
-	if key != null:
-		return key.pressed and key.keycode == KEY_ESCAPE
 	var click := event as InputEventMouseButton
 	return click != null and click.pressed and click.button_index == MOUSE_BUTTON_RIGHT
 

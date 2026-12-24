@@ -6,10 +6,10 @@ extends CanvasLayer
 ## get_tree().paused; this layer runs PROCESS_MODE_ALWAYS so its own buttons stay
 ## live while everything else is frozen.
 ##
-## Three views share one panel, swapped by _set_view: MAIN is two titled sections
-## (settings: master volume, fullscreen, language / info: about) with Resume
-## beneath them; CONFIRM guards Quit; ABOUT carries the credits and the licence
-## links. Only one is visible at a time, and the panel does not grow to fit them,
+## Four views share one panel, swapped by _set_view: MAIN is two titled sections
+## (settings: master volume, fullscreen, language / info: about) with Restart beside
+## About and Resume beneath them; CONFIRM guards Restart; ABOUT carries the author and the licence
+## links; CREDITS, under it, lists the photographs seen and who took them. Only one is visible at a time, and the panel does not grow to fit them,
 ## so the tallest view sets Panel.custom_minimum_size.
 ##
 ## Every view except MAIN is a submenu, and the way back is the chevron anchored
@@ -24,8 +24,8 @@ extends CanvasLayer
 ## for OptionButton, a PopupMenu this project's theme does not style.
 ##
 ## Volume drives two sinks: the page-side Strudel music gain through
-## JavaScriptBridge (web only) and the Godot-side SFX bus (all platforms). Quit
-## confirms first, then fully restarts: on web a page reload (the truest reset —
+## JavaScriptBridge (web only) and the Godot-side SFX bus (all platforms). Restart
+## confirms first: on web a page reload (the truest reset —
 ## autoloads, JS and music all clear), on desktop a scene reload after resetting
 ## SeasonManager so RunController.start_run() re-initialises cleanly (its guard
 ## early-returns unless IDLE/RUN_OVER).
@@ -34,7 +34,7 @@ extends CanvasLayer
 ## the global theme (resources/ui/paramo_theme.tres) + the frame_border stylebox,
 ## so the modal renders styled in the editor. This script holds only logic.
 
-enum View { MAIN, CONFIRM, ABOUT }
+enum View { MAIN, CONFIRM, ABOUT, CREDITS }
 
 # Every link the About view can open. Deep links rather than bare repo URLs:
 # the point of the section is that a player can READ the licences, not hunt for
@@ -47,14 +47,19 @@ const NOTICES_URL: String = REPO_URL + "/blob/main/THIRD-PARTY-NOTICES.md"
 # One title key per view, so the header names the view the player is looking at.
 const TITLE_KEYS: Dictionary = {
 	View.MAIN: "UI_PAUSED",
-	View.CONFIRM: "UI_QUIT_Q",
+	View.CONFIRM: "UI_RESTART",
 	View.ABOUT: "UI_ABOUT",
+	View.CREDITS: "UI_CREDITS",
 }
 
 @onready var _title: Label = %Title
 @onready var _main: VBoxContainer = %Main
 @onready var _confirm: VBoxContainer = %Confirm
 @onready var _about: VBoxContainer = %About
+@onready var _credits: VBoxContainer = %Credits
+@onready var _credit_list: PhotoCreditList = %CreditList
+@onready var _credit_changes: Label = %Changes
+@onready var _credit_none: Label = %NoPhotos
 @onready var _volume_slider: HSlider = %VolumeSlider
 @onready var _fullscreen_btn: Button = %FullscreenBtn
 @onready var _check_fill: Panel = %CheckFill
@@ -105,8 +110,10 @@ func _wire() -> void:
 	(%ResumeBtn as Button).pressed.connect(close)
 	(%CancelBtn as Button).pressed.connect(_set_view.bind(View.MAIN))
 	(%YesBtn as Button).pressed.connect(_do_restart)
+	(%RestartBtn as Button).pressed.connect(_set_view.bind(View.CONFIRM))
 	(%AboutBtn as Button).pressed.connect(_set_view.bind(View.ABOUT))
-	_back_btn.pressed.connect(_set_view.bind(View.MAIN))
+	(%CreditsBtn as Button).pressed.connect(_set_view.bind(View.CREDITS))
+	_back_btn.pressed.connect(_go_up)
 	(%SourceBtn as Button).pressed.connect(_open_url.bind(REPO_URL))
 	(%LicenceBtn as Button).pressed.connect(_open_url.bind(LICENCE_URL))
 	(%NoticesBtn as Button).pressed.connect(_open_url.bind(NOTICES_URL))
@@ -134,7 +141,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _language_popup.visible:
 		_close_language_popup()   # the dropdown is the innermost thing open
 	elif _view != View.MAIN:
-		_set_view(View.MAIN)   # Esc backs out of a sub-panel first
+		_go_up()   # Esc backs out of a sub-panel first
 	else:
 		close()
 
@@ -172,6 +179,8 @@ func close() -> void:
 	if not _open:
 		return
 	_open = false
+	# Any view but CREDITS lets go of its pictures.
+	_set_view(View.MAIN)
 	visible = false
 	_blocking = false
 	get_tree().paused = false
@@ -181,11 +190,18 @@ func _exit_tree() -> void:
 	_blocking = false
 
 
+# The credits are a page of ABOUT; everything else hangs off MAIN.
+func _go_up() -> void:
+	_set_view(View.ABOUT if _view == View.CREDITS else View.MAIN)
+
+
 func _set_view(v: View) -> void:
 	_view = v
 	_main.visible = v == View.MAIN
 	_confirm.visible = v == View.CONFIRM
 	_about.visible = v == View.ABOUT
+	_credits.visible = v == View.CREDITS
+	_fill_credits()
 	# MAIN is the root, so every other view is a submenu and gets the chevron.
 	# Derived from the view rather than set per transition: a view added later
 	# is reachable and escapable without touching this line.
@@ -335,7 +351,7 @@ func _on_locale_changed(_code: String) -> void:
 	_refresh_language_row()
 
 
-# --- Credits ----------------------------------------------------------------
+# --- The author -------------------------------------------------------------
 #
 # "by Tomás Correa · 2026" is one line made of two different things: a preposition
 # that translates ("por" in Spanish) and a name that does not. So the key holds
@@ -361,6 +377,26 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_refresh_author()
 		_refresh_language_row()
+
+
+# --- Photo credits ----------------------------------------------------------
+#
+# The photographs this run has shown, the last one first: naming one the player has not come
+# across would give its species away. CC BY 4.0 section 3(a)(2) lets the credit be given "in
+# any reasonable manner based on the medium", so it is here and not on the pictures; the line
+# at the foot is the "indicate if You modified" of 3(a)(1)(B). The full list of what ships,
+# seen or not, is THIRD-PARTY-NOTICES.md, one page up.
+
+func _fill_credits() -> void:
+	var photos: Array[PhotoData] = []
+	var codex := get_tree().get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
+	if codex != null and _view == View.CREDITS:
+		photos = codex.photos_shown()
+		photos.reverse()
+	_credit_list.show_photos(photos)
+	_credit_list.visible = not photos.is_empty()
+	_credit_changes.visible = not photos.is_empty()
+	_credit_none.visible = photos.is_empty()
 
 
 # --- About ------------------------------------------------------------------
@@ -402,5 +438,6 @@ func _do_restart() -> void:
 	# Desktop/editor: autoloads survive a scene reload, so hand SeasonManager back
 	# to IDLE — its start_run() (re-fired by the reloaded RunController once the
 	# world regenerates) then resets the ledger, clock and season cleanly.
-	SeasonManager.phase = SeasonManager.Phase.IDLE
+	SeasonManager.reset()
+	TimeManager.time_scale = 1.0
 	get_tree().reload_current_scene()

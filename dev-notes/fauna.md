@@ -85,7 +85,7 @@ reading the clock, season and rain. Not yet measured on web.
 
 ## Placement
 
-`AnimalSpeciesData` (`resources/fauna/*.tres`), the flora painter's shape:
+`AnimalData` (`resources/fauna/*.tres`), the flora painter's shape:
 `suitability = biome weight × altitude term × shelter term`, the altitude term
 identical to `ObjectPainter._altitude_term` (plateau, σ 3 shoulders). Whether a
 species is on a mountain is `EcosystemProfile.fauna_scale` (missing = absent).
@@ -98,9 +98,9 @@ stochastically, capped by `max_per_map`. Homes drawn ∝ suitability,
 from the object stream would reshuffle every plant.
 
 `FaunaSpawner.abundance_scale` multiplies the count and the cap, for testing;
-1 is the researched abundance. **It is 5 in `gameplay_base.tscn` since
-2026-12-23, for a playtest: put it back to 1 before shipping.** MEASURED at 5×
-(desktop): 20–23 rabbits, 30–36 µs per frame. `report_fauna` and GUT plan at 1.
+1 is the researched abundance and what ships (it was 5 for a playtest on
+2026-12-23 and 24). MEASURED at 5× (desktop): 20–23 rabbits, 30–36 µs per frame.
+`report_fauna` and GUT plan at 1.
 
 ### Conejo numbers and where they come from
 
@@ -125,7 +125,7 @@ expected column stays under `max_per_map` after any retune.
 
 ## Activity: hour, season, rain
 
-`AnimalSpeciesData.activity(hour, dry, rain)` is the fraction of the
+`AnimalData.activity(hour, dry, rain)` is the fraction of the
 population that wants to be out. Hour keyframes (`activity_dry`,
 `activity_wet`; linear, wrapping midnight) times a rain multiplier
 (`rain_activity_scale` at full intensity, linear from 1). Keyframes rather
@@ -140,7 +140,7 @@ cannot bob it in and out. `FaunaSpawner.environment()` reads `TimeManager`,
 `SeasonManager.current_profile().is_dry` and the day/night controller's rain
 by node path, computed once per species per frame.
 
-### Appearing and disappearing: `AnimalSpeciesData.appearance`
+### Appearing and disappearing: `AnimalData.appearance`
 
 Out of the camera's view every animal simply appears and vanishes. The view is
 `FaunaSpawner.view_rect()`: the viewport's canvas transform, not a camera node,
@@ -216,33 +216,143 @@ to 16:00.
 
 ## Camera trap
 
-`CameraTrap` (`scripts/objects/camera_trap.gd`), a one-cell structure: owned
-from the start (`UnlockState.starts_unlocked`, set in `gameplay_base.tscn` since
-2026-12-23; drop it there and it costs 30 tokens to unlock), 1 token to place.
-The FTUE's planting step ignores a trap placed meanwhile. It polls `FaunaSpawner.live()` every 0.25 s and
-photographs an animal that is out, within 3 cells (Chebyshev) and 4 half-steps
+`CameraTrap` (`scripts/objects/camera_trap.gd`), a one-cell structure: 30 tokens to
+unlock, like the fence, and 1 to place. (It was owned from the start on 2026-12-23 and
+24, for playtests; `starts_unlocked` in `resources/structures/camera_trap.tres` brings
+that back.) It polls `FaunaSpawner.live()` every 0.25 s and
+photographs an animal that is out, within 5 tiles in a straight line (`covers`) and 4 half-steps
 of altitude, in any direction; the drawn facing is cosmetic. One picture per
 visit, 15 s between pictures, 12 on the card (the oldest is dropped). Range,
 rest, card size and price are **design values**. It does not block its cell, so
 it needs no traversal validation, and removing it discards its pictures.
 
-`CameraTrapViewer` pauses the tree. Showing a picture marks it seen, and it
-opens on the oldest new one. It scales itself like `FieldJournal.fit_to`: a
-1080p window on a 1440p monitor has a 384x216 view, shorter than its panel.
+Right-clicking the trap's tile outlines the ground it watches, for as long as the menu is
+open. The cells are `CameraTrap.area_cells()`, the same rule that trips it (`covers`), so
+ground too far above or below is left out. `CellOutline` draws a white line along the tile
+edges, tilted on ramps and with an upright at a terrace step, fading over 4 px on both
+sides, the whole at 60% opacity (`_STRENGTH`; 50% nearly vanished on dry grass at noon). It
+bakes the line into one texture. Any `WorldOccupant` that returns `area_cells()` gets one.
+A smooth circle draped over the terrain was tried and dropped: it filled the
+cliff faces it ran along with white.
+
+`CameraTrapViewer` pauses the tree. **New pictures come first**, one after another on a
+monitor (`Screen.png`), and each has to be annotated before it has a polaroid; with nothing
+new the monitor never comes up and the card opens on its polaroids. So "new" is
+`found == false`, and a picture left alone (left/right skips it, Esc goes to the polaroids)
+is back on the monitor the next time and keeps the trap's gold mark up.
+
+Annotating is dragging a box round the animal, scored by intersection over union with
+`TrapPhotoData.subject` (`match_of`). It has to reach `ENOUGH` = 0.25, a design choice:
+twice the animal's width and height, or half, still counts. Right place but poor fit says
+"almost", wrong place "not there", and neither costs anything. A click without a drag is
+ignored. The box is lit in the green of the glass throughout: an opaque `P17` line with the same green
+added over it and, fading, beside it (`BoxGlow`), which is how it gets brighter than any green
+in the palette without a new colour. A right one snaps to the animal and lights up inside
+once, its name shows for `REVEAL_TIME`, and the
+polaroid prints from behind the casing into the fan (`PolaroidFan.print_card`; the monitor
+has a higher `z_index`, which is all that hides it): out of the slot as blank film that
+develops on the way, picked up before it has quite stopped, carried over the others with its
+shadow falling away from it, and put down. A flash, an outline running out and a knock to its
+neighbours on landing were tried and dropped as too much. Position, tilt and size are one function of time (`_print_step`), and a test
+holds it to no jerk and no standstill. It takes 2.1 s; a click on the monitor during it brings
+the next new picture at once. The first find of a species then opens
+its page (`FieldJournal.present`), which closes the viewer; pictures still new wait on the card.
+
+The photograph fills the glass. The glass is narrower than 16:9, so 15 px on either side are
+behind the casing: keep `subject` inside `VISIBLE` (tested). Fitting the whole picture left a
+dark band above and below, which looked worse; the large polaroid shows it whole. `trap_screen.gdshader` makes the art's pure black the glass, so
+the art is the mask, and adds a green glow (`Palette.P17`): `middle` over the whole picture,
+rising to `strength` at the rim. It is added light, so it shows on dark night frames and hardly
+on a bright daytime one.
+`scanline` darkens every other row of art texels by 10%; the lines are whole texels at any
+window size (MEASURED: 4 px at 1080p, 2 px at 720p, no uneven ones) and do not move. What
+moves is `grain`, one speck per texel redrawn 12 times a second, and `drift`, a brighter row
+with a fading trail that crosses the glass in about 3 s, on two clocks of 7 and 11 s and with a
+random brightness, so many passes are next to invisible. MEASURED at 1080p: grain within
+±9 of 255, the line at most +19 on its row, the whole picture's brightness steady to 0.6.
+The shader uses `TIME`, unlike the world's: the viewer is open while the world is paused.
+A repaint that moves the black needs new `GLASS` / `MONITOR` rects; a test compares them. Over
+the glass the pointer is hidden and a pixel reticle follows it. The monitor stands in the
+middle of what the fan leaves free.
+
+The polaroids fan down the right side of the screen over the undimmed world (`PolaroidFan`).
+The one the mouse or the arrow keys are on comes out in front, upright and on whole pixels;
+the others slide along the rim to make room. The mouse's height picks it, against resting
+places that never move: asking which card is under the mouse flickers, because the cards move
+with the answer. The papers are one flat colour, so each card has a dark edge.
+
+`Polaroid` is one node at any size. As a card it is square and cuts the picture to its full
+height, slid sideways to the animal (`crop_of`); cropping to the middle left the rabbit off
+three of seven cards. Picking a card grows that same polaroid to the middle of the screen,
+and the crop follows its shape, so the picture is uncovered, not stretched, until all of it
+shows. Clicking the animal there opens its page; anywhere else, or
+Esc, puts it back. Space closes everything.
+
+The fan fits the 384x216 view of a 1080p window on a 1440p monitor, the monitor does not; a
+view that does not fit is scaled down like `FieldJournal.fit_to`. The photographs import with
+mipmaps, because a card shows them at a fraction of their size. The large polaroid's picture is
+256x144, 80% of what it was (user's choice, 2026-12-24); the monitor is now the largest view.
 
 The glow is additive and **unshaded**, because `CanvasModulate` is the night
 tint and would dim it at the hours the animals are out. MEASURED with
-`preview_camera_trap.gd` (desktop): crop luma +0.08 at noon, +0.06 at 01:00.
+`preview_camera_trap.gd` (desktop): crop luma +0.10 at noon, +0.07 at 01:00, over
+a glow of 168x96 (the identified plant's stays 112x64).
 Not yet looked at in a browser; `CanvasItemMaterial` is in the stripped engine.
 
 ### The photographs
 
-`AnimalSpeciesData.trap_photos`, real camera-trap frames under a licence that
-allows redistribution; a species with none does not trip the trap. The conejo
-has **one**, so every picture of it is the same frame: searching iNaturalist
-(December 2026) turned up one openly licensed (CC BY) camera-trap frame of
-*S. andinus*, observation 145843278. The others there are CC BY-NC-SA. LILA's
-WCS set has 4,693 rabbit annotations, but every located one is in lowland
-Bolivia or Paraguay (*S. brasiliensis*): the wrong animal. To add one: a row in
-`assets/photos/fauna/sources.csv`, `bake_trap_photos.gd`, a `TrapPhotoData` in
-the species' `.tres` with its credit, and a line in `THIRD-PARTY-NOTICES.md`.
+`AnimalData.trap_photos`, real camera-trap frames under a licence that
+allows redistribution; a species with none does not trip the trap. The conejo has
+seven, three by night and four by day. `CameraTrap.photo_for` picks from the half of the
+day it is (`TrapPhotoData.daylight`, 06:00 to 18:00), least shown first, so a trap tripped
+at 01:00 never shows sunlight. A species with none for that half falls back on the rest.
+
+- `conejo_trap_0`: iNaturalist observation 145843278 (CC BY), the only open camera-trap
+  frame of *S. andinus* seen there (December 2026); the others are NC.
+- `conejo_trap_1` to `_6`: CC0, Wildlife Insights project 2013434, Reserva Siete Montañas
+  (Fundación Wild Colombia), two cameras at about 3,650 m (elevation model at the published
+  coordinates). Tagged *S. brasiliensis*; that it is the Andean rabbit is **inferred** from
+  the altitude. Not confirmed by a mammalogist. The site serves public images at 500 px
+  wide only, so they are softer than `_0`; originals would have to come from the foundation.
+- All 98 images of that project (puma, margay, opossum, mouse and birds too, CC0 as well)
+  are in the untracked `_docs/wildlife-insights/`, for when those species exist.
+- LILA's WCS set has 4,693 rabbit annotations, but every located one is in lowland
+  Bolivia or Paraguay: the wrong animal.
+
+Those cameras' burned-in clocks put 32 of 39 rabbit pictures between 06:00 and 18:00, in
+visible daylight. The activity curves above have the conejo nearly absent then (0.05).
+Two cameras, one of them at a burrow, on another mountain are not enough to retune it, but
+they do not support "nocturnal" there.
+
+To add one: a row in `assets/photos/fauna/sources.csv`, `bake_trap_photos.gd`, a
+`TrapPhotoData` in the species' `.tres` with its `PhotoCredit`, `daylight` and `subject` around
+the animal, the `[params]` of an existing `.import`, and a line in `THIRD-PARTY-NOTICES.md`. A test
+holds each one to the size and quality in [web-engine](web-engine.md#photographs).
+
+## The journal page
+
+An animal has a bitácora page after the plants (`AnimalRegistry.ALL`, `SpeciesPage.of_animal`):
+
+- **Poses** are `AnimalData.page_frames` cut from the baked sheet; a test holds that sheet to the scene's.
+- **Facts** (`AnimalFacts`) are length, altitude, when it is out (from the activity
+  curves), rain and mountains. The rain line prints only at a multiplier of 0.5 or
+  less, so the default 0.75, an assumption, is never stated as a fact.
+- **One polaroid: the first picture of it the player annotated** (`SpeciesPage.pictures`),
+  cut square round the animal (`JournalSpeciesPlate.printed_part`). `SpeciesCodex.keep_picture`
+  keeps every annotated picture for the run, so it outlives the trap and the 12 its card holds.
+  `species.field` (`conejo_field` in `sources.csv`) is only the fallback for a page with none.
+- **Two field notes**, under the facts and under the polaroid, where a plant has its sheet.
+- **Under the mouse** (`JournalPagePolaroid`) the polaroid lifts off its tape and up to two
+  more look out from behind. The rect that answers the mouse stays still, or an edge leaving
+  the pointer would flicker.
+- **A click deals the pictures out** (`JournalAlbum`): the same `PolaroidFan` as the trap's,
+  as a hand of cards (`Shape.HAND`), from where the polaroid was, oldest on the left. Picking
+  one grows it (`PolaroidLarge`, shared with the trap's viewer). Esc or a click beside goes one
+  step back, Space closes the book. A single picture skips the hand. `preview_journal_album.gd`
+  plays it with 1, 5 and 45 and compares the page before and after, pixel by pixel.
+
+Photographers are not named on the pictures but on the pause menu's credits page
+([ui](ui.md)).
+
+- The conejo's notes are from `design/fauna_common12.md` ([MAM 114-115], [AVE 54]).
+  The photograph's record says *S. andinus*, the page *S. apollinaris*: the split is contested.

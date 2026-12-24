@@ -30,14 +30,14 @@ A run is playable end to end, from the title screen to the last season, on a mou
 - Wind, water flow and waterfall shaders, object shadows, altitude fog
 
 **Player verbs**
-- Click-to-move and WASD, over grid pathfinding that respects altitude and traversal legality
+- Click-to-move over grid pathfinding that respects altitude and traversal legality
 - Build ladders, bridges and fences; plant frailejones; remove any of them; extinguish fire; inspect a tile
 - Two currencies: tokens (earned from visitors, spent to unlock a tool type and then per tile placed) and water (accrued from rain and fog capture, spent dousing fire and planting)
 
 **UI**
 - Field journal (Space): run calendar, season wheel, known-flora and known-works sets, the shop pages, tooltips, water readout
 - Pause menu with settings and fullscreen toggle, debug overlay (F3)
-- Full en-GB / es-CO localization, key-based, guarded by tests that measure both locales against the pixel budgets
+- Full en-GB / es-CO localisation, key-based, guarded by tests that measure both locales against the pixel budgets
 
 **Toolchain**
 - 48 GUT test files, run in CI on every branch and PR, gating the deploy
@@ -61,7 +61,7 @@ From `design/Paramo_GDD.md`; none of this exists in code today.
 - **Engine:** Godot 4.8 (Standard, not .NET) · GL Compatibility renderer
 - **Language:** GDScript, statically typed
 - **Art:** isometric pixel art (diamond tiles, 2:1), locked to a 33-colour palette
-- **Display:** logical viewport 480×270 as a design reference; at runtime `DisplayManager` picks an integer upscale from the monitor and the window rasterizes at its own resolution. There is no SubViewport
+- **Display:** logical viewport 480×270 as a design reference; at runtime `DisplayManager` picks an integer upscale from the monitor and the window rasterises at its own resolution. There is no SubViewport
 
 ## Running
 
@@ -74,7 +74,7 @@ $GODOT --path . --editor
 bash tests/run_gut.sh                                 # tests, as CI runs them
 ```
 
-Controls: **WASD** or mouse click to move · **Space** journal · **Esc** pause · **F11** fullscreen · **F3** debug overlay · **F** fast-forward and **M** end season (dev keys on the run controller).
+Controls: **left click** to move · **right click** for a tile's actions · **Space** journal · **Esc** pause · **F11** fullscreen · **F3** debug overlay · **F** fast-forward and **M** end season (dev keys, never in a release export).
 
 ## Project Structure
 

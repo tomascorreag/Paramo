@@ -26,7 +26,7 @@ extends SceneTree
 ##   --out <dir>       output directory (default: user://)
 ##   --locale <id>     render in a specific language (en_GB / es_CO)
 ##   --species <ids>   comma-separated species to render (default: all)
-##   --known <ids>     install a FloraCodex holding these species — the book then
+##   --known <ids>     install a SpeciesCodex holding these species — the book then
 ##                     browses only those, and `--known ""` is the closed bitácora a
 ##                     run opens in. Without the flag there is no codex and every
 ##                     species is browsable (the layout-test picture).
@@ -168,7 +168,8 @@ static func _load_pixel_ttf(path: String, line_px: int) -> Font:
 
 func _apply_fonts(j: CanvasLayer) -> void:
 	for plate_name: String in ["SpeciesPlateLeft", "SpeciesPlateRight"]:
-		var plate := j.find_child(plate_name, true, false) as JournalSpeciesPlate
+		# Duck-typed too: JournalSpeciesPlate deals an album, which pulls FieldJournal in.
+		var plate: Variant = j.find_child(plate_name, true, false)
 		if plate == null:
 			continue
 		if _title_font != null:
@@ -199,12 +200,12 @@ func _install_shop() -> void:
 func _install_known() -> void:
 	if not _install_codex:
 		return
-	var scr := load("res://scripts/systems/ecology/flora_codex.gd") as Script
+	var scr := load("res://scripts/systems/ecology/species_codex.gd") as Script
 	if scr == null:
 		return
 	var node := Node.new()
 	node.set_script(scr)
-	node.name = "FloraCodex"
+	node.name = "SpeciesCodex"
 	root.add_child(node)
 	for id: String in _known:
 		node.call(&"discover", StringName(id.strip_edges()))
@@ -324,7 +325,7 @@ func _capture(name_: String) -> void:
 		var plate := _journal.get_node(path)
 		for r: Dictionary in plate.call(&"ink_runs"):
 			runs += 1
-			if not JournalSpeciesPlate.run_is_clean(r, int(plate.get(&"block_px"))):
+			if not plate.call(&"run_is_clean", r, int(plate.get(&"block_px"))):
 				dirty += 1
 	var pair: Array = _journal.call(&"page_species")
 	print("  %-24s + %-24s %d runs, %d seam crossings"

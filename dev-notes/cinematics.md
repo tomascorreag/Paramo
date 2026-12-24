@@ -86,7 +86,7 @@ the moved one (y 8–12, shifted by (−2, +2)) 0.
 Journal stills (`journal_still_en` / `journal_still_es`, `--still`): the
 bitácora open on frailejón | piojo over the a10 frailejón terrace at midday,
 4× (the game's own scale, so the book fits as it does in play). `known_species`
-identifies both through `FloraCodex.discover` at staging (no toast, no flash);
+identifies both through `SpeciesCodex.discover` at staging (no toast, no flash);
 the spread order is the journal's authored `bitacora_species` order, which puts
 frailejón first. A `SNAPSHOT` beat writes `cinematics_out/<name>[_<species>].png`
 after `frame_post_draw`. The field note rotates per showing, so it is not the

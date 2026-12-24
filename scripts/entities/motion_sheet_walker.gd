@@ -140,6 +140,13 @@ func _next_step_t(delta: float) -> float:
 	return minf(dist / _step_len, 1.0)
 
 
+func _step_time_left() -> float:
+	if _step_frames <= 0 or _step_is_climb:
+		return super._step_time_left()
+	var frames: int = _step_frames - (_anim_index - _step_anim_start)
+	return maxf(float(frames) / maxf(walk_fps, 0.001) - _anim_accum, 0.0) + STEP_TIME_EPSILON
+
+
 # Root-driven steps end when their cycles have played out, not when the root
 # arrives: the hop's last frame is already at full travel (landed, crouching).
 func _step_done() -> bool:

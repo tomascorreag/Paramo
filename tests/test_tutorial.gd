@@ -18,13 +18,13 @@ const BASE_SCENE: String = "res://scenes/templates/gameplay_base.tscn"
 # table has to change with it, which is the point.
 const STEP_SIGNALS: Dictionary = {
 	&"move": ["res://scripts/systems/interaction/click_to_move_controller.gd", "path_dispatched"],
-	&"discover": ["res://scripts/systems/ecology/flora_codex.gd", "discovered"],
+	&"discover": ["res://scripts/systems/ecology/species_codex.gd", "discovered"],
 	&"journal": ["res://scripts/ui/field_journal.gd", "opened"],
 	&"bitacora": ["res://scripts/ui/field_journal.gd", "spread_changed"],
 	&"shop": ["res://scripts/systems/economy/unlock_state.gd", "unlock_changed"],
 	&"close_journal": ["res://scripts/ui/field_journal.gd", "closed"],
 	&"build": ["res://scripts/systems/economy/unlock_state.gd", "placement_paid"],
-	&"discover_more": ["res://scripts/systems/ecology/flora_codex.gd", "discovered"],
+	&"discover_more": ["res://scripts/systems/ecology/species_codex.gd", "discovered"],
 	&"shop_ladder": ["res://scripts/systems/economy/unlock_state.gd", "unlock_changed"],
 	&"close_journal_ladder": ["res://scripts/ui/field_journal.gd", "closed"],
 	&"build_ladder": ["res://scripts/systems/economy/unlock_state.gd", "placement_paid"],
@@ -315,12 +315,13 @@ func test_the_scripted_fire_outlasts_the_walk() -> void:
 	# The other concession, that it never spreads, is test_fire_manager's
 	# test_a_contained_fire_never_spreads.
 	#
-	# Fuel: a default tile burns out in roughly FUEL_DEFAULT / FUEL_BURN_PER_SEC
+	# Fuel: a default tile burns out in roughly fuel_default / fuel_burn_per_second
 	# seconds at full intensity. The player has to notice the glow, read the
 	# line and cross most of a screen; a fire that dies on the way leaves the
 	# strip asking for a click on nothing.
-	var default_life: float = FireDynamics.FUEL_DEFAULT / FireDynamics.FUEL_BURN_PER_SEC
-	var tutorial_life: float = TutorialFire.FUEL / FireDynamics.FUEL_BURN_PER_SEC
+	var default_life: float = FireManager.profile.fuel_default \
+			/ FireManager.profile.fuel_burn_per_second
+	var tutorial_life: float = TutorialFire.FUEL / FireManager.profile.fuel_burn_per_second
 	assert_gt(tutorial_life, default_life * 4.0,
 			"the tutorial fire must outlast the walk over to it by a wide "
 			+ "margin — %.0fs is what a normal tile gets" % default_life)
@@ -453,6 +454,7 @@ func test_each_verb_is_blocked_until_the_step_that_teaches_it() -> void:
 		&"closing": TutorialGate.Action.values(),
 	}
 	var seen: int = 0
+	var ctl: TutorialController = autofree(TutorialController.new())
 	for i: int in TutorialController._STEPS.size():
 		var id: StringName = TutorialController._STEPS[i]["id"]
 		assert_true(expected.has(id), "step '%s' has no expected mask here" % id)
@@ -462,7 +464,8 @@ func test_each_verb_is_blocked_until_the_step_that_teaches_it() -> void:
 		var mask: int = 0
 		for action: int in expected[id]:
 			mask |= TutorialGate.bit(action)
-		TutorialGate.restrict_to(_mask_through(i))
+		ctl._step = i
+		TutorialGate.restrict_to(ctl._granted_mask())
 		for action: int in TutorialGate.Action.values():
 			assert_eq(TutorialGate.allows(action), (mask & TutorialGate.bit(action)) != 0,
 					"at step '%s', action %d is on the wrong side of the gate"
@@ -471,14 +474,27 @@ func test_each_verb_is_blocked_until_the_step_that_teaches_it() -> void:
 	TutorialGate.release()
 
 
-## The same accumulation TutorialController._granted_mask does, computed here
-## from the step table so the two can disagree.
-func _mask_through(step: int) -> int:
-	var mask: int = 0
-	for i: int in step + 1:
-		if TutorialController._STEPS[i].has("grants"):
-			mask |= TutorialGate.bit(TutorialController._STEPS[i]["grants"])
-	return mask
+# The one above asks the controller what it grants; this one plays the opening and
+# asks the gate, so a step that forgets to apply its mask fails too.
+func test_a_running_tutorial_shuts_the_gate_and_opens_it_step_by_step() -> void:
+	var phase_before: int = SeasonManager.phase
+	SeasonManager.phase = SeasonManager.Phase.ACTIVE
+	var ctl := TutorialController.new()
+	add_child_autofree(ctl)
+	ctl._process(0.0)
+	SeasonManager.phase = phase_before
+	assert_true(ctl._running, "precondition: the first line is up")
+	for action: int in TutorialGate.Action.values():
+		assert_false(TutorialGate.allows(action), "nothing is taught yet, action %d" % action)
+
+	ctl._show_step(_index_of(&"move"))
+	assert_true(TutorialGate.allows(TutorialGate.Action.MOVE), "the walk line lets the player walk")
+	assert_false(TutorialGate.allows(TutorialGate.Action.INSPECT), "and nothing further on")
+
+	ctl._show_step(_index_of(&"build"))
+	for action: int in TutorialGate.Action.values():
+		assert_true(TutorialGate.allows(action), "every verb by the building step, action %d" % action)
+	TutorialGate.release()
 
 
 func test_every_taught_verb_is_actually_gated_somewhere() -> void:
@@ -600,9 +616,9 @@ func test_the_second_click_gets_its_own_line_per_traversal() -> void:
 	# click and must NOT have one, or the step would be shown pointing at
 	# nothing.
 	for type: StringName in [&"ladder", &"bridge", &"fence"]:
-		assert_true(TutorialController._ENDPOINT_KEYS.has(type),
+		assert_ne(TutorialController.endpoint_key_for(type), "",
 				"'%s' is placed with a second click but has no line for it" % type)
-	assert_false(TutorialController._ENDPOINT_KEYS.has(&"frailejon"),
+	assert_eq(TutorialController.endpoint_key_for(&"frailejon"), "",
 			"the frailejon is planted by the ring pick itself — no second click")
 	# And the step is only ever shown mid-placement.
 	for step: Dictionary in TutorialController._STEPS:
@@ -643,9 +659,19 @@ func test_only_the_click_steps_carry_a_mouse_glyph() -> void:
 # Every per-type build line: the structures' and the sowable species'.
 func _build_keys() -> Array[String]:
 	var out: Array[String] = []
-	out.assign(TutorialController._BUILD_KEYS.values())
+	for structure: StructureData in ItemRegistry.STRUCTURES:
+		out.append(String(structure.build_hint_key))
 	for plant: PlantObjectData in ObjectRegistry.sowable():
 		out.append(String(plant.build_hint_key))
+	return out
+
+
+# Every second-click line. A structure placed with one click has none.
+func _endpoint_keys() -> Array[String]:
+	var out: Array[String] = []
+	for structure: StructureData in ItemRegistry.STRUCTURES:
+		if structure.endpoint_hint_key != &"":
+			out.append(String(structure.endpoint_hint_key))
 	return out
 
 
@@ -686,8 +712,7 @@ func test_the_endpoint_step_asks_for_the_button_the_game_commits_on() -> void:
 			assert_eq(step.get("click", &""), &"left")
 	# And the copy agrees: every endpoint line asks for a plain click, never a
 	# right one.
-	for type: StringName in TutorialController._ENDPOINT_KEYS:
-		var key: String = TutorialController._ENDPOINT_KEYS[type]
+	for key: String in _endpoint_keys():
 		for col: int in [1, 2]:
 			var line: String = String(_csv_keys[key][col]).to_lower()
 			assert_false(line.contains("right click") or line.contains("clic derecho"),
@@ -704,8 +729,7 @@ func test_every_step_key_is_translated() -> void:
 	# The build step swaps in a per-type line; those keys never appear in
 	# _STEPS, so the localization scan of scripts/ui is their only other cover.
 	keys.append_array(_build_keys())
-	for type: StringName in TutorialController._ENDPOINT_KEYS:
-		keys.append(String(TutorialController._ENDPOINT_KEYS[type]))
+	keys.append_array(_endpoint_keys())
 	for key: String in keys:
 		assert_true(_csv_keys.has(key), "%s missing from paramo.csv" % key)
 		if not _csv_keys.has(key):
@@ -748,8 +772,8 @@ func test_run_starts_after_dawn() -> void:
 
 func test_no_spontaneous_fire_on_the_opening_day() -> void:
 	var restore_day: int = TimeManager.day_count
-	var restore_first: int = FireManager.first_ignition_day
-	FireManager.first_ignition_day = 1
+	var restore_first: int = FireManager.profile.first_ignition_day
+	FireManager.profile.first_ignition_day = 1
 
 	TimeManager.day_count = 0
 	assert_false(FireManager.spontaneous_ignition_allowed(),
@@ -759,7 +783,7 @@ func test_no_spontaneous_fire_on_the_opening_day() -> void:
 			"fires must resume once the first day is over")
 
 	TimeManager.day_count = restore_day
-	FireManager.first_ignition_day = restore_first
+	FireManager.profile.first_ignition_day = restore_first
 
 
 func test_opening_balance_covers_the_cheapest_unlock_and_a_build() -> void:
@@ -769,8 +793,8 @@ func test_opening_balance_covers_the_cheapest_unlock_and_a_build() -> void:
 	var unlocks := UnlockState.new()
 	autofree(unlocks)
 	var cheapest: float = INF
-	for type: StringName in unlocks.unlock_costs:
-		cheapest = minf(cheapest, unlocks.unlock_costs[type])
+	for structure: StructureData in ItemRegistry.STRUCTURES:
+		cheapest = minf(cheapest, structure.unlock_price)
 	for plant: PlantObjectData in ObjectRegistry.sowable():
 		cheapest = minf(cheapest, plant.unlock_price)
 	assert_gte(float(_season_defaults().starting_tokens),
@@ -817,3 +841,52 @@ func test_unlock_prices_are_ordered_cheapest_verb_first() -> void:
 	assert_eq(unlocks.unlock_cost_for(&"fence"), 30.0)
 	assert_eq(unlocks.unlock_cost_for(&"nonexistent_type"), unlocks.unlock_cost,
 			"an unpriced type must fall back, not cost zero")
+
+
+# --- A find raises the book -----------------------------------------------------
+
+func _at_step(id: StringName, journal: FieldJournal, codex: SpeciesCodex = null) -> TutorialController:
+	var t := autofree(TutorialController.new()) as TutorialController
+	t._journal = journal
+	t._codex = codex
+	t._running = true
+	t._step = _index_of(id)
+	return t
+
+
+func test_the_open_the_journal_steps_are_skipped_while_a_find_holds_it_up() -> void:
+	var journal := autofree(FieldJournal.new()) as FieldJournal
+	for id: StringName in [&"journal", &"bitacora"]:
+		assert_true(_at_step(id, journal)._step_applies(), "%s: shut, so it teaches the way in" % id)
+		journal._presenting = 1
+		assert_false(_at_step(id, journal)._step_applies(), "%s: the book is on its way" % id)
+		journal._presenting = 0
+
+
+func test_closing_the_book_is_not_asked_of_a_shut_one() -> void:
+	var journal := autofree(FieldJournal.new()) as FieldJournal
+	var t := _at_step(&"close_journal", journal)
+	assert_false(t._step_applies())
+	journal._open = true
+	assert_true(t._step_applies())
+
+
+func test_the_shop_line_says_how_to_open_a_shut_book() -> void:
+	var journal := autofree(FieldJournal.new()) as FieldJournal
+	var t := _at_step(&"shop", journal)
+	assert_eq(t._step_key(), "TUTORIAL_JOURNAL")
+	journal._open = true
+	assert_eq(t._step_key(), "TUTORIAL_SHOP_FRAILEJON")
+
+
+func test_an_animal_is_not_another_plant() -> void:
+	var codex := autofree(SpeciesCodex.new()) as SpeciesCodex
+	codex.discover(&"frailejon")
+	codex.discover(&"conejo")
+	var t := _at_step(&"discover_more", null, codex)
+	assert_true(t._step_applies(), "one plant and a rabbit: the step still asks")
+	t._on_discovered(&"conejo")
+	assert_eq(t._step_progress, 0)
+	assert_false(t._completion_pending)
+	t._on_discovered(&"chusquea")
+	assert_true(t._completion_pending)

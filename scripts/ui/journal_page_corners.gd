@@ -22,7 +22,8 @@ extends JournalPageControl
 ## does not wrap: on the run spread there is no left corner, on the last
 ## pair no right one. The fore-edge tab lives inside one of the strips and
 ## keeps priority — a point on it, or in its reach across the strip beside
-## it, lifts nothing.
+## it, lifts nothing. So does an animal's polaroid (JournalPagePolaroid), which on the
+## left page reaches into the corner's rows.
 ##
 ## The page ORDER is FieldJournal's `page_index()`: the run spread first, then
 ## the bitácora's pairs in browsable order (none until something is
@@ -105,9 +106,9 @@ func zone_rect(c: int) -> Rect2i:
 
 
 ## The corner the pointer at `local` would lift: the ENABLED one whose zone
-## holds the point, or -1. A point on a fore-edge tab lifts nothing.
+## holds the point, or -1. A point on a fore-edge tab or an animal's polaroid lifts nothing.
 func corner_for(local: Vector2) -> int:
-	if _on_a_tab(local):
+	if _on_a_tab(local) or _on_a_polaroid(local):
 		return -1
 	for c: int in CORNER_RECTS.size():
 		if is_enabled(c) and Rect2(zone_rect(c)).has_point(local):
@@ -124,6 +125,14 @@ func _on_a_tab(local: Vector2) -> bool:
 	return edge._has_point(local - edge.position)
 
 
+func _on_a_polaroid(local: Vector2) -> bool:
+	for node: Node in get_parent().get_children():
+		var held := node as JournalPagePolaroid
+		if held != null and held.visible and held.get_rect().has_point(local + position):
+			return true
+	return false
+
+
 ## Pointer at `local` (this node's space): show the corner it is near. Public
 ## so tests and the preview tool set the hover without synthesising events.
 func hover(local: Vector2) -> void:
@@ -136,7 +145,8 @@ func hover(local: Vector2) -> void:
 ## Only the shown corner's zone is hit — exactly what lifted it — so a
 ## click lands wherever the hover reacted; everything else falls through.
 func _has_point(point: Vector2) -> bool:
-	return _shown >= 0 and Rect2(zone_rect(_shown)).has_point(point) and not _on_a_tab(point)
+	return _shown >= 0 and Rect2(zone_rect(_shown)).has_point(point) \
+			and not _on_a_tab(point) and not _on_a_polaroid(point)
 
 
 ## The click path, public so tests drive it. Turns the page the shown corner

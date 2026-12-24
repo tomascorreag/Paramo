@@ -78,6 +78,36 @@ func test_palette_with_alpha_keeps_rgb() -> void:
 	assert_almost_eq(c.a, 0.5, 0.0001)
 
 
+# --- Corner buttons ------------------------------------------------------------
+
+# make_icon_fill scales its texture to the button, so a rect that isn't the
+# icon's own size resamples the pixel art without an error.
+func test_corner_icons_are_drawn_texel_for_texel() -> void:
+	var hud: CanvasLayer = add_child_autofree(HUD_SCENE.instantiate())
+	for path: NodePath in [^"JournalButton", ^"PauseButton"]:
+		var button: Button = hud.get_node(path)
+		var icon: TextureRect = button.get_child(0)
+		assert_eq(button.size, icon.texture.get_size(), "%s must be its icon's size" % path)
+
+
+func test_corner_buttons_sit_in_their_corners() -> void:
+	# Its own viewport: headless, the window is 64 px. 288x162 is 1440x810 windowed
+	# on a 1440p monitor, the narrowest view in normal use.
+	var view := SubViewport.new()
+	view.size = Vector2i(288, 162)
+	add_child_autofree(view)
+	var hud: Node = HUD_SCENE.instantiate()
+	view.add_child(hud)
+	var journal: Rect2 = (hud.get_node(^"JournalButton") as Button).get_global_rect()
+	var pause: Rect2 = (hud.get_node(^"PauseButton") as Button).get_global_rect()
+	# Left of the centred tutorial strip, which draws over the HUD.
+	var free_w: float = (288.0 - TutorialStrip._STRIP_WIDTH) / 2.0
+	var top := Rect2(0.0, 0.0, free_w, 81.0)
+	var bottom := Rect2(0.0, 81.0, free_w, 81.0)
+	assert_true(top.encloses(pause), "pause button %s outside %s" % [pause, top])
+	assert_true(bottom.encloses(journal), "journal button %s outside %s" % [journal, bottom])
+
+
 # --- PixelUI -------------------------------------------------------------------
 
 

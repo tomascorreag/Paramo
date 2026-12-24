@@ -23,7 +23,6 @@ extends Node
 ## ledger only ever sees the tokens it was multiplied into.
 signal visitors_arrived(count: int)
 
-const TOKENS: StringName = &"tokens"
 const SOURCE: StringName = &"visitors"
 
 ## Visitors on a perfect day (no rain, pristine mountain). At 4 tokens each a
@@ -97,7 +96,10 @@ func tick(delta: float) -> void:
 
 
 func _on_day_completed(_day_count: int) -> void:
-	if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
+	# The run's last day ends the run in this same signal, before it gets here: rain
+	# seen since the last count says that day was lived, and it is paid like any other.
+	if SeasonManager.phase != SeasonManager.Phase.ACTIVE \
+			and not (SeasonManager.phase == SeasonManager.Phase.RUN_OVER and _rain_elapsed > 0.0):
 		return
 	# Own rain integral, instantaneous fallback: the M-key debug path emits
 	# day_completed in a synchronous loop with no _process between emissions.
@@ -113,4 +115,4 @@ func _on_day_completed(_day_count: int) -> void:
 	visitors_arrived.emit(visitors)
 	if visitors <= 0:
 		return
-	ResourceLedger.add(TOKENS, float(visitors) * tokens_per_visitor, SOURCE)
+	ResourceLedger.add(ResourceLedger.TOKENS, float(visitors) * tokens_per_visitor, SOURCE)

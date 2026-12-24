@@ -146,7 +146,9 @@ No second recovery path exists and none was needed.
   `_dirt_origin` answers "what did generation put here" (immutable for the life
   of the world). Keeping them apart is what lets a finished cell **leave** the
   sweep — the record is rebuilt from the origin map if the cell is trampled or
-  burned later — so the ledger stays proportional to what is changing instead of
+  burned later, starting full if the tile is grass and bare if it is dirt (until
+  2026-12-24 it always started bare, so feet could never reopen a route that had
+  greened over) — so the ledger stays proportional to what is changing instead of
   growing to the size of the dirt band and staying there all run.
 - **Seeding is lazy, on the first tick that finds a grid**, not on
   `generation_finished`: that signal says the tiles are painted, not that

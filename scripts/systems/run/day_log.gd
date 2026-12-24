@@ -29,9 +29,7 @@ extends Node
 ## Passive and RNG-free: it observes signals and adds floats, drawing from no
 ## random stream, so it cannot perturb a simulated run (tests/test_sim_determinism.gd).
 
-## Resource ids tracked, in the order the calendar prints them.
-const WATER: StringName = &"water"
-const TOKENS: StringName = &"tokens"
+## The one channel that is not a currency; the others are the ledger's ids.
 const VISITORS: StringName = &"visitors"
 
 # day index -> {water, tokens, visitors}. Index 0 is the run's first day, matching
@@ -59,13 +57,13 @@ func _ready() -> void:
 ## progress — read as zeros; the calendar only asks about days it has stamped.
 func day(index: int) -> Dictionary:
 	if index < 0 or index >= _days.size():
-		return {WATER: 0, TOKENS: 0, VISITORS: 0}
+		return {ResourceLedger.WATER: 0, ResourceLedger.TOKENS: 0, VISITORS: 0}
 	var d: Dictionary = _days[index]
 	# Floored to whole units, matching how the journal has always shown a
 	# resource: a partial drop of water is not something the page can print.
 	return {
-		WATER: int(floorf(float(d.get(WATER, 0.0)))),
-		TOKENS: int(floorf(float(d.get(TOKENS, 0.0)))),
+		ResourceLedger.WATER: int(floorf(float(d.get(ResourceLedger.WATER, 0.0)))),
+		ResourceLedger.TOKENS: int(floorf(float(d.get(ResourceLedger.TOKENS, 0.0)))),
 		VISITORS: int(d.get(VISITORS, 0)),
 	}
 

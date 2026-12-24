@@ -44,22 +44,20 @@ const VIEW_MARGIN_PX: float = 32.0
 ## Multiplies every species' count and its max_per_map. A testing knob: 1 is the
 ## researched abundance, and the tools and tests plan at 1 whatever this says.
 @export var abundance_scale: float = 1.0
-@export var species: Array[AnimalSpeciesData] = [
-	preload("res://resources/fauna/conejo.tres"),
-]
+@export var species: Array[AnimalData] = AnimalRegistry.ALL
 ## Where animals are parented: the y-sorted World, so they interleave with
 ## tiles and plants.
 @export var entity_parent: Node2D = null
 
 var rng := RandomNumberGenerator.new()
-## [AnimalSpeciesData, Vector2i] pairs from the last plan, for tools and tests.
+## [AnimalData, Vector2i] pairs from the last plan, for tools and tests.
 var plan: Array = []
 
 var _pathfinder: Pathfinder = null
 var _world: ProceduralWorld = null
 var _player: GridWalker = null
 var _live: Array[Animal] = []
-var _activity: Dictionary = {}   # AnimalSpeciesData -> float, this frame
+var _activity: Dictionary = {}   # AnimalData -> float, this frame
 
 
 func _ready() -> void:
@@ -115,7 +113,7 @@ func spawn_plan() -> void:
 	var parent: Node = entity_parent if entity_parent != null else self
 	var env := environment()
 	for entry: Array in plan:
-		var data: AnimalSpeciesData = entry[0]
+		var data: AnimalData = entry[0]
 		var cell: Vector2i = entry[1]
 		if not _pathfinder.is_walkable(cell) or data.scene == null:
 			continue
@@ -199,7 +197,7 @@ func environment() -> Vector3:
 ## Suitability of every candidate cell for `data`, as {Vector2i: float}.
 ## Candidates are flat or cube GROUND cells whose object (if any) can be
 ## stood beside: a rock or a frailejón occupies the cell, grass does not.
-static func suitability_map(grid: TerrainGrid, data: AnimalSpeciesData) -> Dictionary:
+static func suitability_map(grid: TerrainGrid, data: AnimalData) -> Dictionary:
 	var out: Dictionary = {}
 	var shelter: Dictionary = {}
 	if data.shelter_bonus > 0.0 and not data.shelter_kinds.is_empty():
@@ -223,7 +221,7 @@ static func suitability_map(grid: TerrainGrid, data: AnimalSpeciesData) -> Dicti
 
 
 # Every cell within shelter_radius (Chebyshev) of a shelter-kind object.
-static func _shelter_cells(grid: TerrainGrid, data: AnimalSpeciesData) -> Dictionary:
+static func _shelter_cells(grid: TerrainGrid, data: AnimalData) -> Dictionary:
 	var out: Dictionary = {}
 	var r: int = data.shelter_radius
 	for y in grid.height:
@@ -237,15 +235,15 @@ static func _shelter_cells(grid: TerrainGrid, data: AnimalSpeciesData) -> Dictio
 
 
 ## Expected individuals of `data` on `grid` given its suitability map.
-static func expected_count(data: AnimalSpeciesData, suit: Dictionary, scale: float) -> float:
+static func expected_count(data: AnimalData, suit: Dictionary, scale: float) -> float:
 	var total: float = 0.0
 	for s: float in suit.values():
 		total += s
 	return total / 100.0 * data.per_100_suitable_cells * scale
 
 
-## [[AnimalSpeciesData, Vector2i], ...] for every species on this mountain.
-static func plan_homes(grid: TerrainGrid, list: Array[AnimalSpeciesData],
+## [[AnimalData, Vector2i], ...] for every species on this mountain.
+static func plan_homes(grid: TerrainGrid, list: Array[AnimalData],
 		stream: RandomNumberGenerator, abundance: float = 1.0) -> Array:
 	var out: Array = []
 	var eco: EcosystemProfile = grid.ecosystem

@@ -5,24 +5,53 @@
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/calamagrostis_3.tres" id="6"]
-[ext_resource type="Texture2D" uid="uid://b6j3bww8r8arb" path="res://assets/sprites/flora/photos/calamagrostis.png" id="photo"]
-[ext_resource type="Texture2D" uid="uid://c2wx2sls1dq47" path="res://assets/sprites/flora/photos/calamagrostis_live.png" id="photo_live"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="species_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="photo_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="credit_script"]
+
+[sub_resource type="Resource" id="credit_sheet"]
+script = ExtResource("credit_script")
+author = "Naturalis Biodiversity Center"
+licence = "CC0 1.0"
+source = "GBIF"
+source_url = "https://www.gbif.org/occurrence/2514999371"
+
+[sub_resource type="Resource" id="credit_field"]
+script = ExtResource("credit_script")
+author = "Maria Vorontsova"
+licence = "CC0 1.0"
+source = "iNaturalist"
+source_url = "https://www.inaturalist.org/observations/65900949"
+
+[sub_resource type="Resource" id="sheet"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/calamagrostis.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/calamagrostis_live.png"
+credit = SubResource("credit_field")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("species_script")
+scientific_name = "Calamagrostis effusa"
+family = "poaceae"
+fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CALAMAGROSTIS_1", "NARRATIVE_FLORA_FACT_CALAMAGROSTIS_2", "NARRATIVE_FLORA_FACT_CALAMAGROSTIS_3")
+name_key = &"FLORA_CALAMAGROSTIS"
+name_gender = 1
+sheet = SubResource("sheet")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1")
+species = SubResource("species")
 growth_chance = 0.08
 water_affinity = -0.3
 casts_shadow = false
 trample_resistance = 0.3
-scientific_name = "Calamagrostis effusa"
-family = "poaceae"
 height_m = 1.0
-fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CALAMAGROSTIS_1", "NARRATIVE_FLORA_FACT_CALAMAGROSTIS_2", "NARRATIVE_FLORA_FACT_CALAMAGROSTIS_3")
-photo = ExtResource("photo")
-photo_live = ExtResource("photo_live")
 id = &"calamagrostis"
-name_key = &"FLORA_CALAMAGROSTIS"
-name_gender = 1
 density_by_biome = {
 0: 0.37,
 1: 0.185,

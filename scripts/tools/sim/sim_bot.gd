@@ -15,7 +15,7 @@ extends RefCounted
 ##
 ## All stochastic choices (decision noise) come from the injected rng.
 
-const WATER: StringName = &"water"
+const WATER: StringName = preload("res://scripts/systems/economy/resource_ledger.gd").WATER
 const WATER_PER_CELL: float = 1.0
 
 ## Idle back-off between fire scans when no fire is actionable — the scan

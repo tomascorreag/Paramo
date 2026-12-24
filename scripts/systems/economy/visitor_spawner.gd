@@ -327,6 +327,13 @@ func entry_cell() -> Vector2i:
 	if reach.is_empty():
 		return Pathfinder.NO_CELL
 
+	_entry = _southernmost(reach)
+	_set_reach(reach)
+	return _entry
+
+
+# Ties go to the cell nearest the middle of the map.
+func _southernmost(reach: Dictionary) -> Vector2i:
 	var mid_x: float = float(_pathfinder.grid().bounds().get_center().x)
 	var best := Pathfinder.NO_CELL
 	var best_key := Vector2(-INF, INF)
@@ -335,9 +342,7 @@ func entry_cell() -> Vector2i:
 		if key.x > best_key.x or (key.x == best_key.x and key.y > best_key.y):
 			best_key = key
 			best = cell
-	_entry = best
-	_set_reach(reach)
-	return _entry
+	return best
 
 
 ## The one place `_reach` is written, so its key array can never go stale.
@@ -586,8 +591,8 @@ func _on_graph_changed() -> void:
 		_new_world = false
 		_forget_world()
 		return
-	# A removed bridge can take the trailhead with it. Terrain only: a fence or a
-	# plant standing on it is not a reason to move the trailhead.
+	# A removed bridge can take the trailhead with it. A fence standing on it is
+	# _refresh_reach's to answer.
 	var grid := _pathfinder.grid()
 	if _entry != Pathfinder.NO_CELL and grid != null \
 			and not grid.is_terrain_walkable(_entry):
@@ -627,7 +632,36 @@ func _refresh_reach() -> void:
 	_reach_dirty = false
 	if _pathfinder == null or _entry == Pathfinder.NO_CELL:
 		return
-	_set_reach(_pathfinder.compute_reachable_set(_entry))
+	if _pathfinder.is_walkable(_entry):
+		_set_reach(_pathfinder.compute_reachable_set(_entry))
+	else:
+		_move_entry()
 	for v in _live:
 		if is_instance_valid(v):
 			v.reach = _reach
+			v.entry_cell = _entry
+
+
+# Something that blocks the way (a fence) stands on the trailhead. Left there, nobody
+# could enter or leave while VisitorFlow went on paying for them. The new one is picked
+# by the same rule from the ground they could already reach, passing over a pocket the
+# fence cut off; with every cell blocked the old entry stays.
+func _move_entry() -> void:
+	var open: Array[Vector2i] = []
+	for cell: Vector2i in _reach_cells:
+		if _pathfinder.is_walkable(cell):
+			open.append(cell)
+	var seen: Dictionary = {}
+	var widest: Dictionary = {}
+	for cell: Vector2i in open:
+		if seen.has(cell):
+			continue
+		var part: Dictionary = _pathfinder.compute_reachable_set(cell)
+		seen.merge(part)
+		if part.size() > widest.size():
+			widest = part
+		if widest.size() * 2 >= open.size():
+			break
+	if not widest.is_empty():
+		_entry = _southernmost(widest)
+	_set_reach(widest)

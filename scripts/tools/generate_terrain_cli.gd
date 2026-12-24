@@ -25,7 +25,17 @@ extends SceneTree
 # ============================================================================
 
 
+const DRAFT := "user://terrain_bake_draft.tscn"
+
+
 func _init() -> void:
+	# After the first frame: until then the autoloads have no names, every script that
+	# uses one fails to compile, and the scene would be saved without them.
+	_bake.call_deferred()
+
+
+func _bake() -> void:
+	await process_frame
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		_print_usage()
@@ -45,7 +55,7 @@ func _init() -> void:
 		quit(1)
 		return
 
-	var pw: ProceduralWorld = _find_procedural_world(root)
+	var pw: Node = _find_procedural_world(root)
 	if pw == null:
 		push_error("generate_terrain_cli: no ProceduralWorld node found in scene.")
 		quit(1)
@@ -64,7 +74,17 @@ func _init() -> void:
 		quit(1)
 		return
 
+	# Written beside first, so a scene that lost a script never replaces the real one.
+	var draft_err := ResourceSaver.save(pack_result, DRAFT)
+	if draft_err != OK or FileAccess.get_file_as_string(DRAFT).contains("\nscript = null"):
+		push_error("generate_terrain_cli: a script in '%s' did not load; nothing saved." % scene_path)
+		quit(1)
+		return
+
+	var uid: int = ResourceLoader.get_resource_uid(scene_path)
 	var save_err := ResourceSaver.save(pack_result, scene_path)
+	if save_err == OK and uid != ResourceUID.INVALID_ID:
+		save_err = ResourceSaver.set_uid(scene_path, uid)
 	if save_err != OK:
 		push_error("generate_terrain_cli: ResourceSaver.save failed (%s)." % save_err)
 		quit(1)
@@ -77,8 +97,11 @@ func _init() -> void:
 	quit(0)
 
 
-func _find_procedural_world(node: Node) -> ProceduralWorld:
-	if node is ProceduralWorld:
+# By script and not by class: ProceduralWorld names an autoload, so naming it here would
+# compile it too early.
+func _find_procedural_world(node: Node) -> Node:
+	var script := node.get_script() as Script
+	if script != null and script.get_global_name() == &"ProceduralWorld":
 		return node
 	for child in node.get_children():
 		var found := _find_procedural_world(child)

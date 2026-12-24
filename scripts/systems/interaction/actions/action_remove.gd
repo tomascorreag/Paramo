@@ -26,5 +26,13 @@ func _applies(ctx: ActionContext) -> bool:
 			and (occupant as Traversal).occupies_cell(ctx.player_cell))
 
 
+# Never from on top of the structure: `_applies` refuses that on arrival, so a walk
+# that ended there would be for nothing.
+func standing_cells(ctx: ActionContext) -> Array[Vector2i]:
+	var structure := ctx.occupant() as Traversal
+	return super(ctx).filter(func(cell: Vector2i) -> bool:
+		return structure == null or not structure.occupies_cell(cell))
+
+
 func execute(ctx: ActionContext) -> void:
 	ctx.tile_interaction.remove_at(ctx.cell)

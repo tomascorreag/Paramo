@@ -21,7 +21,8 @@ func _init(kind: StringName = &"frailejon", icon_tex: Texture2D = null) -> void:
 
 
 func _applies(ctx: ActionContext) -> bool:
-	return ctx.can_place_here()
+	# Not in a fire: it would burn out around a plant it never knew was there.
+	return ctx.can_place_here() and not FireManager.is_burning(ctx.cell)
 
 
 func execute(ctx: ActionContext) -> void:

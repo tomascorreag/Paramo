@@ -387,3 +387,15 @@ func test_plants_reclaim_on_a_rebuild_and_ignore_an_edit() -> void:
 	assert_eq(pf.grid().structure_version, version, "an edit must not cost work per plant")
 	pf.rebuild()
 	assert_eq(pf.grid().occupant_at(_RUN[0]), plant, "a fresh grid gets the claim back")
+
+
+func test_a_tile_taken_down_mid_flash_does_not_come_back() -> void:
+	var layer := _layer_with_one_tile()
+	layer.set_cell(Vector2i(3, 6), 0, Vector2i.ZERO)
+	var entries: Array[Dictionary] = [
+		{"layer": layer, "cell": Vector2i(3, 4)}, {"layer": layer, "cell": Vector2i(3, 6)}]
+	SpawnFlash.flash_layer_cells(entries, Vector2i(3, 3))
+	SpawnFlash.drop(layer, Vector2i(3, 4))
+	await wait_seconds(SpawnFlash.reveal_time(2) + SpawnFlash.SETTLE + 0.1)
+	assert_eq(layer.get_cell_source_id(Vector2i(3, 4)), -1, "the removed one stays gone")
+	assert_eq(layer.get_cell_source_id(Vector2i(3, 6)), 0, "its neighbour gets its tile")

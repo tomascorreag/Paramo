@@ -10,9 +10,9 @@ extends TileAction
 var _blocks_its_cells: bool
 
 
-func _init(kind: StringName, icon_tex: Texture2D, blocks_its_cells: bool = false) -> void:
+func _init(kind: StringName, blocks_its_cells: bool = false) -> void:
 	id = StringName("build_" + kind)
-	icon = icon_tex
+	icon = ItemRegistry.structure_for(kind).icon
 	group = &"build"
 	unlock_id = kind
 	executes_from_afar = true

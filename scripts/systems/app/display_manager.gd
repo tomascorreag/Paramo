@@ -5,6 +5,9 @@ extends Node
 ## of window size. Resizing the window shows more/less world at the same
 ## pixel size.
 ##
+## A window too small for the UI at that scale (MIN_VIEW) steps down to the
+## largest one it fits.
+##
 ## Mechanism: CANVAS_ITEMS + STRETCH_INTEGER. We set
 ## `content_scale_size = floor(window / N)` on every resize, so the
 ## window/content ratio lands in [N, N+1) and the engine's integer snap
@@ -23,6 +26,11 @@ signal base_resolution_changed(width: int, height: int)
 signal scale_changed(new_scale: int)
 
 const CONFIG_PATH: String = "res://resources/display_config.tres"
+
+## The logical view everything outside the journal (which fits itself) is laid out
+## for: the title's language boxes end 96 px under the middle, and the pause panel
+## with its Resume button is 172 tall.
+const MIN_VIEW: Vector2i = Vector2i(320, 200)
 
 var config: DisplayConfig
 var current_scale: int = 1
@@ -63,11 +71,7 @@ func _recompute_scale() -> void:
 	_last_win_size = win.size
 
 	# Integer scale from the MONITOR, unless a render pinned it.
-	var screen_ratio: float = minf(
-		float(screen_size.x) / float(config.base_width),
-		float(screen_size.y) / float(config.base_height)
-	)
-	var new_scale: int = maxi(1, int(floor(screen_ratio + config.scale_round_bias)))
+	var new_scale: int = scale_for(screen_size, win.size, config)
 	if _forced_scale > 0:
 		new_scale = _forced_scale
 
@@ -96,6 +100,17 @@ func _recompute_scale() -> void:
 		print("DisplayManager: screen %d %s -> scale %dx (viewport %s)"
 				% [screen_idx, screen_size, new_scale, effective_viewport_size])
 		scale_changed.emit(new_scale)
+
+
+## N for a window on a monitor, both in device pixels. A browser reports its zoom as a
+## bigger monitor with the window unchanged, so the window's limit is what holds there.
+static func scale_for(screen: Vector2i, window: Vector2i, cfg: DisplayConfig) -> int:
+	var ratio: float = minf(
+		float(screen.x) / float(cfg.base_width),
+		float(screen.y) / float(cfg.base_height)
+	)
+	var n: int = floori(ratio + cfg.scale_round_bias)
+	return maxi(1, mini(n, mini(window.x / MIN_VIEW.x, window.y / MIN_VIEW.y)))
 
 
 var _forced_scale: int = 0

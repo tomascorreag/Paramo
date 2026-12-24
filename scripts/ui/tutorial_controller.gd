@@ -164,7 +164,7 @@ const _STEPS: Array[Dictionary] = [
 	# again, Esc, a click on the scrim) are all invisible. Its own step.
 	{"id": &"close_journal", "key": "TUTORIAL_CLOSE_JOURNAL"},
 	# `key` is the fallback; the real line is picked per bought type by
-	# _step_key (see _BUILD_KEYS).
+	# _step_key (see build_key_for).
 	{
 		"id": &"build", "key": "TUTORIAL_BUILD",
 		"grants": TutorialGate.Action.BUILD, "click": &"right",
@@ -216,27 +216,6 @@ const _STEPS: Array[Dictionary] = [
 	{"id": &"closing", "key": "NARRATIVE_CLOSING", "narrative": true},
 ]
 
-## Build-step copy per unlocked type. A ladder and a fence are told apart by
-## nothing the player has seen yet, and "right click a tile" teaches neither —
-## so the line names what the thing is FOR and where it goes. Structures only: a
-## plant's line is on its resource (see build_key_for).
-const _BUILD_KEYS: Dictionary = {
-	&"ladder": "TUTORIAL_BUILD_LADDER",
-	&"bridge": "TUTORIAL_BUILD_BRIDGE",
-	&"fence": "TUTORIAL_BUILD_FENCE",
-	&"camera_trap": "TUTORIAL_BUILD_CAMERA_TRAP",
-}
-
-## Second-click copy per type, on the same fallback rule as _BUILD_KEYS. Each
-## says what the x marks MEAN for that structure, which is the part the marks
-## themselves can't: the ladder's are landings on top of the ledge, the bridge's
-## are the far bank, the fence's are the end of the run.
-const _ENDPOINT_KEYS: Dictionary = {
-	&"ladder": "TUTORIAL_ENDPOINT_LADDER",
-	&"bridge": "TUTORIAL_ENDPOINT_BRIDGE",
-	&"fence": "TUTORIAL_ENDPOINT_FENCE",
-}
-
 ## Turn the whole FTUE off for a build (or a test scene) without deleting the node.
 @export var enabled: bool = true
 
@@ -250,6 +229,10 @@ var _advancing: bool = false
 var _step_elapsed: float = 0.0
 ## How many times the current step's completion has fired, against its "repeat".
 var _step_progress: int = 0
+## Reading time of the narrative line that is up, in _step_elapsed's seconds.
+var _dwell: float = 0.0
+## The gate was shut ahead of the first line; see _process.
+var _gate_shut: bool = false
 ## Completed, but held back by _MIN_ON_SCREEN. The step's signal is already
 ## disconnected at this point; only the hand-off is waiting.
 var _completion_pending: bool = false
@@ -266,7 +249,7 @@ var _fire := TutorialFire.new()
 
 # Scene peers, resolved by group once the run is live.
 var _click_to_move: ClickToMoveController
-var _codex: FloraCodex
+var _codex: SpeciesCodex
 var _journal: FieldJournal
 var _unlocks: UnlockState
 var _traversal: TraversalPlacementController
@@ -298,16 +281,27 @@ func _process(delta: float) -> void:
 	if _finished:
 		return
 	if not _running:
+		if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
+			return
+		# From the start of the run, not from the first line: the seconds between
+		# were enough to buy the shop step's plant before it could see the purchase,
+		# and it then waited for it for good.
+		if not _gate_shut:
+			_gate_shut = true
+			TutorialGate.restrict_to(0)
+			TutorialGate.restrict_purchases([] as Array[StringName])
 		if get_tree().get_nodes_in_group(&"title_intro").is_empty() \
-				and not _opening_pan_active() \
-				and SeasonManager.phase == SeasonManager.Phase.ACTIVE:
+				and not _opening_pan_active():
 			_begin()
 		return
-	if not _advancing:
+	# Under the pause menu no line is being read.
+	if not _advancing and not PauseMenu.is_blocking():
 		_step_elapsed += delta
 		if _completion_pending and _step_elapsed >= _MIN_ON_SCREEN:
 			_completion_pending = false
 			_advance()
+		elif _is_narrative() and _step_elapsed >= _dwell:
+			_complete_step()
 		_tick_fire_follow()
 	_strip.dock_at(_dock_target(), delta)
 	_update_cues()
@@ -498,11 +492,11 @@ func _show_step(index: int) -> void:
 	# The skip button stays: the FTUE is still running, gate and all.
 	_strip.fade_to(0.0 if _is_quiet() else 1.0)
 	if _is_narrative():
-		_start_dwell()
+		_dwell = _reading_time(tr(_step_key()))
 		# The narrative is the coordinator talking: voice it (CoordinatorVoice).
 		get_tree().call_group(CoordinatorVoice.GROUP, &"say", tr(_step_key()))
 	elif _is_quiet():
-		_arm_step_timer(_ROAM_SECONDS)
+		_arm_roam_timer()
 
 
 ## The mouse button the current step asks for, or `&""` for the steps that ask
@@ -599,10 +593,23 @@ func _step_applies() -> bool:
 					if ObjectRegistry.is_espeletia(StringName(id)):
 						return false
 				return true
-			# "Another" species: the frailejón is one, so two means done.
-			return known.size() < 2
+			# "Another" species: the frailejón is one, so two means done. Plants
+			# only: the line asks for one, and an animal sells nothing.
+			var plants: int = 0
+			for id: String in known:
+				if ObjectRegistry.plant_for(StringName(id)) != null:
+					plants += 1
+			return plants < 2
+		# A find raises the book on its page by itself, so both are normally done
+		# before they come up; they show when the player shut it at once.
+		&"journal":
+			return not _book_is_up()
+		# Shut during the hand-off from the shop: `closed` has been and gone.
+		&"close_journal":
+			return _journal == null or _book_is_up()
 		&"bitacora":
-			return _journal == null or _journal.spread() != &"bitacora"
+			return _journal == null \
+					or not (_journal.is_up() or _journal.spread() == &"bitacora")
 	return true
 
 
@@ -625,27 +632,21 @@ func _current_id() -> StringName:
 
 
 ## A narrative line has no action to wait on, so it waits on the clock instead —
-## reading time for the TRANSLATED line, so the longer Spanish gets longer. The
-## timer is bound to the step that started it: it outlives that step if the
-## player clicks through early, and would otherwise complete whatever step is up
-## when it lands.
-func _start_dwell() -> void:
-	var line: String = tr(_step_key())
-	_arm_step_timer(clampf(
-			_DWELL_FLOOR + line.length() * _DWELL_PER_CHAR,
-			_DWELL_FLOOR, _DWELL_CEILING))
+## reading time for the TRANSLATED line, so the longer Spanish gets longer.
+static func _reading_time(line: String) -> float:
+	return clampf(_DWELL_FLOOR + line.length() * _DWELL_PER_CHAR,
+			_DWELL_FLOOR, _DWELL_CEILING)
 
 
-## Complete the step that is up in `seconds`, unless something else completes it
-## first. Bound to the step INDEX, so a timer that outlives its step (the player
-## clicked a narrative line through) can't complete whatever is up when it lands.
-## Shared by the narrative's reading dwell and the roam step's fixed hold.
-func _arm_step_timer(seconds: float) -> void:
-	var timer := get_tree().create_timer(seconds, true)
-	timer.timeout.connect(_on_dwell_elapsed.bind(_step))
+## Complete the quiet step in _ROAM_SECONDS of PLAY: the book is up on the last find
+## when it begins. Bound to the step INDEX, so a timer that outlives its step can't
+## complete whatever is up when it lands.
+func _arm_roam_timer() -> void:
+	var timer := get_tree().create_timer(_ROAM_SECONDS, false)
+	timer.timeout.connect(_on_roam_elapsed.bind(_step))
 
 
-func _on_dwell_elapsed(index: int) -> void:
+func _on_roam_elapsed(index: int) -> void:
 	if _step == index:
 		_complete_step()
 
@@ -669,18 +670,32 @@ func _unhandled_input(event: InputEvent) -> void:
 	# live: two steps are read inside it.
 	if PauseMenu.is_blocking():
 		return
+	if event.is_action(&"pause"):
+		return
+	# The wheel is a mouse button too, and is no answer to a line.
+	var click := event as InputEventMouseButton
 	var pressed: bool = (event is InputEventKey and event.is_pressed() and not event.is_echo()) \
-			or (event is InputEventMouseButton and event.is_pressed())
+			or (click != null and click.pressed
+			and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT])
 	if pressed:
 		_complete_step()
 
 
-## The build step's line for one type, or "" for a type with none of its own.
+## The build step's line for one type, or "" for a type with none of its own. A ladder
+## and a fence are told apart by nothing the player has seen yet, and "right click a
+## tile" teaches neither, so each line names what the thing is FOR and where it goes.
 static func build_key_for(type: StringName) -> String:
-	var plant := ObjectRegistry.plant_for(type)
-	if plant != null:
-		return String(plant.build_hint_key)
-	return String(_BUILD_KEYS.get(type, ""))
+	var item := ItemRegistry.item_for(type)
+	return String(item.build_hint_key) if item != null else ""
+
+
+## The second-click line for one type, or "" for a type placed with a single click. Each
+## says what the x marks MEAN for that structure, which the marks themselves can't: the
+## ladder's are landings on top of the ledge, the bridge's are the far bank, the fence's
+## are the end of the run.
+static func endpoint_key_for(type: StringName) -> String:
+	var structure := ItemRegistry.structure_for(type)
+	return String(structure.endpoint_hint_key) if structure != null else ""
 
 
 ## The translation key for the current step. Only the build steps vary: they
@@ -688,11 +703,24 @@ static func build_key_for(type: StringName) -> String:
 ## line if the player somehow reached one having bought something unlisted.
 func _step_key() -> String:
 	var step: Dictionary = _STEPS[_step]
+	# The shop is in the book: with it shut, the line says how to open it.
+	if _kind() == &"shop" and _journal != null and not _book_is_up():
+		return "TUTORIAL_JOURNAL"
 	if _kind() == &"build" and not build_key_for(_bought_type).is_empty():
 		return build_key_for(_bought_type)
-	if _kind() == &"build_endpoint" and _ENDPOINT_KEYS.has(_bought_type):
-		return String(_ENDPOINT_KEYS[_bought_type])
+	if _kind() == &"build_endpoint" and not endpoint_key_for(_bought_type).is_empty():
+		return endpoint_key_for(_bought_type)
 	return String(step["key"])
+
+
+func _book_is_up() -> bool:
+	return _journal != null and is_instance_valid(_journal) and _journal.is_up()
+
+
+## The shop step's line depends on whether the book is open (_step_key).
+func _on_book_moved() -> void:
+	if _running and not _advancing and _kind() == &"shop":
+		_strip.show_line(_step_key(), click_tag())
 
 
 ## Called from the step's completion signal (or its dwell timer). Two things can
@@ -895,6 +923,8 @@ func _on_discovered(species: StringName) -> void:
 	if _STEPS[_step].get("finds", &"") == _FRAILEJON \
 			and not ObjectRegistry.is_espeletia(species):
 		return
+	if ObjectRegistry.plant_for(species) == null:
+		return
 	_complete_step()
 
 
@@ -904,7 +934,7 @@ func _on_spread_changed(spread: StringName) -> void:
 
 
 ## Only what the shop step sold counts: a type owned from the start
-## (UnlockState.starts_unlocked) is in the same ring, and placing one is not the
+## (StructureData.starts_unlocked) is in the same ring, and placing one is not the
 ## lesson.
 func _on_placed(type: StringName, _count: int) -> void:
 	if _bought_type != &"" and type != _bought_type:
@@ -931,8 +961,11 @@ func _on_fire_burned(cell: Vector2i, _coord: Vector2i, _layer: TileMapLayer) -> 
 func _resolve_peers() -> void:
 	var tree := get_tree()
 	_click_to_move = tree.get_first_node_in_group(ClickToMoveController.GROUP_NAME) as ClickToMoveController
-	_codex = tree.get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
+	_codex = tree.get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
 	_journal = tree.get_first_node_in_group(&"journal") as FieldJournal
+	if _journal != null:
+		_journal.opened.connect(_on_book_moved)
+		_journal.closed.connect(_on_book_moved)
 	_unlocks = tree.get_first_node_in_group(UnlockState.GROUP) as UnlockState
 	_traversal = tree.get_first_node_in_group(TraversalPlacementController.GROUP_NAME) as TraversalPlacementController
 	# The fire arc's two: where the player is standing, and what a cell's world

@@ -110,19 +110,13 @@ func test_lock_interrupts_and_unlock_resumes_the_pin() -> void:
 
 func test_committed_pin_forces_the_solid_circle() -> void:
 	var path := _short_path()
+	assert_gt(path.size(), 0, "the test map must offer a short walk")
 	if path.is_empty():
 		return
-	# Pick a step cell with no meaningful action, so a plain pin would be dim.
-	var tic := get_tree().get_first_node_in_group(
-		TileInteractionController.GROUP_NAME) as TileInteractionController
-	var dest := Pathfinder.NO_CELL
-	for c in path:
-		if not tic.has_meaningful_action(c):
-			dest = c
-			break
-	if dest == Pathfinder.NO_CELL:
-		pending("every short-walk cell carries an action on this map")
-		return
+	# Every cell of this map offers an action, which makes any pin solid. With nobody
+	# to ask about actions, only the commitment can.
+	_ux.tile_interaction_controller = null
+	var dest: Vector2i = path[path.size() - 1]
 	_player.follow_path(path)
 	_ux.pin_destination(dest)
 	assert_eq(_ux._circle.texture, UXOverlay._CIRCLE_DIM, "control: a plain pin is dim here")

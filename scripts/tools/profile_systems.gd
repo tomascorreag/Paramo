@@ -27,7 +27,7 @@ extends SceneTree
 ## Args:
 ##   --scene <res>   map (default: level1)
 ##   --fires <n>     fires alight before measuring (default 80, the shipped
-##                   FireManager.MAX_CONCURRENT_BURNING)
+##                   FireProfile.max_concurrent_burning)
 ##   --visitors <n>  crowd (default 8, the shipped max_concurrent)
 ##   --damage <n>    cells worn before measuring, for the regrowth ledger
 ##                   (default 300)

@@ -227,6 +227,7 @@ func _ready() -> void:
 	# NodePath dependency. Done before any early-return so designers tweaking
 	# pan values still apply when play_intro is false.
 	add_to_group(&"title_intro")
+	_tell_music(&"preload")
 
 	if not play_intro:
 		# Defer free so Player's _ready (which queries this group) can run first.
@@ -611,7 +612,7 @@ func _begin_from_click() -> void:
 		_time_manager.paused = _was_time_paused
 
 	_request_fullscreen()
-	_start_music()
+	_tell_music(&"start")
 
 	# Release the opening camera pan held by Player during the gate.
 	var player := get_tree().get_first_node_in_group(&"player") as Player
@@ -632,12 +633,14 @@ func _request_fullscreen() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
-# Web-only: music lives entirely in the page (no Godot autoload). The first
-# click is the user gesture browsers require to start audio. start() is
-# idempotent (see docs/music/paramo-music.js).
-func _start_music() -> void:
+# Web-only: music lives entirely in the page (no Godot autoload,
+# docs/music/paramo-music.js). This script running at all means the game is
+# downloaded, so the music may use the connection ("preload"); the first click is
+# the gesture browsers require before audio may "start". Both are idempotent.
+func _tell_music(what: StringName) -> void:
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.ParamoMusic && window.ParamoMusic.start && window.ParamoMusic.start();")
+		JavaScriptBridge.eval("window.ParamoMusic && window.ParamoMusic.%s && window.ParamoMusic.%s();"
+				% [what, what])
 
 
 # ----------------------------------------------------------------------------

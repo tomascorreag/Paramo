@@ -35,7 +35,7 @@ extends Resource
 ## wind_intensity, 0-2). Negative = the profile's curve at `time_of_day`,
 ## which peaks at 1.0 around midday.
 @export_range(-1.0, 2.0, 0.05) var wind: float = -1.0
-## Species already identified when the shot starts (FloraCodex.discover, no
+## Species already identified when the shot starts (SpeciesCodex.discover, no
 ## toast, no flash): what the bitácora can show without INSPECT beats.
 @export var known_species: Array[StringName] = []
 ## Whether visitors spawn. Off by default: a crowd makes the loop non-repeating.

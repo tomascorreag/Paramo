@@ -14,13 +14,13 @@ concessions in systems it depends on.
 | 1 | `welcome` | `NARRATIVE_WELCOME` | dwell, or any key/click |
 | 2 | `charge` | `NARRATIVE_CHARGE` | dwell, or any key/click |
 | 3 | `move` | `TUTORIAL_MOVE` | `ClickToMoveController.path_dispatched`, **twice** |
-| 4 | `discover` | `TUTORIAL_DISCOVER_FRAILEJON` | `FloraCodex.discovered` with an Espeletia (skipped if one is known) |
+| 4 | `discover` | `TUTORIAL_DISCOVER_FRAILEJON` | `SpeciesCodex.discovered` with an Espeletia (skipped if one is known) |
 | 5 | `journal` | `TUTORIAL_JOURNAL` | `FieldJournal.opened` |
 | 6 | `bitacora` | `TUTORIAL_BITACORA` | `FieldJournal.spread_changed` to `bitacora` (skipped if already there) |
 | 7 | `shop` | `TUTORIAL_SHOP_FRAILEJON` | `UnlockState.unlock_changed` with the frailejón |
 | 8 | `close_journal` | `TUTORIAL_CLOSE_JOURNAL` | `FieldJournal.closed` |
 | 9 | `build` | `TUTORIAL_BUILD_<species>` | `UnlockState.placement_paid` (or `placement_began`) |
-| 10 | `discover_more` | `TUTORIAL_DISCOVER_MORE` | `FloraCodex.discovered`, any species (skipped if two are known) |
+| 10 | `discover_more` | `TUTORIAL_DISCOVER_MORE` | `SpeciesCodex.discovered`, any plant (skipped if two are known; an animal does not count) |
 | 11 | `shop_ladder` | `TUTORIAL_SHOP_LADDER` | `UnlockState.unlock_changed` with the ladder |
 | 12 | `close_journal_ladder` | `TUTORIAL_CLOSE_JOURNAL` | `FieldJournal.closed` |
 | 13 | `build_ladder` | `TUTORIAL_BUILD_LADDER` | `TraversalPlacementController.placement_began`, or `UnlockState.placement_paid` |
@@ -33,6 +33,8 @@ concessions in systems it depends on.
 **The ladder half is disabled (2026-09-14).** Steps 11–13 carry `"disabled": true`: `_step_applies` steps over them and `_granted_mask` / `_granted_purchases` ignore their `grants` / `sells`, so the ladder never goes on sale during the FTUE. `build_endpoint` skips itself too, since no placement can be open. The copy, wiring and tests stay; remove the flag to restore. The 25-token opening balance was priced for the ladder and now leaves 14 spare.
 
 **Discovery comes before building (2026-09-14).** Discovery gates the shop, so the loop taught first is the one every later purchase goes through: identify a frailejón, read its page in the bitácora (whose tab only exists once something is identified), buy it on the resources page, plant it. Then an open objective (identify any second species, grasses included) says what discovery is for, and only then the ladder, which is the old FTUE's build half with its second-click step. Steps that repeat a verb share its completion wiring through a `"kind"` on the step (`discover_more` is kind `discover`, `shop_ladder` kind `shop`, …), because ids must stay unique; `test_tutorial.gd` asserts every kind names wiring that exists.
+
+**A find opens the journal by itself (2026-12-23).** The frailejón's page rises after its flash, so `journal` and `bitacora` are normally skipped and `close_journal` is where Space is first named; its line says it opens the book again. If the player shuts the book at once, the skipped steps show. The `shop` step prints `TUTORIAL_JOURNAL` while the book is shut, since the shop is inside it. Not watched with a new player yet.
 
 **The first right click opens a menu with one entry.** `TutorialGate.Action.INSPECT` is granted by `discover`, and `TileInteractionController` opens the tile menu when INSPECT *or* BUILD is allowed, filtering it down to `inspect` while BUILD is still withheld. Without the filter the step that teaches identifying also teaches removing a rock.
 
@@ -80,9 +82,9 @@ dwell of `2.4 s + 0.05 s per character of the translated line` (clamped to 8),
 which is per-character so the ~25% longer Spanish gets proportionally longer to
 read, and on any key or mouse press, which does **not** consume the event: the
 click that ends the last narrative line is also the click that starts the walk
-the next step asks for. The dwell timer is bound to the step index that started
-it, so one that outlives its step (player clicked through) can't complete
-whatever is up when it lands.
+the next step asks for. Esc and the wheel are not answers to a line and leave it
+up. The dwell is counted by `_process`, which stops under the pause menu, so a line
+cannot expire behind it.
 
 They are the only copy in the project written in **sentence case**. CLAUDE.md's
 lowercase convention covers chrome; in-world narrative is explicitly out of its
@@ -94,7 +96,7 @@ Step 7 exists because the open book covers the screen and every way out of it
 (Space again, Esc, a click on the scrim) is invisible — the one thing here a
 player cannot discover by looking.
 
-Step 7's line is picked per bought type from `_BUILD_KEYS`
+Step 7's line is picked per bought type from its `ItemData.build_hint_key`
 (`TUTORIAL_BUILD_LADDER`, `..._BRIDGE`, `..._FENCE`, `..._FRAILEJON`), with the
 generic `TUTORIAL_BUILD` as fallback. "right click a tile" teaches nothing about
 a thing the player has never seen, so each line says what the thing is FOR and
@@ -122,7 +124,7 @@ step 8 asks for the second click. Concretely:
   the live state, not off `_bought_type` — so the frailejon path steps straight
   over it into the closing narrative. Skipping is a loop, not recursion, so a
   table of nothing but inapplicable steps ends the FTUE rather than the stack.
-- Its copy comes from `_ENDPOINT_KEYS` (ladder / bridge / fence only), each line
+- Its copy comes from `StructureData.endpoint_hint_key` (ladder / bridge / fence only), each line
   saying what the x marks MEAN for that structure — the ladder's are landings on
   top of the ledge, the bridge's the far bank, the fence's the end of the run.
 - **Escape or a right click drops the placement without building.** Step 8 then
@@ -178,8 +180,8 @@ the world — and the aura only works on a player who has stopped watching the
 bottom of the screen. It is also what buys the arc its distance: the fire is lit
 relative to where the player wandered to, not to where the build step left them.
 
-`_arm_step_timer` is the narrative dwell's timer, factored out. Both are bound to
-the step INDEX for the same reason.
+`_arm_roam_timer` is bound to the step INDEX, so one that outlives its step can't
+complete whatever is up when it lands.
 
 ### Where the fire is lit
 
@@ -222,7 +224,7 @@ unreachable from the natural ignition path and from spread:
   the player arrives; the step asks for a single right click, and a front that
   has crossed six tiles by then is a different and unwinnable lesson. It lives on
   the burn entry rather than in a side table so it cannot outlive the fire.
-- **`fuel`** — 30 against `FireDynamics.FUEL_DEFAULT`'s 1.0. A default tile burns
+- **`fuel`** — 30 against `FireProfile.fuel_default`'s 1.0. A default tile burns
   out in ~9 s and the walk over is longer than that. 30 is ~4.5 minutes: not a
   timer the player can feel, which is the point. `fuel_max` takes the same value,
   so the flame still looks like a fire at full burn rather than a tile that has
@@ -261,8 +263,9 @@ against `_fire.cell`): the fire cannot burn out inside four minutes, but a step
 whose only exit is an action on an object that can cease to exist is a strip that
 hangs.
 
-No new `TutorialGate` bit. Dousing goes through the tile action menu, which
-`BUILD` opened three steps earlier — there is nothing left to withhold.
+No new `TutorialGate` bit, and dousing is never withheld: a spontaneous fire can
+start on day one while the player idles on an early step, so a burning cell opens
+the menu with its bucket whatever the mask says.
 
 A **hold to skip tutorial** button sits in its own row under the strip for the whole FTUE: it fades in once in `_begin` and never fades out — not on the hand-off beats, not on the quiet step (since 2026-09-12; before that it followed the strip's fades). Centred, with `_SKIP_GAP` (5px) of clear air between
 the two — they are
@@ -297,13 +300,15 @@ carries the one it teaches in `"grants"`, and `_show_step` sets the mask to the
 union of every step **up to and including** the one on screen. The opening
 narrative grants nothing, so the run starts with the player able to read and
 nothing else; the build step grants the last bit, so the closing narrative and
-everything after it is an unrestricted game.
+everything after it is an unrestricted game. The mask is shut as soon as the run is
+ACTIVE, before the opening pan ends and the first line shows: in those seconds the
+shop step's plant could be bought early, and the step then waited for it for good.
 
 | Bit | Refused at | Effect while withheld |
 |---|---|---|
 | `MOVE` | `ClickToMoveController._unhandled_input`, `UXOverlay._process` | left-click doesn't path, and no hover reticle is drawn |
-| `JOURNAL` | `FieldJournal._input` (`toggle_journal`) | Space doesn't open the book |
-| `INSPECT` | `TileInteractionController._unhandled_input` | no tile action menu at all (with it but without `BUILD`: a menu holding only the magnifier) |
+| `JOURNAL` | `FieldJournal.may_toggle` | neither Space nor the HUD button opens the book |
+| `INSPECT` | `TileInteractionController._unhandled_input` | no tile action menu except on a fire (with it but without `BUILD`: a menu holding only the magnifier, and the bucket on a fire) |
 | `SHOP` | `JournalShopInput._try_buy` | the page is readable but sells nothing; with it, only the allowlist sells |
 | `BUILD` | `TileInteractionController._unhandled_input` | no placement entries in the tile menu |
 
@@ -342,7 +347,7 @@ value that decides the run's start time, not `TimeManager.reset_clock` —
 `RunController` waits on `TitleIntro.begun`, so `start_run`'s reset to midnight
 happens FIRST and the intro's cut to `day_time_of_day` lands after it.
 
-**No spontaneous fire on the opening day.** `FireManager.first_ignition_day = 1`
+**No spontaneous fire on the opening day.** `FireProfile.first_ignition_day = 1`
 gates `_roll_ignitions` only, via the public `spontaneous_ignition_allowed()`.
 Spread (`_roll_spread`) and the public `ignite()` are untouched on purpose:
 there is nothing to spread from on day 0, and gating `ignite()` would silence
@@ -364,8 +369,8 @@ The journal's buildings page is authored in that order too — `tile_kinds`,
 three move together or the page sells the wrong thing under the wrong picture.
 `test_journal_shop.gd` asserts the ids are in non-decreasing price order.
 
-`UnlockState.unlock_costs`, with `unlock_cost` (20) as the fallback for an
-unpriced type. The journal's shop page already drew a per-entry cost, so it
+`ItemData.unlock_price`, on each `.tres`, with `UnlockState.unlock_cost` (20) as the
+fallback for an unregistered type. The journal's shop page already drew a per-entry cost, so it
 picked the ladder up for free once `journal_shop_input` started asking per id —
 including the affordable/faded state, which is now also per entry.
 

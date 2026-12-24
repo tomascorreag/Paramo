@@ -1,6 +1,6 @@
 @tool
 class_name WorldObjectData
-extends Resource
+extends ItemData
 
 # ============================================================================
 # WorldObjectData
@@ -27,48 +27,11 @@ extends Resource
 # the scene's root @exports a WorldObjectData (rock.tscn → rock.tres →
 # rock.tscn) which Godot's text resource loader cannot resolve.
 #
-# Not used for tile-painted Structures (bridges, ladders) — those keep the
-# Traversal subclass approach. WorldObjectData is for sprite-rendered Node2D
-# occupants only.
+# Not used for what the player builds (bridges, ladders, camera traps): those are
+# StructureData. Identity and the shop fields are on ItemData, the parent of both.
 #
 # ============================================================================
 
-
-## Identity used by the registry on TileGrid (occupants_of_kind(id)). Must
-## match the Node2D's occupant_kind() return value.
-@export var id: StringName = &""
-
-## TRANSLATION KEY for the name a player reads — what ActionInspect prints when
-## it identifies this thing. A key, not a string, so the name follows the locale
-## (assets/translations/paramo.csv, `FLORA_*`); empty means "nothing to say",
-## which is what the rocks author.
-##
-## It lives on the data rather than in a table beside the action because that is
-## how everything else about a kind is authored: a new species is a new .tres,
-## and this is one more line in it. tests/test_localization.gd scans
-## resources/objects for these keys, so an unlisted one fails there rather than
-## printing "FLORA_CHUSQUE" at the player.
-@export var name_key: StringName = &""
-
-## Grammatical gender of `name_key`'s noun, for the languages that inflect.
-## Spanish needs it twice over — the article agrees ("un chusque" but "una
-## cortadera") and so would any adjective — and getting it wrong ships broken
-## Spanish that nothing else detects. English ignores it.
-##
-## Stored rather than inferred from the ending. The usual -o/-a rule does not
-## decide the two words this project actually has trouble with: `chusque` and
-## `chite` both end in -e and are masculine, and Spanish is full of counter-
-## examples in any case (el día, la mano). One authored value per species is
-## cheaper than a heuristic that is right most of the time.
-##
-## One value per SPECIES, not per species-per-locale, which assumes a noun does
-## not change gender between the project's languages. True while es_CO is the
-## only gendered locale; a second one that disagrees would move this into the CSV.
-enum NameGender {
-	MASCULINE,
-	FEMININE,
-}
-@export var name_gender: NameGender = NameGender.MASCULINE
 
 ## When true, TileGrid.is_walkable returns false for any cell this object
 ## occupies. Pathfinder routes around. Set false for things like plants and

@@ -464,6 +464,8 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	FireManager.spawn_vfx = true
 	for entry in proc_restore:
 		(entry[0] as Node).set_process(entry[1])
+	# Newest first: two knobs on one resource record the original, then this run's copy.
+	autoload_restore.reverse()
 	for restore in autoload_restore:
 		(restore[0] as Node).set(restore[1], restore[2])
 	for def in _SYSTEM_DEFS:

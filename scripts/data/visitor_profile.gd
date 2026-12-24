@@ -6,7 +6,7 @@ extends Resource
 # ============================================================================
 #
 # How a visitor behaves on the mountain: how far it strays, where it stops and
-# for how long. The visitors' counterpart of AnimalSpeciesData. VisitorSpawner
+# for how long. The visitors' counterpart of AnimalData. VisitorSpawner
 # hands one to every body it spawns and reads the first three wander values
 # itself, once per GROUP, because those waypoints are the party's trail; who
 # arrives, when and how fast is the spawner's own.

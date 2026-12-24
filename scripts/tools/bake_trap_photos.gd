@@ -5,25 +5,31 @@ extends SceneTree
 # bake_trap_photos.gd — CLI tool
 # ============================================================================
 #
-# Cuts the camera-trap photographs in assets/photos/fauna/ down to the 16:9
-# frame the trap viewer shows, and writes them as PNGs under
-# assets/sprites/fauna/photos/. One row of sources.csv per photograph: whose it
-# is, its licence, and the crop and levels applied here. The CSV is the record
+# Cuts the camera-trap photographs in assets/photos/fauna/ down to the pictures
+# the game shows, and writes them as PNGs under assets/sprites/fauna/photos/: the
+# 16:9 frame of the trap viewer, and the square one of the journal's polaroid.
+# One row of sources.csv per picture that SHIPS: whose it is, its licence, and
+# the crop, size and levels applied here. The CSV is the record
 # of CHANGES that CC BY asks for, so an edit made anywhere else would break it.
 #
 #   crop_x, crop_y, crop_w, crop_h   source pixels. Keep the trap's info bar out.
+#   size                             width in pixels after resampling; 0 = the crop as
+#                                    it is. See "Size" below.
 #   white_point, gamma               levels: out = min(1, in / white_point)^gamma.
 #                                    Infrared frames are dark; 1,1 = untouched.
 #
-# No resampling: the crop ships at source resolution and the viewer scales it.
+# Size: 384 wide for a trap's picture, 192 for a polaroid's square one, like the
+# plants'. Each photograph is a download, and there are to be hundreds; what these
+# numbers cost to the eye is in dev-notes/web-engine.md, "Photographs".
 #
 # Usage:
 #   godot --headless --path . --script res://scripts/tools/bake_trap_photos.gd
 #   godot --headless --path . --import
 #
 # A NEW png gets the project's lossless default; photographs ship lossy, so copy
-# the [params] of conejo_trap_0.png.import (compress/mode=1) before importing.
-# Then add a TrapPhotoData for it to the species' .tres (`trap_photos`).
+# the [params] of conejo_trap_0.png.import (lossy, 0.6) before importing.
+# Then add a TrapPhotoData for it to the species' .tres (`trap_photos`), with
+# `subject` around the animal: that is where the player has to click.
 #
 # ============================================================================
 
@@ -65,11 +71,14 @@ func _bake(row: Dictionary) -> bool:
 	img = img.get_region(crop)
 	img.convert(Image.FORMAT_RGB8)
 	_levels(img, float(row["white_point"]), float(row["gamma"]))
-	var out := "%s/%s.png" % [OUT_DIR, file.get_basename()]
+	var width: int = int(row["size"])
+	if width > 0:
+		img.resize(width, roundi(float(width) * crop.size.y / crop.size.x), Image.INTERPOLATE_LANCZOS)
+	var out := "%s/%s.png" % [OUT_DIR, row["out"]]
 	if img.save_png(ProjectSettings.globalize_path(out)) != OK:
 		push_error("bake_trap_photos: cannot write %s" % out)
 		return false
-	print("%s  %dx%d  (%s, %s)" % [out, crop.size.x, crop.size.y, row["credit"], row["license"]])
+	print("%s  %dx%d  (%s, %s)" % [out, img.get_width(), img.get_height(), row["credit"], row["license"]])
 	return true
 
 

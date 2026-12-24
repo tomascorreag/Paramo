@@ -335,7 +335,7 @@ func _stage_world() -> void:
 		cam.position_smoothing_speed = shot.camera_follow_speed
 	# The player wears the grass it walks on, and worn grass is a tile swap
 	# that would differ between the loop's first and last frame.
-	var codex := get_tree().get_first_node_in_group(FloraCodex.GROUP)
+	var codex := get_tree().get_first_node_in_group(SpeciesCodex.GROUP)
 	if codex != null:
 		for id: StringName in shot.known_species:
 			codex.call(&"discover", id)
@@ -398,7 +398,8 @@ func _inspect(cell: Vector2i) -> void:
 	ctx.player = _player
 	ctx.tile_interaction = tic
 	ctx.pathfinder = _pathfinder
-	ctx.flora_codex = get_tree().get_first_node_in_group(FloraCodex.GROUP)
+	ctx.codex = get_tree().get_first_node_in_group(SpeciesCodex.GROUP)
+	ctx.opens_journal = false
 	var action := ActionInspect.new()
 	if action.species_at(ctx) == &"":
 		push_warning("CinematicDirector: nothing to inspect on %s." % cell)

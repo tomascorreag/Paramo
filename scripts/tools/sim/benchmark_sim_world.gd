@@ -149,15 +149,16 @@ func _run() -> void:
 	var dryness: float = 0.5
 	var water_total: float = 0.0
 	var burn_sink: float = 0.0
+	var fire := FireProfile.new()
 	var game_day_delta: float = 0.25 / 240.0
 	for _tick in TICKS_PER_RUN:
 		dryness = climate.dryness_step(
 				dryness, 0.75, 0.3, game_day_delta, 0.35, 1.2)
 		water_total += water.gain_for(game_day_delta, 0.3, 2.0, 30.0)
 		for c in SYNTHETIC_BURNING_CELLS:
-			var intensity := FireDynamics.intensity(5.0, 0.6, 0.9)
-			burn_sink += FireDynamics.fuel_consumed(intensity, 0.25)
-			burn_sink += FireDynamics.spread_probability(intensity, 0.25, 1.0)
+			var intensity := FireDynamics.intensity(fire, 5.0, 0.6, 0.9)
+			burn_sink += FireDynamics.fuel_consumed(fire, intensity, 0.25)
+			burn_sink += FireDynamics.spread_probability(fire, intensity, 0.25, 1.0)
 	var ticks_ms: float = (Time.get_ticks_usec() - t1) / 1000.0
 
 	# --- report --------------------------------------------------------------

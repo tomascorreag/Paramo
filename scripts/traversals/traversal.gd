@@ -124,6 +124,7 @@ func _paint_plan(plan: Array[Dictionary]) -> bool:
 func _erase_painted(placer: StructurePlacer) -> void:
 	for p in _painted:
 		placer.erase(p["cell"], p["altitude"])
+		SpawnFlash.drop(placer.layer_for(int(p["altitude"])), p["cell"])
 	_painted.clear()
 
 

@@ -47,6 +47,12 @@ func is_displaceable(_by_building: bool = false) -> bool:
 	return false
 
 
+## The cells this has an effect on, outlined while its menu is open (CellOutline).
+## Empty = nothing to show.
+func area_cells() -> Array[Vector2i]:
+	return []
+
+
 ## Something the player builds. It clears any plant off the cells it claims.
 func is_built() -> bool:
 	return false

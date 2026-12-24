@@ -33,6 +33,10 @@ signal resource_changed(id: StringName, value: float, delta: float)
 ## conditions (e.g. water collapse) can listen here instead of polling.
 signal resource_depleted(id: StringName)
 
+## The two currencies, by id.
+const WATER: StringName = &"water"
+const TOKENS: StringName = &"tokens"
+
 # id -> current amount
 var _amounts: Dictionary = {}
 # id -> { source -> cumulative_added } (spends recorded as negative under source)

@@ -10,8 +10,8 @@ extends TextureRect
 ## bitacora printed its herbarium sheets in there and they came out as 64x72
 ## blocks. A photograph needs more pixels than its logical rect: this node
 ## floats over BookArt (like JournalTooltip and the fore-edge tabs), so the
-## window rasterises it at its own resolution, with a 256x288 texture and
-## LINEAR filtering — 1:1 physical pixels at the 4x upscale.
+## window rasterises it at its own resolution, with a 192x192 texture and
+## LINEAR filtering — a texel per physical pixel at the 4x upscale.
 ##
 ## But a flat picture over a warped page floats off it near the spine, so the
 ## shader bends this rect with page_warp's own arithmetic, on the page's own
@@ -19,8 +19,8 @@ extends TextureRect
 ## rect is padded by the warp amplitude so the displaced picture never leaves
 ## it.
 ##
-## Two of these per plate: the photograph (LINEAR filter — a 216x216 texture
-## through a 54x54 rect) and, on top of it, the polaroid frame (NEAREST — it is
+## Two of these per plate: the photograph (LINEAR filter — a 192x192 texture
+## through a 44x44 rect) and, on top of it, the polaroid frame (NEAREST — it is
 ## 68x79 pixel art drawn at 1:1). The plate places both from its own geometry
 ## and shows them while it is itself visible. Nothing is drawn by this node's
 ## own `_draw`: a CanvasItem's material covers everything the item draws, and
@@ -37,6 +37,8 @@ var _page: PageWarp = null
 var _content: Control = null
 ## The photograph's rect in the page's CONTENT space (what the plate reports).
 var _photo: Rect2i = Rect2i()
+# Where it lies on the page, before `pose`.
+var _flat_at: Vector2 = Vector2.ZERO
 
 
 func _init(filter: CanvasItem.TextureFilter = CanvasItem.TEXTURE_FILTER_LINEAR) -> void:
@@ -59,6 +61,25 @@ func place(page: PageWarp, content: Control, photo: Rect2i) -> void:
 	_refresh()
 
 
+## Print only `part` of the texture, in fractions of it.
+func print_part(part: Rect2) -> void:
+	(material as ShaderMaterial).set_shader_parameter(&"region",
+			Vector4(part.position.x, part.position.y, part.size.x, part.size.y))
+
+
+## Draw only the outline of what it would draw, in `color`.
+func print_flat(color: Color) -> void:
+	(material as ShaderMaterial).set_shader_parameter(&"flat_color", color)
+
+
+## Taken off the page: turned and grown about `pivot` (in the parent's space) and moved.
+func pose(pivot: Vector2, angle: float, grown: float, by: Vector2) -> void:
+	pivot_offset = pivot - _flat_at
+	rotation = angle
+	scale = Vector2.ONE * grown
+	position = _flat_at + by
+
+
 ## The photograph's rect in this node's parent's (BookArt's) space, unpadded.
 func photo_rect_in_book() -> Rect2i:
 	if _page == null or _content == null:
@@ -74,7 +95,8 @@ func _refresh() -> void:
 	# Where this rect sits in BOOK space: the page's origin plus the content's
 	# inset plus the photo, grown by the padding.
 	var book := photo_rect_in_book()
-	position = Vector2(book.position - Vector2i(PAD_X_PX, PAD_Y_PX))
+	_flat_at = Vector2(book.position - Vector2i(PAD_X_PX, PAD_Y_PX))
+	position = _flat_at
 	size = Vector2(book.size + 2 * Vector2i(PAD_X_PX, PAD_Y_PX))
 	# ...and in the page TEXTURE's texel space, which is what the warp
 	# arithmetic runs in: the content is inset by content.position inside the

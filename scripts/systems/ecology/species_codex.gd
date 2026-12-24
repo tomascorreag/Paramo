@@ -1,4 +1,4 @@
-class_name FloraCodex
+class_name SpeciesCodex
 extends Node
 
 ## Which species the player has IDENTIFIED this run, by walking up to a plant and
@@ -19,7 +19,7 @@ extends Node
 ## therefore cannot be sown. Restoration follows the survey, which is also how a
 ## field crew works.
 ##
-## Scene-scoped (gameplay_base.tscn, group "flora_codex"), exactly like
+## Scene-scoped (gameplay_base.tscn, group "species_codex"), exactly like
 ## UnlockState and for the same reason: run state that must die with the scene.
 ## The journal opening never reloads the scene, so discoveries survive it; a run
 ## restart reloads it. The season_started(0) clear covers a restart that reuses
@@ -29,7 +29,7 @@ extends Node
 ## "no discovery system", and every consumer treats that as everything known —
 ## the same null-means-unrestricted rule ActionContext.unlocks follows.
 
-const GROUP: StringName = &"flora_codex"
+const GROUP: StringName = &"species_codex"
 
 ## One species just became known. Not emitted for a re-inspection of something
 ## already recorded — the journal has nothing to redraw for that.
@@ -39,6 +39,11 @@ signal discovered(species: StringName)
 # AUTHORED order regardless (its cell sizes are index-aligned), but a reader that
 # wants "what did I find, in what order" has it without a second structure.
 var _known: Dictionary[StringName, bool] = {}
+# Species id → its annotated camera-trap pictures (CameraTrap.captures' entries), the first
+# found first. Kept here and not on the trap, whose card overflows and goes with the trap.
+var _pictures: Dictionary[StringName, Array] = {}
+# The photographs this run has put on screen, the first first: what the photo credits list.
+var _shown: Dictionary[PhotoData, bool] = {}
 
 
 func _ready() -> void:
@@ -60,6 +65,31 @@ func discover(species: StringName) -> bool:
 	return true
 
 
+## The player annotated a camera-trap picture of `species`: its polaroid is theirs for the run.
+func keep_picture(species: StringName, capture: Dictionary) -> void:
+	if not _pictures.has(species):
+		_pictures[species] = [] as Array[Dictionary]
+	_pictures[species].append(capture)
+
+
+## The pictures kept of `species`, the first found first. The list itself: do not change it.
+func pictures_of(species: StringName) -> Array[Dictionary]:
+	return _pictures.get(species, [] as Array[Dictionary])
+
+
+## `photo` is on screen, in the journal or on a trap's monitor.
+func photo_shown(photo: PhotoData) -> void:
+	if photo != null:
+		_shown[photo] = true
+
+
+## Every photograph shown this run, the first shown first.
+func photos_shown() -> Array[PhotoData]:
+	var out: Array[PhotoData] = []
+	out.assign(_shown.keys())
+	return out
+
+
 ## Every known species, in discovery order.
 func known_ids() -> PackedStringArray:
 	var out := PackedStringArray()
@@ -71,3 +101,5 @@ func known_ids() -> PackedStringArray:
 func _on_season_started(index: int, _profile: SeasonProfile) -> void:
 	if index == 0:
 		_known.clear()
+		_pictures.clear()
+		_shown.clear()

@@ -64,10 +64,13 @@ const SCATTER_Y_HIGH: int = 3
 # LIGHT_BUDGET bounds the lights. Charged per-instance via _extras_charged.
 const EXTRA_FLAME_BUDGET: int = 40
 
+# The simulation's numbers, for the one the look has to agree with (the ember band).
+const _FIRE: FireProfile = preload("res://resources/fire/fire_profile.tres")
+
 # --- Burn-down + smoulder tail -----------------------------------------------
 # The fire loses its hot stages as the cell exhausts its FUEL: heat_ceiling ramps
 # from 1.0 down to BURNOUT_HEAT_CEILING as fuel_frac enters the ember band
-# (FireDynamics.EMBER_FUEL_FRAC), so it visibly runs down through the palette
+# (FireProfile.ember_fuel_fraction), so it visibly runs down through the palette
 # (white drops out first, then yellow) instead of burning white-hot until the
 # instant it dies. See _burnout_t.
 const BURNOUT_HEAT_CEILING: float = 0.55
@@ -578,10 +581,10 @@ func _push_flame_state() -> void:
 			col.set_heat_ceiling(ceiling)
 
 
-# 0 while fuel is plentiful, ramping to 1 as the last EMBER_FUEL_FRAC of fuel
+# 0 while fuel is plentiful, ramping to 1 as the last ember_fuel_fraction of fuel
 # burns — so the fire cools as it runs out of grass, not on a fixed timer.
 func _burnout_t() -> float:
-	return 1.0 - smoothstep(0.0, FireDynamics.EMBER_FUEL_FRAC, _fuel_frac)
+	return 1.0 - smoothstep(0.0, _FIRE.ember_fuel_fraction, _fuel_frac)
 
 
 ## The cell finished burning. Instead of dying instantly, keep the column alive

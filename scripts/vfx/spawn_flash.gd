@@ -58,6 +58,8 @@ const PHOTO_GLOW: float = 0.525
 ## outlasts its surroundings, which is what points at it.
 const PHOTO_HOLD: float = 0.375
 const PHOTO_SETTLE: float = 0.75
+## From the click to the plant looking like itself again.
+const PHOTO_TOTAL: float = PHOTO_DELAY + PHOTO_HOLD + PHOTO_SETTLE
 ## Light and whiteness on an already known species; a first sighting is 1.
 const PHOTO_KNOWN: float = 1.0 / 3.0
 ## Shutter volume, linear: first sighting, and already known.
@@ -196,6 +198,19 @@ static func flash_layer_cells(entries: Array[Dictionary], near_cell: Vector2i) -
 		if stale != null:
 			stale.rebuild())
 	return nodes
+
+
+## The tile on `cell` of `layer` was taken down: a flash still holding it must not
+## paint it back. Hidden, not freed: the first node of a run carries the tween that
+## gives every other cell its tile.
+static func drop(layer: TileMapLayer, cell: Vector2i) -> void:
+	if layer == null:
+		return
+	for child: Node in layer.get_children():
+		var flash := child as SpawnFlash
+		if flash != null and flash._cell == cell:
+			flash._restored = true
+			flash.hide()
 
 
 var _layer: TileMapLayer

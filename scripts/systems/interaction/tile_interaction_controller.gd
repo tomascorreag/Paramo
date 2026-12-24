@@ -93,13 +93,13 @@ static func _all_actions() -> Array[TileAction]:
 	const TRASH: Texture2D = preload("res://assets/sprites/UX/icons/trash.tres")
 	var out: Array[TileAction] = [ActionInspect.new()]
 	for plant: PlantObjectData in ObjectRegistry.sowable():
-		out.append(ActionPlantSpecies.new(plant.id, plant.sow_icon))
+		out.append(ActionPlantSpecies.new(plant.id, plant.icon))
 	out.append_array([
 		ActionRemove.new(&"remove_frailejon", Frailejon,
 				preload("res://assets/sprites/UX/icons/trowel.tres")),
-		ActionBuildTraversal.new(&"bridge", preload("res://assets/sprites/UX/icons/bridge.tres")),
-		ActionBuildTraversal.new(&"ladder", preload("res://assets/sprites/UX/icons/ladder.tres")),
-		ActionBuildTraversal.new(&"fence", preload("res://assets/sprites/UX/icons/fence.tres"), true),
+		ActionBuildTraversal.new(&"bridge"),
+		ActionBuildTraversal.new(&"ladder"),
+		ActionBuildTraversal.new(&"fence", true),
 		ActionBuildCameraTrap.new(),
 		ActionViewCameraTrap.new(),
 		ActionRemove.new(&"remove_bridge", Bridge, TRASH),
@@ -144,9 +144,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# on purpose: stopping a walk is part of the movement the FTUE has already
 	# taught by then. Not consumed, for the same reason as click-to-move.
 	# INSPECT opens the same menu earlier with only the magnifier in it (below).
+	# A fire can start on day one, so dousing is never withheld.
 	var build_allowed := TutorialGate.allows(TutorialGate.Action.BUILD)
-	if not build_allowed and not TutorialGate.allows(TutorialGate.Action.INSPECT):
-		return
+	var inspect_allowed := TutorialGate.allows(TutorialGate.Action.INSPECT)
 
 	# Resolve the cell under the cursor with the general interaction rule: the
 	# topmost cell that is walkable OR has an available action — so water /
@@ -159,11 +159,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	var ctx := _build_context(cell)
 	var actions := _registry.available_for(ctx)
 	if not build_allowed:
-		var inspect_only: Array[TileAction] = []
+		var taught: Array[TileAction] = []
 		for a in actions:
-			if a.id == &"inspect":
-				inspect_only.append(a)
-		actions = inspect_only
+			if a is ActionExtinguishFire or (inspect_allowed and a is ActionInspect):
+				taught.append(a)
+		actions = taught
+		if actions.is_empty() and not inspect_allowed:
+			return
 	if actions.is_empty():
 		# Resolved a tile (e.g. one you can move to) but no action applies —
 		# flash so the player knows the click registered.
@@ -235,7 +237,7 @@ func _build_context(cell: Vector2i) -> ActionContext:
 	ctx.traversal = traversal_placement_controller
 	ctx.pathfinder = pathfinder
 	ctx.unlocks = _unlocks_node()
-	ctx.flora_codex = _flora_codex_node()
+	ctx.codex = _species_codex_node()
 	# Cached BFS from the player's cell — lets is_offerable answer "can the player
 	# reach a cell to act from?" without a per-action flood fill.
 	ctx.reachable = pathfinder.reachable_from(player.current_cell)
@@ -253,14 +255,14 @@ func _unlocks_node() -> UnlockState:
 	return _unlocks
 
 
-# The scene's FloraCodex, on the same lazy group lookup and the same null rule:
+# The scene's SpeciesCodex, on the same lazy group lookup and the same null rule:
 # a scene without one has no discovery system, and ActionInspect treats every
 # species as already known there.
-var _codex: FloraCodex = null
+var _codex: SpeciesCodex = null
 
-func _flora_codex_node() -> FloraCodex:
+func _species_codex_node() -> SpeciesCodex:
 	if _codex == null or not is_instance_valid(_codex):
-		_codex = get_tree().get_first_node_in_group(FloraCodex.GROUP) as FloraCodex
+		_codex = get_tree().get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
 	return _codex
 
 
@@ -319,6 +321,9 @@ func _show_action_menu(screen_pos: Vector2, items: Array[Dictionary]) -> void:
 	_menu.open(screen_pos, items)
 	if _ux_overlay:
 		_ux_overlay.lock_at(_pending_cell)
+		var occupant := pathfinder.grid().occupant_at(_pending_cell)
+		if occupant != null:
+			_ux_overlay.show_area(occupant.area_cells())
 
 
 func _close_menu() -> void:

@@ -40,10 +40,14 @@ var pathfinder: Pathfinder
 # unlocked and free" — bare test scenes don't carry the token economy.
 var unlocks: UnlockState = null
 
-# The scene's FloraCodex ("flora_codex" group), or null. Null means "no discovery
+# The scene's SpeciesCodex ("species_codex" group), or null. Null means "no discovery
 # system", i.e. everything already known — same rule as `unlocks`. Injected
 # rather than looked up because a TileAction is a RefCounted with no tree.
-var flora_codex: FloraCodex = null
+var codex: SpeciesCodex = null
+
+# Whether a first identification raises the journal on the species' page. Off for
+# the cinematic director, whose shots open the book on their own beat.
+var opens_journal: bool = true
 
 
 ## What stands on the cell, or null.

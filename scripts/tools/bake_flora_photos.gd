@@ -9,9 +9,10 @@ extends SceneTree
 # size the journal's bitacora page prints them at, and writes them as PNGs
 # under assets/sprites/flora/photos/. The page prints them AS PHOTOGRAPHS —
 # a polaroid stuck into the notebook — over the book at window resolution
-# (JournalPhotoFloat), so the bake keeps the SOURCE resolution: 256x256, the
-# size of the JPGs, which is at least one texture pixel per physical pixel of
-# the polaroid's 48x48 logical window up to the 5x upscale (240 px). The JPGs
+# (JournalPhotoFloat), so the bake is 192x192: over one texture pixel per
+# physical pixel of the polaroid's 44x44 logical window at 4x (1080p, 176 px). A
+# larger window stretches it, which was weighed against the download
+# (dev-notes/web-engine.md, "Photographs"; the JPGs are 256). The JPGs
 # themselves are reference material and are excluded from the export.
 #
 # Two pictures per species: `<id>.png` is the herbarium sheet
@@ -24,7 +25,7 @@ extends SceneTree
 # sheet as the second picture — the central half of the sheet at twice the
 # magnification — so both polaroids are always on the page.
 #
-# The PNGs import LOSSY (compress/mode=1, see the .import beside each): they
+# The PNGs import LOSSY (compress/mode=1, quality 0.6, see the .import beside each): they
 # are photographs, not pixel art, and eight lossless 256x288 PNGs would add
 # ~0.8 MB to a 1.5 MB pck. A NEW species' PNG gets the project's lossless
 # default — copy an existing .import beside it.
@@ -45,10 +46,10 @@ extends SceneTree
 #
 # Usage:
 #   godot --headless --script res://scripts/tools/bake_flora_photos.gd
-#   godot --headless --script res://scripts/tools/bake_flora_photos.gd -- --size 256x256
+#   godot --headless --script res://scripts/tools/bake_flora_photos.gd -- --size 224x224
 #
 # Args:
-#   --size <WxH>   print size (default 256x256)
+#   --size <WxH>   print size (default 192x192)
 #   --in  <dir>    source directory (default res://assets/photos/flora)
 #   --out <dir>    output directory (default res://assets/sprites/flora/photos)
 #
@@ -64,7 +65,7 @@ const DETAIL_FRACTION: float = 0.5
 
 
 func _initialize() -> void:
-	var size := _parse_size(ToolArgs.value("--size", "256x256"))
+	var size := _parse_size(ToolArgs.value("--size", "192x192"))
 	var in_dir: String = ToolArgs.value("--in", DEFAULT_IN)
 	var out_dir: String = ToolArgs.value("--out", DEFAULT_OUT)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
@@ -160,5 +161,5 @@ static func _crop_to_aspect(img: Image, size: Vector2i) -> void:
 static func _parse_size(s: String) -> Vector2i:
 	var parts := s.to_lower().split("x")
 	if parts.size() != 2:
-		return Vector2i(256, 256)
+		return Vector2i(192, 192)
 	return Vector2i(maxi(1, int(parts[0])), maxi(1, int(parts[1])))

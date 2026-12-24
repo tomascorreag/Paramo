@@ -182,7 +182,7 @@ func _activity_sweep(spawner: Node, live: Array) -> void:
 					flips += 1
 					if a.cell_seen(a.current_cell, view):
 						flips_seen += 1
-						if a.species.appearance == AnimalSpeciesData.Appearance.OFF_SCREEN \
+						if a.species.appearance == AnimalData.Appearance.OFF_SCREEN \
 								or absf(a.modulate.a - alpha[k]) > 0.05:
 							_pops += 1
 				alpha[k] = a.modulate.a

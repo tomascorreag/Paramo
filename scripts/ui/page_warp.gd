@@ -146,6 +146,21 @@ func _refresh() -> void:
 	queue_redraw()
 
 
+## Rows the bend moves what is printed at `at` (in the page texture's texels): page_warp's
+## own arithmetic, for something that is laid over the page flat.
+func offset_at(at: Vector2) -> float:
+	var sub := sub_viewport()
+	var flat := content()
+	if sub == null or flat == null or curve_top == null or curve_bottom == null:
+		return 0.0
+	var u: float = at.x / float(sub.size.x)
+	var half: float = flat.size.y * 0.5
+	var w: float = clampf((flat.position.y + half - at.y) / half, -1.0, 1.0)
+	var curve: Curve = curve_top if w > 0.0 else curve_bottom
+	return roundf(curve.sample(1.0 - u if flip_x else u) * absf(w)
+			* (amplitude_top_px if w > 0.0 else amplitude_bottom_px))
+
+
 ## Hands this page's bend to `mat`. The page's own material and every
 ## JournalPhotoFloat laid over it take it from here, so a photograph cannot bend
 ## differently from the paper under it.

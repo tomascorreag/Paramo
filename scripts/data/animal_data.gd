@@ -1,8 +1,8 @@
-class_name AnimalSpeciesData
+class_name AnimalData
 extends Resource
 
 # ============================================================================
-# AnimalSpeciesData
+# AnimalData
 # ============================================================================
 #
 # One animal species: how many live on a mountain, where on it, and how one
@@ -19,9 +19,8 @@ extends Resource
 
 ## Stable id, the key in EcosystemProfile.fauna_scale.
 @export var id: StringName = &""
-@export var scientific_name: String = ""
-## Common name, as a translation key.
-@export var name_key: StringName = &""
+## Names, field notes and photographs, printed by the bitácora.
+@export var species: SpeciesData
 @export var scene: PackedScene
 
 ## How an animal comes and goes while the player is watching. Out of view, both
@@ -90,11 +89,31 @@ enum Appearance { FADE, OFF_SCREEN }
 ## How far a flight goes, in walk cost.
 @export var flee_radius: float = 6.0
 
+@export_group("Bitacora")
+## Body length, shortest and longest adult, in cm.
+@export var length_cm: Vector2i = Vector2i.ZERO
+## The scene's own MotionSheet, and which of its frames the page prints in a row.
+@export var sheet: MotionSheet
+@export var page_frames: PackedInt32Array = PackedInt32Array()
+
 @export_group("Camera trap")
 ## Real camera-trap photographs of this species, shown for the pictures a
 ## CameraTrap takes of it. Empty = a camera ignores the species. Adding one:
 ## scripts/tools/bake_trap_photos.gd.
 @export var trap_photos: Array[TrapPhotoData] = []
+
+
+## The page's row of poses, cut from the sheet.
+func page_figures() -> Array[Texture2D]:
+	var out: Array[Texture2D] = []
+	if sheet == null:
+		return out
+	for frame: int in page_frames:
+		var tex := AtlasTexture.new()
+		tex.atlas = sheet.texture
+		tex.region = sheet.regions[frame]
+		out.append(tex)
+	return out
 
 
 ## Habitat suitability in [0, 1+bonus] of a ground cell, before shelter.

@@ -64,11 +64,11 @@ static func plants() -> Array[PlantObjectData]:
 ## The species the player can buy and sow. Which of them a given mountain sells is
 ## EcosystemProfile.plantable.
 static func sowable() -> Array[PlantObjectData]:
-	return plants().filter(func(p: PlantObjectData) -> bool: return p.sow_icon != null)
+	return plants().filter(func(p: PlantObjectData) -> bool: return p.icon != null)
 
 
 ## Whether `kind` is one of the frailejones (genus Espeletia). Read off the
 ## data, not a list of ids, so a fourth species joins by being registered.
 static func is_espeletia(kind: StringName) -> bool:
 	var plant := plant_for(kind)
-	return plant != null and plant.scientific_name.begins_with("Espeletia ")
+	return plant != null and plant.species.scientific_name.begins_with("Espeletia ")

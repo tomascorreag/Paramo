@@ -202,6 +202,9 @@ func rebuild() -> void:
 		return
 
 	_grid = TileGrid.new()
+	# A new grid counts its versions from 0 again, so it can land on the number the
+	# old one was cached at; the edges would then be served from before the build.
+	_edge_grid_version = -1
 	_grid.build(tile_map_layers, bounds_clip)
 
 	# Re-apply traversal edges that survived the rebuild (ladders, etc.).

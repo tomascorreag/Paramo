@@ -28,7 +28,7 @@ func test_every_mountain_sells_only_sowable_species() -> void:
 	assert_gt(sowable.size(), 0)
 	for profile: EcosystemProfile in ObjectPainter._PROFILES:
 		for id: StringName in profile.plantable:
-			assert_has(sowable, id, "%s sells %s, which has no sow_icon" % [profile.id, id])
+			assert_has(sowable, id, "%s sells %s, which has no icon" % [profile.id, id])
 
 
 func test_the_shop_and_the_wheel_offer_the_same_species() -> void:
@@ -44,3 +44,28 @@ func test_the_shop_and_the_wheel_offer_the_same_species() -> void:
 	var flora := journal.get_node("%KnownFlora") as JournalKnownSet
 	assert_eq(Array(flora.entry_ids), sowable.map(func(id: StringName) -> String: return String(id)))
 	assert_eq(flora.textures.size(), sowable.size())
+
+
+func test_every_id_an_ecosystem_or_an_animal_names_exists() -> void:
+	# A missing id means "does not live here", so a mistyped one is silent: the species is
+	# simply never seen.
+	var animals: Array[StringName] = []
+	for animal: AnimalData in AnimalRegistry.ALL:
+		animals.append(animal.id)
+		for id: StringName in animal.shelter_kinds:
+			assert_has(ObjectRegistry.kinds(), id, "%s shelters by %s" % [animal.id, id])
+	var grown := {}
+	for profile: EcosystemProfile in ObjectPainter._PROFILES:
+		for id: StringName in profile.density_scale:
+			assert_has(ObjectRegistry.kinds(), id, "%s grows %s" % [profile.id, id])
+			grown[id] = true
+		for id: StringName in profile.plantable:
+			assert_has(profile.density_scale, id, "%s sells %s but does not grow it" % [profile.id, id])
+		for id: StringName in profile.fauna_scale:
+			assert_has(animals, id, "%s is home to %s" % [profile.id, id])
+	for file: String in DirAccess.get_files_at("res://resources/fauna"):
+		var data := load("res://resources/fauna/" + file) as AnimalData if file.ends_with(".tres") else null
+		if data != null:
+			assert_true(AnimalRegistry.ALL.has(data), "%s is not in AnimalRegistry.ALL" % file)
+	for plant: PlantObjectData in ObjectRegistry.plants():
+		assert_has(grown, plant.id, "%s grows on no mountain" % plant.id)

@@ -2,8 +2,9 @@ class_name UnlockState
 extends Node
 
 ## Which placeable types (bridge, ladder, fence, frailejon) the player has bought
-## this run, and the prices. Everything not in `starts_unlocked` starts LOCKED: a per-type price (see
-## `unlock_costs`) unlocks it for the rest of the run (bought in the journal's
+## this run. The prices are on the items (ItemData.unlock_price). Everything starts
+## LOCKED except a structure whose StructureData says `starts_unlocked`; the item's
+## price unlocks it for the rest of the run (bought in the journal's
 ## shop pages, which print each entry's own price), and every
 ## placement is then charged BY THE TILE — 1 token per cell the thing spans,
 ## charged at commit by the placement controllers and refunded if the build
@@ -32,10 +33,10 @@ extends Node
 ## "everything unlocked and free", so existing action tests stay green.
 
 const GROUP: StringName = &"unlocks"
-const TOKENS: StringName = &"tokens"
-const WATER: StringName = &"water"
 
-## One-time price per type, cheapest verb first. The ladder is the entry-level
+## Price for a type ItemRegistry does not know, so an unregistered one is never free.
+##
+## The registered prices run cheapest verb first. The ladder is the entry-level
 ## move (one cell, fixes one wall), the bridge spans, and the fence is the
 ## crowd-control tool a player only wants once they understand visitors — so the
 ## price ladder doubles as a soft ordering of the verbs.
@@ -45,26 +46,10 @@ const WATER: StringName = &"water"
 ## altitude step, a bridge a gap): at the run's opening balance it has to be
 ## affordable, or a player whose starting cell has no wall nearby cannot build
 ## anything at all.
-##
-## Structures only. A plant's price is on its own resource
-## (PlantObjectData.unlock_price); an entry here overrides it.
-@export var unlock_costs: Dictionary[StringName, float] = {
-	&"ladder": 10.0,
-	&"bridge": 20.0,
-	&"fence": 30.0,
-	&"camera_trap": 30.0,
-}
-
-## Price for a type with no `unlock_costs` entry. A new placeable is priced by
-## being listed above; this is what it costs until someone does.
 @export var unlock_cost: float = 20.0
-## Types owned from the first frame of a run; placing one still costs. Set on
-## the scene's node, so tests and the balance sim, which build a bare
-## UnlockState, start with everything locked.
-@export var starts_unlocked: Array[StringName] = []
 ## Tokens per TILE a placement spans. The only placement rate there is.
 @export var placement_cost_per_tile: float = 1.0
-## Water per TILE, charged only for plants.
+## Water per TILE, charged only for items that cost water (plants).
 @export var placement_water_cost_per_tile: float = 1.0
 
 signal unlock_changed(type: StringName)
@@ -102,19 +87,17 @@ func is_available(type: StringName) -> bool:
 	return pw == null or pw.ecosystem == null or pw.ecosystem.can_plant(type)
 
 
-## What `type` costs to unlock. The fallback covers anything unpriced.
+## What `type` costs to unlock. The fallback covers anything unregistered.
 func unlock_cost_for(type: StringName) -> float:
-	if unlock_costs.has(type):
-		return unlock_costs[type]
-	var plant := ObjectRegistry.plant_for(type)
-	return plant.unlock_price if plant != null else unlock_cost
+	var item := ItemRegistry.item_for(type)
+	return item.unlock_price if item != null else unlock_cost
 
 
 ## Prices differ per type, so this asks about ONE of them. The no-argument form
 ## answers for the fallback price, which is only meaningful to a caller that has
 ## no type in hand.
 func can_afford_unlock(type: StringName = &"") -> bool:
-	return ResourceLedger.has(TOKENS, unlock_cost_for(type))
+	return ResourceLedger.has(ResourceLedger.TOKENS, unlock_cost_for(type))
 
 
 ## "Could the player pay for `count` tiles of `type` right now?" — both
@@ -124,13 +107,14 @@ func can_afford_unlock(type: StringName = &"") -> bool:
 func can_afford_placement(type: StringName = &"", count: int = 1) -> bool:
 	if count <= 0:
 		return true
-	return ResourceLedger.has(TOKENS, placement_cost_per_tile * count) \
-			and ResourceLedger.has(WATER, water_cost(type, count))
+	return ResourceLedger.has(ResourceLedger.TOKENS, placement_cost_per_tile * count) \
+			and ResourceLedger.has(ResourceLedger.WATER, water_cost(type, count))
 
 
 ## Water due for `count` tiles of `type`; 0 for everything not planted.
 func water_cost(type: StringName, count: int = 1) -> float:
-	if count <= 0 or ObjectRegistry.plant_for(type) == null:
+	var item := ItemRegistry.item_for(type)
+	if count <= 0 or item == null or not item.costs_water():
 		return 0.0
 	return placement_water_cost_per_tile * count
 
@@ -140,7 +124,7 @@ func water_cost(type: StringName, count: int = 1) -> float:
 func try_unlock(type: StringName) -> bool:
 	if is_unlocked(type) or not is_available(type):
 		return false
-	if not ResourceLedger.try_spend(TOKENS, unlock_cost_for(type),
+	if not ResourceLedger.try_spend(ResourceLedger.TOKENS, unlock_cost_for(type),
 			StringName("unlock_" + String(type))):
 		return false
 	_unlocked[type] = true
@@ -172,14 +156,14 @@ func try_pay_placements(type: StringName, count: int) -> bool:
 		return true
 	var tokens_due: float = placement_cost_per_tile * count
 	var water_due: float = water_cost(type, count)
-	if not ResourceLedger.has(TOKENS, tokens_due) \
-			or not ResourceLedger.has(WATER, water_due):
+	if not ResourceLedger.has(ResourceLedger.TOKENS, tokens_due) \
+			or not ResourceLedger.has(ResourceLedger.WATER, water_due):
 		return false
 	var source := StringName("place_" + String(type))
-	if not ResourceLedger.try_spend(TOKENS, tokens_due, source):
+	if not ResourceLedger.try_spend(ResourceLedger.TOKENS, tokens_due, source):
 		return false
-	if water_due > 0.0 and not ResourceLedger.try_spend(WATER, water_due, source):
-		ResourceLedger.add(TOKENS, tokens_due, source)
+	if water_due > 0.0 and not ResourceLedger.try_spend(ResourceLedger.WATER, water_due, source):
+		ResourceLedger.add(ResourceLedger.TOKENS, tokens_due, source)
 		return false
 	placement_paid.emit(type, count)
 	return true
@@ -195,10 +179,11 @@ func max_affordable_tiles(want: int, type: StringName = &"") -> int:
 	var budget: int = want
 	if placement_cost_per_tile > 0.0:
 		budget = mini(budget, int(floorf(
-				ResourceLedger.get_amount(TOKENS) / placement_cost_per_tile)))
-	if ObjectRegistry.plant_for(type) != null and placement_water_cost_per_tile > 0.0:
+				ResourceLedger.get_amount(ResourceLedger.TOKENS) / placement_cost_per_tile)))
+	var water_per_tile: float = water_cost(type)
+	if water_per_tile > 0.0:
 		budget = mini(budget, int(floorf(
-				ResourceLedger.get_amount(WATER) / placement_water_cost_per_tile)))
+				ResourceLedger.get_amount(ResourceLedger.WATER) / water_per_tile)))
 	return clampi(budget, 0, want)
 
 
@@ -214,10 +199,10 @@ func refund_placements(type: StringName, count: int) -> void:
 	if count <= 0:
 		return
 	var source := StringName("place_" + String(type))
-	ResourceLedger.add(TOKENS, placement_cost_per_tile * count, source)
+	ResourceLedger.add(ResourceLedger.TOKENS, placement_cost_per_tile * count, source)
 	var water_due: float = water_cost(type, count)
 	if water_due > 0.0:
-		ResourceLedger.add(WATER, water_due, source)
+		ResourceLedger.add(ResourceLedger.WATER, water_due, source)
 
 
 func _on_season_started(index: int, _profile: SeasonProfile) -> void:
@@ -228,5 +213,6 @@ func _on_season_started(index: int, _profile: SeasonProfile) -> void:
 # No unlock_changed: nothing was bought, and the FTUE's shop step listens to it.
 func _reset() -> void:
 	_unlocked.clear()
-	for type in starts_unlocked:
-		_unlocked[type] = true
+	for structure: StructureData in ItemRegistry.STRUCTURES:
+		if structure.starts_unlocked:
+			_unlocked[structure.id] = true

@@ -209,3 +209,91 @@ func test_a_contained_fire_never_spreads() -> void:
 			assert_eq(_manager._burning.size(), 1, "a contained fire lit its neighbour")
 		else:
 			assert_gt(_manager.stats_spread_ignitions, 0, "the same fire uncontained must spread")
+
+
+# --- The rules over painted ground ----------------------------------------------
+
+## Grass at `cell` on real terrain art, so FireManager can burn it. A `rise` makes it a slope.
+func _put_grass(cell: Vector2i, altitude: int = 0, rise: Vector2i = Vector2i.ZERO) -> void:
+	if _layer.tile_set == null:
+		_layer.tile_set = load("res://resources/tiles/base_tileset.tres")
+	_manager._grid = _grid
+	_manager.spawn_vfx = false
+	var top: int = altitude if rise == Vector2i.ZERO else altitude + 1
+	_grid._test_put(cell, CellData.make_walkable(_layer, &"FLAT", rise, altitude, top))
+	_layer.set_cell(cell, TileSlots.SOURCE_GRASS, _grass_tile())
+
+
+func _grass_tile() -> Vector2i:
+	return (_layer.tile_set.get_source(TileSlots.SOURCE_GRASS) as TileSetAtlasSource).get_tile_id(1)
+
+
+func test_fire_spreads_along_a_terrace_and_never_up_down_or_onto_a_slope() -> void:
+	var here := Vector2i(3, 3)
+	var level := here + Vector2i(1, 0)
+	var above := here + Vector2i(-1, 0)
+	var below := here + Vector2i(0, 1)
+	var slope := here + Vector2i(0, -1)
+	_put_grass(here, 2)
+	_put_grass(level, 2)
+	_put_grass(above, 4)
+	_put_grass(below, 0)
+	_put_grass(slope, 2, Vector2i(0, -1))
+	var fire := Grids.burn(_layer, _grass_tile(), 1000.0, 1000.0)
+	fire.age = 1000.0
+	_manager._burning[here] = fire
+	for _step in 400:
+		_manager._advance_burns(0.25, 0.0, 0.25)
+	assert_ne(_layer.get_cell_source_id(level), TileSlots.SOURCE_GRASS, "control: the level neighbour burnt")
+	var spared: Dictionary[String, Vector2i] = {"above": above, "below": below, "on the slope": slope}
+	for where in spared:
+		assert_eq(_layer.get_cell_source_id(spared[where]), TileSlots.SOURCE_GRASS,
+				"the grass %s must not catch" % where)
+
+
+func test_a_fire_on_a_slope_does_not_spread() -> void:
+	var here := Vector2i(3, 3)
+	_put_grass(here, 2, Vector2i(0, -1))
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		_put_grass(here + d, 2)
+	var fire := Grids.burn(_layer, _grass_tile(), 1000.0, 1000.0)
+	fire.age = 1000.0
+	_manager._burning[here] = fire
+	for _step in 400:
+		_manager._advance_burns(0.25, 0.0, 0.25)
+	assert_eq(_manager.stats_spread_ignitions, 0)
+
+
+# Against the real ClimateController, which FireManager finds by group and method name.
+func test_a_dry_climate_lights_fires_and_a_soaked_one_does_not() -> void:
+	for x in 10:
+		for y in 10:
+			_put_grass(Vector2i(x, y))
+	_manager._time_manager = null   # noon, any day
+	_manager.profile = _manager.profile.duplicate()
+	_manager.profile.ignition_rate_per_sample = 0.05
+	_manager.rng.seed = 7
+	var climate := ClimateController.new()
+	add_child_autofree(climate)
+	climate.ignition_mult_at_zero = 0.0
+	climate.ignition_mult_at_one = 1.0
+
+	climate.dryness = 0.0
+	for _roll in 200:
+		_manager._roll_ignitions()
+	assert_eq(_manager.stats_ignitions, 0, "a multiplier of 0 lights nothing")
+
+	climate.dryness = 1.0
+	for _roll in 200:
+		_manager._roll_ignitions()
+	assert_gt(_manager.stats_ignitions, 0, "the same rolls in a dry one do")
+
+
+func test_dousing_a_fire_puts_the_same_grass_back() -> void:
+	var cell := Vector2i(3, 3)
+	_put_grass(cell)
+	assert_true(_manager.ignite(cell))
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_DIRT, "control: dirt under the flames")
+	assert_true(_manager.extinguish(cell))
+	assert_eq(_layer.get_cell_source_id(cell), TileSlots.SOURCE_GRASS)
+	assert_eq(_layer.get_cell_atlas_coords(cell), _grass_tile(), "the tile it was, not just any grass")

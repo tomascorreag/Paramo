@@ -8,7 +8,7 @@ extends TileAction
 
 func _init() -> void:
 	id = &"build_camera_trap"
-	icon = preload("res://assets/sprites/UX/icons/camera_trap.tres")
+	icon = ItemRegistry.structure_for(CameraTrap.KIND).icon
 	group = &"build"
 	unlock_id = CameraTrap.KIND
 

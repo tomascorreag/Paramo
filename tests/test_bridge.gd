@@ -242,3 +242,30 @@ func test_find_candidates_skips_directions_with_occupied_endpoint() -> void:
 	var found := Bridge.find_candidates(Vector2i(0, 0), grid, 20, blocked)
 	assert_false(found.has(Vector2i(0, -3)))
 	assert_true(found.has(Vector2i(3, 0)))
+
+
+# ===========================================================================
+# Ground between the banks
+# ===========================================================================
+
+func _over(middle: CellData) -> int:
+	Grids.put_flat(grid, Vector2i(0, 0), 4)
+	Grids.put_flat(grid, Vector2i(0, 3), 4)
+	grid._test_put(Vector2i(0, 1), middle)
+	return Bridge.validate(Vector2i(0, 0), Vector2i(0, 3), grid)
+
+
+func _flat(altitude: int) -> CellData:
+	return CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, altitude, altitude)
+
+
+func test_a_deck_needs_the_ground_under_it_to_stay_under_it() -> void:
+	# The deck is one half-step over the banks.
+	assert_eq(_over(_flat(0)), Bridge.Result.OK)
+	assert_eq(_over(_flat(4)), Bridge.Result.OK, "level with the banks")
+	assert_eq(_over(_flat(6)), Bridge.Result.TERRAIN_IN_THE_WAY, "a hill tops the deck")
+
+
+func test_a_ramp_reaching_the_deck_is_in_the_way() -> void:
+	var ramp := CellData.make_walkable(null, &"HALF_STAIR_NE", Vector2i(0, -1), 4, 5)
+	assert_eq(_over(ramp), Bridge.Result.TERRAIN_IN_THE_WAY)

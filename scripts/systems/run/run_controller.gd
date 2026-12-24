@@ -27,7 +27,7 @@ extends Node
 @export var day_night_controller: DayNightSceneController
 
 @export_group("Debug")
-## Master switch for the dev keys. Turn off for player-facing builds.
+## Master switch for the dev keys. They never answer in a release export.
 @export var debug_controls: bool = true
 ## time_scale applied while fast-forward is toggled on.
 @export var fast_forward_scale: float = 60.0
@@ -37,6 +37,7 @@ var _normal_time_scale: float = 1.0
 
 
 func _ready() -> void:
+	debug_controls = debug_controls and OS.is_debug_build()
 	SeasonManager.season_started.connect(_on_season_started)
 	SeasonManager.run_completed.connect(_on_run_completed)
 

@@ -140,10 +140,13 @@ func test_pause_menu_buttons_fit_their_text_in_every_locale() -> void:
 	# the tight one: it is anchored to a 48px width, not sized to its content.
 	var pause: CanvasLayer = PAUSE_SCENE.instantiate()
 	add_child_autofree(pause)
+	pause.show()  # a hidden container lays nothing out
 
 	var buttons: Array[Button] = []
 	for path: String in ["Center/Panel/Margin/Stack/Confirm/ConfirmRow/YesBtn",
 			"Center/Panel/Margin/Stack/Confirm/ConfirmRow/CancelBtn",
+			"Center/Panel/Margin/Stack/Main/Info/Row/RestartBtn",
+			"Center/Panel/Margin/Stack/Main/Info/Row/AboutBtn",
 			"Center/Panel/ResumeBtn"]:
 		var btn := pause.get_node(path) as Button
 		assert_not_null(btn, path)
@@ -151,6 +154,7 @@ func test_pause_menu_buttons_fit_their_text_in_every_locale() -> void:
 
 	for locale: String in ["en_GB", "es_CO"]:
 		TranslationServer.set_locale(locale)
+		await get_tree().process_frame
 		for btn: Button in buttons:
 			var text := tr(btn.text)
 			assert_ne(text, btn.text, "%s has no %s translation" % [btn.text, locale])
@@ -250,7 +254,7 @@ func test_about_button_opens_the_about_view() -> void:
 	var about := _about_view(pause)
 	assert_false(about.visible, "the about view starts hidden")
 
-	(pause.get_node("Center/Panel/Margin/Stack/Main/Info/AboutBtn") as Button).pressed.emit()
+	(pause.get_node("%AboutBtn") as Button).pressed.emit()
 	assert_true(about.visible, "pressing about must show it")
 	assert_false((pause.get_node("Center/Panel/Margin/Stack/Main") as VBoxContainer).visible,
 		"and hide the settings column")
@@ -282,7 +286,7 @@ func test_about_view_fits_the_panel() -> void:
 	# outside the frame with no error. The panel holds the TALLEST view.
 	var pause: CanvasLayer = PAUSE_SCENE.instantiate()
 	add_child_autofree(pause)
-	(pause.get_node("Center/Panel/Margin/Stack/Main/Info/AboutBtn") as Button).pressed.emit()
+	(pause.get_node("%AboutBtn") as Button).pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -307,7 +311,7 @@ func test_about_rows_fit_their_text_in_every_locale() -> void:
 	var available: float = panel.custom_minimum_size.x 		- margin.get_theme_constant(&"margin_left") 		- margin.get_theme_constant(&"margin_right")
 
 	var rows: Array[Control] = []
-	for name: String in ["Author", "SourceBtn", "LicenceBtn", "NoticesBtn", "Url"]:
+	for name: String in ["Author", "SourceBtn", "LicenceBtn", "CreditsBtn", "NoticesBtn", "Url"]:
 		var row := pause.get_node(ABOUT_PATH + "/" + name) as Control
 		assert_not_null(row, name)
 		rows.append(row)
@@ -329,6 +333,202 @@ func test_about_rows_fit_their_text_in_every_locale() -> void:
 			assert_lte(w + padding, available,
 				"%s: '%s' needs %.0fpx (+%.0f padding) in a %.0fpx row"
 					% [locale, text, w, padding, available])
+
+
+# --- The photo credits --------------------------------------------------------
+
+const CREDITS_PATH: String = "Center/Panel/Margin/Stack/Credits"
+
+
+func test_credits_are_a_page_of_about() -> void:
+	var pause: CanvasLayer = PAUSE_SCENE.instantiate()
+	add_child_autofree(pause)
+	pause.call(&"open")
+	(pause.get_node("%AboutBtn") as Button).pressed.emit()
+	(pause.get_node(ABOUT_PATH + "/CreditsBtn") as Button).pressed.emit()
+	var credits := pause.get_node(CREDITS_PATH) as Control
+	assert_true(credits.visible)
+	assert_false(_about_view(pause).visible)
+	assert_eq((pause.get_node("Center/Panel/Margin/Stack/Title") as Label).text, "UI_CREDITS")
+	(pause.get_node("Center/Panel/BackBtn") as Button).pressed.emit()
+	assert_true(_about_view(pause).visible, "back is one step, to about")
+	pause.call(&"_set_view", PauseMenu.View.CREDITS)
+	var esc := InputEventAction.new()
+	esc.action = &"pause"
+	esc.pressed = true
+	pause.call(&"_unhandled_input", esc)
+	assert_true(_about_view(pause).visible, "and so is Esc")
+	pause.call(&"close")
+
+
+func _every_photo() -> Array[PhotoData]:
+	var photos: Array[PhotoData] = []
+	for animal: AnimalData in AnimalRegistry.ALL:
+		photos.append(animal.species.field)
+		photos.append_array(animal.trap_photos)
+	for object: WorldObjectData in ObjectRegistry.ALL:
+		if object is PlantObjectData:
+			var species := (object as PlantObjectData).species
+			photos.append_array([species.sheet, species.field])
+	return photos
+
+
+func _credit_rows(list: PhotoCreditList) -> Array[PhotoCreditList.Row]:
+	return list._rows.filter(func(r: PhotoCreditList.Row) -> bool: return r.visible)
+
+
+func _open_credits(shown: Array[PhotoData]) -> CanvasLayer:
+	var codex := SpeciesCodex.new()
+	add_child_autofree(codex)
+	for photo: PhotoData in shown:
+		codex.photo_shown(photo)
+	var pause: CanvasLayer = PAUSE_SCENE.instantiate()
+	add_child_autofree(pause)
+	pause.visible = true
+	pause.call(&"_set_view", PauseMenu.View.CREDITS)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return pause
+
+
+## CC BY 4.0 section 3(a)(1): the author, the licence and its address, and where the original
+## is. The page lists what the run has shown, so the notices must name the rest.
+func test_every_photograph_has_a_whole_credit() -> void:
+	var notices := FileAccess.get_file_as_string("res://THIRD-PARTY-NOTICES.md")
+	for photo: PhotoData in _every_photo():
+		assert_not_null(photo.texture, "%s does not load" % photo.file)
+		assert_not_null(photo.credit, photo.file)
+		if photo.credit == null:
+			continue
+		assert_ne(photo.credit.author, "", photo.file)
+		assert_ne(photo.credit.source, "", photo.file)
+		assert_string_starts_with(photo.credit.source_url, "http")
+		assert_string_starts_with(photo.credit.licence_url(), "https://creativecommons.org/")
+		if not photo.credit.licence.begins_with("CC0"):
+			for owed: String in [photo.credit.author, photo.credit.source_url, photo.credit.licence_url()]:
+				assert_string_contains(notices, owed)
+
+
+## A new PNG gets the project's lossless default and whatever size it was baked at, and each one
+## is a download: this is what keeps hundreds of them affordable.
+func test_the_photographs_ship_small() -> void:
+	for photo: PhotoData in _every_photo():
+		var import := ConfigFile.new()
+		assert_eq(import.load(photo.file + ".import"), OK, photo.file)
+		assert_eq(import.get_value("params", "compress/mode"), 1, "%s is not lossy" % photo.file)
+		assert_lte(float(import.get_value("params", "compress/lossy_quality")), 0.6, photo.file)
+		assert_lte(photo.texture.get_width(), 384 if photo is TrapPhotoData else 192, photo.file)
+
+
+func test_the_photographs_are_not_loaded_with_their_species() -> void:
+	for photo: PhotoData in _every_photo():
+		for dep: String in ResourceLoader.get_dependencies(photo.resource_path.get_slice("::", 0)):
+			assert_false("/photos/" in dep, "%s pulls in %s" % [photo.resource_path, dep])
+
+
+func test_credits_list_what_the_run_has_shown_the_last_first() -> void:
+	var photos := _every_photo()
+	var shown: Array[PhotoData] = [photos[1], photos[-1], photos[1]]
+	var pause := await _open_credits(shown)
+	var rows := _credit_rows(pause.get_node("%CreditList") as PhotoCreditList)
+	assert_eq(rows.size(), 2, "each once, and none that was not shown")
+	for k in 2:
+		var photo: PhotoData = [photos[-1], photos[1]][k]
+		assert_same(rows[k]._cut.atlas, photo.texture)
+		assert_eq(rows[k]._author.text, photo.credit.author)
+		assert_eq(rows[k]._source.uri, photo.credit.source_url)
+		assert_eq(rows[k]._licence.uri, photo.credit.licence_url())
+	assert_true((pause.get_node("%Changes") as Label).visible, "and that they were changed")
+	assert_false((pause.get_node("%NoPhotos") as Label).visible)
+	pause.call(&"_go_up")
+	assert_eq(_credit_rows(pause.get_node("%CreditList") as PhotoCreditList).size(), 0)
+	assert_null(rows[0]._cut.atlas, "a closed page holds no picture")
+
+
+func test_a_credits_preview_is_a_square_with_the_animal_in_it() -> void:
+	for photo: PhotoData in _every_photo():
+		var part := PhotoCreditList.preview_of(photo)
+		var whole: Vector2 = photo.texture.get_size()
+		assert_almost_eq(part.size.x, part.size.y, 0.01, photo.file)
+		assert_true(Rect2(Vector2.ZERO, whole).grow(0.01).encloses(part), photo.file)
+		var trap := photo as TrapPhotoData
+		if trap != null:
+			assert_true(part.grow(0.01).encloses(Rect2(trap.subject.position * whole, trap.subject.size * whole)), photo.file)
+
+
+func test_credits_with_nothing_shown_say_so() -> void:
+	var pause := await _open_credits([])
+	assert_true((pause.get_node("%NoPhotos") as Label).visible)
+	assert_false((pause.get_node("%CreditList") as Control).visible)
+	assert_false((pause.get_node("%Changes") as Control).visible)
+
+
+func test_a_thousand_credits_take_the_rows_of_a_few() -> void:
+	var some := _every_photo()
+	var photos: Array[PhotoData] = []
+	for i in 1000:
+		var photo := PhotoData.new()
+		photo.file = some[i % some.size()].file
+		photo.credit = PhotoCredit.new()
+		photo.credit.author = "nº %d" % i
+		photos.append(photo)
+	var list := PhotoCreditList.new()
+	add_child_autofree(list)
+	list.size = Vector2(160, 94)
+	await get_tree().process_frame
+	list.show_photos(photos)
+	await get_tree().process_frame
+	assert_lte(list._rows.size(), 4)
+	var nodes: int = list.find_children("*", "", true, false).size()
+	for to: int in [0, 1, 35, 36, 37, 500, 17000, 400, 99999]:
+		list.scroll_vertical = to
+		var top: int = list.scroll_vertical
+		var seen: Array = []
+		for row: PhotoCreditList.Row in _credit_rows(list):
+			assert_eq(row.position.y, float(row.index * PhotoCreditList.ROW))
+			assert_eq(row._author.text, "nº %d" % row.index)
+			seen.append(row.index)
+		for y: int in range(top, mini(top + 94, 1000 * PhotoCreditList.ROW)):
+			if not seen.has(y / PhotoCreditList.ROW):
+				fail_test("scrolled to %d, nothing is at %d" % [top, y])
+				return
+	assert_eq(list.scroll_vertical, 1000 * PhotoCreditList.ROW - 94, "down to the last one")
+	assert_eq(list.find_children("*", "", true, false).size(), nodes)
+
+
+func test_credits_fit_the_panel_in_every_locale() -> void:
+	var pause := await _open_credits(_every_photo())
+	var panel := pause.get_node("Center/Panel") as Panel
+	var margin := pause.get_node("Center/Panel/Margin") as MarginContainer
+	var stack := pause.get_node("Center/Panel/Margin/Stack") as VBoxContainer
+	var list := pause.get_node("%CreditList") as PhotoCreditList
+	var none := pause.get_node("%NoPhotos") as Label
+	var room := Vector2(
+		panel.custom_minimum_size.x - margin.get_theme_constant(&"margin_left") - margin.get_theme_constant(&"margin_right"),
+		panel.custom_minimum_size.y - margin.get_theme_constant(&"margin_top") - margin.get_theme_constant(&"margin_bottom"))
+	for locale: String in ["en_GB", "es_CO"]:
+		TranslationServer.set_locale(locale)
+		for empty: bool in [false, true]:
+			list.visible = not empty
+			none.visible = empty
+			(pause.get_node("%Changes") as Label).visible = not empty
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var needs := stack.get_combined_minimum_size()
+			assert_lte(needs.x, room.x, "%s: too wide" % locale)
+			assert_lte(needs.y, room.y, "%s: too tall" % locale)
+			assert_eq(stack.size.x, room.x)
+	list.visible = true
+	# Every photographer's name and links in the row they have.
+	for i in _every_photo().size():
+		list.scroll_vertical = i * PhotoCreditList.ROW
+		await get_tree().process_frame
+		for row: PhotoCreditList.Row in _credit_rows(list):
+			var who: String = row._author.text
+			assert_lte(row._author.get_line_count(), 2, who)
+			var text := row._author.get_parent() as Control
+			assert_lte(text.get_combined_minimum_size().y, float(PhotoCreditList.ROW), who)
+			assert_lte(text.get_combined_minimum_size().x, row.size.x - text.position.x, who)
 
 
 func test_author_line_translates_its_preposition_and_keeps_the_name() -> void:

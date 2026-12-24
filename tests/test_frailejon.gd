@@ -165,23 +165,26 @@ func test_exactly_the_authored_species_sway() -> void:
 	])
 
 
-func test_every_swaying_material_is_registered_for_the_day_wind_curve() -> void:
-	# DayNightSceneController drives wind_intensity on the materials in its
-	# wind_materials array. A sway material missing from it ignores the day's
-	# wind entirely while the ground gusts — which is how this shipped first.
-	var scene: PackedScene = load("res://scenes/templates/gameplay_base.tscn")
-	var state: SceneState = scene.get_state()
-	var registered: Array = []
+func test_the_day_wind_drives_the_ground_and_every_swaying_plant() -> void:
+	# A sway material the controller misses ignores the day's wind entirely while the
+	# ground gusts, which is how this shipped first.
+	var state: SceneState = (load("res://scenes/templates/gameplay_base.tscn") as PackedScene) \
+			.get_state()
+	var ground: Array = []
 	for i in state.get_node_count():
 		for j in state.get_node_property_count(i):
-			if state.get_node_property_name(i, j) == &"wind_materials":
-				registered = state.get_node_property_value(i, j)
-	assert_gt(registered.size(), 0, "gameplay_base must set wind_materials")
-	for kind in ObjectRegistry.kinds():
-		var d := ObjectRegistry.plant_for(kind)
-		if d != null and d.wind_material != null:
-			assert_true(registered.has(d.wind_material),
-				"%s's sway material is not in wind_materials" % d.id)
+			if state.get_node_property_name(i, j) == &"ground_wind_materials":
+				ground = state.get_node_property_value(i, j)
+	assert_eq(ground.size(), 3, "gameplay_base must set ground_wind_materials")
+	var controller := DayNightSceneController.new()
+	controller.ground_wind_materials.assign(ground)
+	add_child_autofree(controller)
+	for mat: ShaderMaterial in ground:
+		assert_true(controller.wind_materials.has(mat), "%s ignores the wind" % mat.resource_path)
+	for d: PlantObjectData in ObjectRegistry.plants():
+		if d.wind_material != null:
+			assert_true(controller.wind_materials.has(d.wind_material), "%s ignores the wind" % d.id)
+	assert_eq(controller.ground_wind_materials.size(), 3, "the authored list is left alone")
 
 
 func test_burning_takes_the_sway_and_dousing_gives_it_back() -> void:

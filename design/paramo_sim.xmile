@@ -307,7 +307,7 @@
         <units>dmnl</units>
         <doc>DERIVED (fire_constants.py, 20000 fires): chance a fire lights one given grass neighbour over its life, as a function of rain spread multiplier x spread rate (the code multiplies them: FireDynamics.spread_probability, fire_manager.gd:495). Integrates FireDynamics' ramp, ember tail, per-fire max intensity and fuel jitter at the 0.25 s spread tick. Rain -, spread rate +.</doc>
       </aux>
-      <aux name="spread_rate"><eqn>0.35</eqn><units>1/seconds</units><doc>CODE: FireDynamics.SPREAD_RATE. Lever for proposal 1D (fewer, smaller outbreaks: lower this, raise base_ignition_p).</doc></aux>
+      <aux name="spread_rate"><eqn>0.35</eqn><units>1/seconds</units><doc>CODE: FireProfile.spread_rate. Lever for proposal 1D (fewer, smaller outbreaks: lower this, raise base_ignition_p).</doc></aux>
       <aux name="spread_rate_table_basis"><eqn>0.35</eqn><units>1/seconds</units><doc>The SPREAD_RATE p_neighbour_catches was integrated at. Not a lever.</doc></aux>
       <aux name="dryness_spread_factor">
         <eqn>MAX(0, 1 + dryness_spread_slope * (Dryness - dryness_spread_pivot))</eqn>
@@ -648,19 +648,19 @@
       <aux name="rain_water_per_day_at_full"><eqn>30</eqn><units>water/days</units><doc>CODE: water_cycle.gd:52.</doc></aux>
       <aux name="ignition_mult_at_zero"><eqn>0.3</eqn><units>dmnl</units><doc>CODE: climate_controller.gd:38.</doc></aux>
       <aux name="ignition_mult_at_one"><eqn>2.0</eqn><units>dmnl</units><doc>CODE: climate_controller.gd:40.</doc></aux>
-      <aux name="base_ignition_p"><eqn>0.01</eqn><units>dmnl</units><doc>CODE: BASE_IGNITION_RATE_PER_SAMPLE, fire_manager.gd:37.</doc></aux>
+      <aux name="base_ignition_p"><eqn>0.01</eqn><units>dmnl</units><doc>CODE: FireProfile.ignition_rate_per_sample.</doc></aux>
       <aux name="k_ignition_samples"><eqn>4</eqn><units>dmnl</units><doc>CODE: fire_manager.gd:38.</doc></aux>
       <aux name="ignition_tick_seconds"><eqn>0.25</eqn><units>seconds</units><doc>CODE: fire_manager.gd:39.</doc></aux>
-      <aux name="day_sigma"><eqn>0.18</eqn><units>dmnl</units><doc>CODE: DAY_SIGMA, fire_manager.gd:61.</doc></aux>
+      <aux name="day_sigma"><eqn>0.18</eqn><units>dmnl</units><doc>CODE: FireProfile.day_sigma.</doc></aux>
       <aux name="max_concurrent_burning"><eqn>64</eqn><units>cells</units><doc>CODE: gates spontaneous ignition only; spread bypasses it.</doc></aux>
-      <aux name="first_ignition_day"><eqn>1</eqn><units>days</units><doc>CODE: fire_manager.gd:83.</doc></aux>
+      <aux name="first_ignition_day"><eqn>1</eqn><units>days</units><doc>CODE: FireProfile.first_ignition_day.</doc></aux>
       <aux name="kindling_seconds"><eqn>1</eqn><units>seconds</units><doc>PROPOSAL 1A: how long a spontaneous fire smoulders before it can spread. The code today has no window; 1 s is the model's time step and the shortest window it can hold (a shorter one made Euler overshoot and invent fires: +9% ignitions).</doc></aux>
       <aux name="flaming_seconds"><eqn>16</eqn><units>seconds</units><doc>FIT 2026-12-01 (see dev-notes/sim-model.md): mean time in the spreading stage. An isolated fire in open fuel would need 7.55 s (fire_constants.py, Euler-Lotka at R = 1.44); on the grid a front grows slower than that, and this, crowding, locality and the fuel exponent trade off against each other in the fit.</doc></aux>
       <aux name="mean_inverse_rate_multiplier"><eqn>1.0771</eqn><units>dmnl</units><doc>DERIVED: E[1 / m] for the per-cell regrowth multiplier m uniform in 1 +/- 0.45 (regrowth_manager.gd:140): ln(1.45 / 0.55) / 0.9.</doc></aux>
       <aux name="burn_seconds"><eqn>21.05</eqn><units>seconds</units><doc>DERIVED (fire_constants.py): mean life of a fire with no rain or douse, from FireDynamics (ramp 3 s, burn 0.11 fuel/s at intensity, ember tail, max intensity U[0.25,1], fuel 1 +/- 0.35). Re-derive after touching FireDynamics.</doc></aux>
-      <aux name="rain_spread_zero_at"><eqn>0.2</eqn><units>dmnl</units><doc>CODE: RAIN_SPREAD_ZERO_AT, fire_manager.gd:88.</doc></aux>
-      <aux name="rain_extinguish_threshold"><eqn>0.33</eqn><units>dmnl</units><doc>CODE: RAIN_EXTINGUISH_THRESHOLD, fire_manager.gd:90.</doc></aux>
-      <aux name="rain_extinguish_per_second"><eqn>0.8</eqn><units>1/seconds</units><doc>CODE: RAIN_EXTINGUISH_RATE_PER_SECOND, fire_manager.gd:93.</doc></aux>
+      <aux name="rain_spread_zero_at"><eqn>0.2</eqn><units>dmnl</units><doc>CODE: FireProfile.rain_spread_zero_at.</doc></aux>
+      <aux name="rain_extinguish_threshold"><eqn>0.33</eqn><units>dmnl</units><doc>CODE: FireProfile.rain_extinguish_threshold.</doc></aux>
+      <aux name="rain_extinguish_per_second"><eqn>0.8</eqn><units>1/seconds</units><doc>CODE: FireProfile.rain_extinguish_per_second.</doc></aux>
       <aux name="water_per_douse"><eqn>1</eqn><units>water/cells</units><doc>CODE: WATER_PER_CELL, action_extinguish_fire.gd:31.</doc></aux>
       <aux name="base_recovery_per_day"><eqn>0.15</eqn><units>1/days</units><doc>CODE: regrowth_manager.gd:135.</doc></aux>
       <aux name="rain_recovery_bonus"><eqn>0.5</eqn><units>1/days</units><doc>CODE: regrowth_manager.gd:137.</doc></aux>

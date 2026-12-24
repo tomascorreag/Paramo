@@ -1,2 +1,9 @@
-file,species,license,credit,record_url,locality,date,crop_x,crop_y,crop_w,crop_h,white_point,gamma
-conejo_trap_0.jpg,Sylvilagus andinus,CC BY 4.0,Nicolás Baresch Uribe (nbareschu) with Fundación Guayacanal,https://www.inaturalist.org/observations/145843278,"Cundinamarca, CO",2021-11-02,520,540,720,405,0.72,0.75
+out,file,species,license,credit,record_url,locality,date,crop_x,crop_y,crop_w,crop_h,size,white_point,gamma
+conejo_trap_0,conejo_trap_0.jpg,Sylvilagus andinus,CC BY 4.0,Nicolás Baresch Uribe (nbareschu) with Fundación Guayacanal,https://www.inaturalist.org/observations/145843278,"Cundinamarca, CO",2021-11-02,520,540,720,405,384,0.72,0.75
+conejo_field,conejo_trap_0.jpg,Sylvilagus andinus,CC BY 4.0,Nicolás Baresch Uribe (nbareschu) with Fundación Guayacanal,https://www.inaturalist.org/observations/145843278,"Cundinamarca, CO",2021-11-02,725,635,300,300,192,0.72,0.75
+conejo_trap_1,conejo_trap_1.png,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-04-10,30,0,448,252,384,1,1
+conejo_trap_2,conejo_trap_2.jpg,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-07-30,38,2,462,260,384,0.5,1.2
+conejo_trap_3,conejo_trap_3.jpg,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-07-27,38,2,462,260,384,1,1
+conejo_trap_4,conejo_trap_4.jpg,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-08-16,38,2,462,260,384,1,1
+conejo_trap_5,conejo_trap_5.jpg,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-08-09,38,2,462,260,384,1,1
+conejo_trap_6,conejo_trap_6.jpg,Sylvilagus brasiliensis,CC0 1.0,Fundación Wild Colombia,http://n2t.net/ark:/63614/w12013434,"Reserva Siete Montañas, CO",2026-08-10,38,2,462,260,384,1,1

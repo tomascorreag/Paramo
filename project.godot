@@ -240,6 +240,7 @@ rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+textures/webp_compression/compression_method=6
 environment/defaults/default_clear_color=Color(0.0784314, 0.137255, 0.227451, 1)
 
 [shader_globals]

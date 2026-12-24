@@ -29,8 +29,6 @@ const RADIUS: int = 1
 ## Water spent per burning cell doused. Priced per cell rather than per click so
 ## the cost tracks the size of the fire, not the number of right-clicks.
 const WATER_PER_CELL: float = 1.0
-
-const WATER: StringName = &"water"
 const SPEND_SOURCE: StringName = &"extinguish_fire"
 
 
@@ -53,7 +51,7 @@ func _applies(ctx: ActionContext) -> bool:
 ## price of the WHOLE footprint: partial douses are allowed, so one cell's worth
 ## of water is a usable action.
 func is_enabled(_ctx: ActionContext) -> bool:
-	return ResourceLedger.has(WATER, WATER_PER_CELL)
+	return ResourceLedger.has(ResourceLedger.WATER, WATER_PER_CELL)
 
 
 func execute(ctx: ActionContext) -> void:
@@ -61,7 +59,7 @@ func execute(ctx: ActionContext) -> void:
 	# loop needs no separate affordability check and can never half-charge for a
 	# cell it failed to douse.
 	for cell in _burning_cells_by_proximity(ctx.cell):
-		if not ResourceLedger.try_spend(WATER, WATER_PER_CELL, SPEND_SOURCE):
+		if not ResourceLedger.try_spend(ResourceLedger.WATER, WATER_PER_CELL, SPEND_SOURCE):
 			break
 		FireManager.extinguish(cell)
 

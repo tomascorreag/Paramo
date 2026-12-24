@@ -62,8 +62,8 @@ static func _atlas() -> Texture2D:
 
 
 ## Standalone stretchable FILLED rounded rect (the solid sprite). Caller sizes
-## and positions it — e.g. the pause-button bars, or a fill behind a frame where
-## a stylebox isn't convenient. Nearest filter, ignores mouse.
+## and positions it — e.g. the tutorial's skip-button sweep, or a fill behind a
+## frame where a stylebox isn't convenient. Nearest filter, ignores mouse.
 static func make_solid_ninepatch(tint: Color) -> NinePatchRect:
 	return _ninepatch(SOLID_REGION, SOLID_MARGIN, tint)
 

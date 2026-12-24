@@ -160,3 +160,21 @@ func test_a_rebuild_keeps_every_fence_and_the_way_it_faces() -> void:
 	for f in fences:
 		assert_eq(pf.grid().occupant_at(f.cell), f, "fence %s still blocks its cell" % f.cell)
 		assert_eq(f.kind(), TileSlots.FENCE_NW, "fence %s must not turn" % f.cell)
+
+
+func test_a_rebuild_never_answers_from_the_grid_before_it() -> void:
+	# A new grid counts its versions from the start, so it can land on the very number
+	# the edge cache was filled at.
+	var pf := _ground_row(3)
+	var layer := pf.tile_map_layers[0]
+	layer.erase_cell(Vector2i(1, 0))
+	pf.rebuild()
+	var gap_version: int = pf._grid.structure_version
+	layer.set_cell(Vector2i(1, 0), 0, Vector2i.ZERO)
+	pf.rebuild()
+	pf._grid.structure_version = gap_version
+	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(2, 0)).size(), 3)
+	layer.erase_cell(Vector2i(1, 0))
+	pf.rebuild()
+	assert_eq(pf._grid.structure_version, gap_version, "precondition: the numbers collide")
+	assert_eq(pf.find_path(Vector2i(0, 0), Vector2i(2, 0)).size(), 0)

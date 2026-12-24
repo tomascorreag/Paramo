@@ -4,7 +4,7 @@ extends GutTest
 # Fauna — habitat, abundance and home placement (FaunaSpawner's static plan)
 # ===========================================================================
 
-const CONEJO: AnimalSpeciesData = preload("res://resources/fauna/conejo.tres")
+const CONEJO: AnimalData = preload("res://resources/fauna/conejo.tres")
 const _W: int = 24
 const _H: int = 24
 
@@ -65,7 +65,7 @@ func test_count_follows_habitat_and_cap() -> void:
 	assert_almost_eq(expected, _W * _H / 100.0 * CONEJO.per_100_suitable_cells, 0.001)
 	# Rounded stochastically: floor or ceil, never anything else.
 	for s in 20:
-		var homes := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalSpeciesData], _rng(s))
+		var homes := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalData], _rng(s))
 		assert_between(homes.size(), mini(int(floor(expected)), CONEJO.max_per_map),
 				mini(int(ceil(expected)), CONEJO.max_per_map))
 
@@ -80,22 +80,22 @@ func test_cap_binds_on_a_huge_meadow() -> void:
 			c.altitude = 10
 			g.set_cell(x, y, c)
 	g.ecosystem = ObjectPainter.profile_by_id(&"chingaza")
-	var homes := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalSpeciesData], _rng(1))
+	var homes := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalData], _rng(1))
 	assert_eq(homes.size(), CONEJO.max_per_map)
 
 
 func test_no_rabbits_on_bare_rock_or_where_absent() -> void:
 	var rock := _grid(10, TerrainCell.Biome.ROCK)
-	assert_eq(FaunaSpawner.plan_homes(rock, [CONEJO] as Array[AnimalSpeciesData], _rng(1)).size(), 0)
+	assert_eq(FaunaSpawner.plan_homes(rock, [CONEJO] as Array[AnimalData], _rng(1)).size(), 0)
 	var g := _grid(10)
 	g.ecosystem = EcosystemProfile.new()
-	assert_eq(FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalSpeciesData], _rng(1)).size(), 0)
+	assert_eq(FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalData], _rng(1)).size(), 0)
 
 
 func test_homes_are_spaced_and_deterministic() -> void:
 	var g := _grid(10)
-	var a := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalSpeciesData], _rng(7))
-	var b := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalSpeciesData], _rng(7))
+	var a := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalData], _rng(7))
+	var b := FaunaSpawner.plan_homes(g, [CONEJO] as Array[AnimalData], _rng(7))
 	assert_eq(str(a), str(b))
 	for i in a.size():
 		for j in range(i + 1, a.size()):
@@ -183,9 +183,9 @@ func _mean(dry: bool, h0: float, h1: float) -> float:
 
 func test_hour_keys_interpolate_and_wrap_midnight() -> void:
 	var keys := PackedVector2Array([Vector2(2, 1.0), Vector2(14, 0.0), Vector2(22, 0.5)])
-	assert_almost_eq(AnimalSpeciesData.sample_hours(keys, 8.0), 0.5, 0.0001)
-	assert_almost_eq(AnimalSpeciesData.sample_hours(keys, 0.0), 0.75, 0.0001, "22h→2h wraps")
-	assert_almost_eq(AnimalSpeciesData.sample_hours(keys, 24.0 + 8.0), 0.5, 0.0001)
+	assert_almost_eq(AnimalData.sample_hours(keys, 8.0), 0.5, 0.0001)
+	assert_almost_eq(AnimalData.sample_hours(keys, 0.0), 0.75, 0.0001, "22h→2h wraps")
+	assert_almost_eq(AnimalData.sample_hours(keys, 24.0 + 8.0), 0.5, 0.0001)
 
 
 func test_conejo_is_nocturnal_in_both_seasons() -> void:
@@ -217,7 +217,7 @@ func _view_on(pf: Pathfinder, cell: Vector2i, half: Vector2) -> Rect2:
 
 
 func test_the_rabbit_fades() -> void:
-	assert_eq(CONEJO.appearance, AnimalSpeciesData.Appearance.FADE)
+	assert_eq(CONEJO.appearance, AnimalData.Appearance.FADE)
 
 
 func test_fading_animal_goes_home_and_fades_out_in_view() -> void:
@@ -274,7 +274,7 @@ func test_a_fade_out_can_turn_back() -> void:
 
 func test_abundance_scales_count_and_cap() -> void:
 	var g := _grid(10)
-	var list := [CONEJO] as Array[AnimalSpeciesData]
+	var list := [CONEJO] as Array[AnimalData]
 	var expected := _W * _H / 100.0 * CONEJO.per_100_suitable_cells * 5.0
 	assert_gt(expected, float(CONEJO.max_per_map), "past the unscaled cap")
 	assert_between(FaunaSpawner.plan_homes(g, list, _rng(3), 5.0).size(),
@@ -285,8 +285,8 @@ func test_abundance_scales_count_and_cap() -> void:
 
 func _off_screen_world(size: int) -> Array:
 	var w := _world(size)
-	var data := CONEJO.duplicate() as AnimalSpeciesData
-	data.appearance = AnimalSpeciesData.Appearance.OFF_SCREEN
+	var data := CONEJO.duplicate() as AnimalData
+	data.appearance = AnimalData.Appearance.OFF_SCREEN
 	(w[0] as Animal).species = data
 	return w
 

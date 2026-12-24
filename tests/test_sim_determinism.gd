@@ -102,3 +102,24 @@ func test_different_seeds_diverge() -> void:
 	var a: Dictionary = _runner.run_one(1, scenario, false)
 	var b: Dictionary = _runner.run_one(2, scenario, false)
 	assert_ne(a["run"], b["run"], "different seeds should produce different runs")
+
+
+func test_a_fire_override_lasts_one_run() -> void:
+	# Two knobs on one resource: the run gets a copy, and the shipped profile comes back.
+	var shipped: FireProfile = FireManager.profile
+	var fires: Dictionary = {}
+	for rate: float in [0.0, 0.05]:
+		var row: Dictionary = _runner.run_one(4242, {
+			"name": "fire_override",
+			"map": SimScenarios.MAP_LEGACY,
+			"balance": {
+				"SeasonManager": {"days_per_year": 4},
+				"FireManager": {"profile:ignition_rate_per_sample": rate,
+						"profile:first_ignition_day": 0},
+			},
+		})
+		fires[rate] = int(row["run"]["fires_ignited"])
+		assert_same(FireManager.profile, shipped)
+	assert_eq(fires[0.0], 0, "no ignition rate, no fires")
+	assert_gt(fires[0.05], 0)
+	assert_eq(shipped.first_ignition_day, 1, "the shared resource was never written to")

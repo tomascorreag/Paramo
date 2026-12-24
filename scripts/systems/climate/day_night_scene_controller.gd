@@ -34,7 +34,9 @@ const GROUP: StringName = WeatherModel.PUBLISHER_GROUP
 
 ## Future: assign a second profile and weight to blend/override for seasons or weather.
 @export_group("Wind")
-@export var wind_materials: Array[ShaderMaterial]
+## The ground's sway materials. The plants' are on their own data
+## (PlantObjectData.wind_material) and are collected in _ready.
+@export var ground_wind_materials: Array[ShaderMaterial]
 
 @export_group("Water")
 @export var water_materials: Array[ShaderMaterial]
@@ -42,6 +44,9 @@ const GROUP: StringName = WeatherModel.PUBLISHER_GROUP
 @export_group("Overlay")
 @export var overlay_profile: DayNightProfile
 @export var overlay_weight: float = 0.0
+
+## Everything the day's wind drives: the ground's materials and every registered plant's.
+var wind_materials: Array[ShaderMaterial] = []
 
 var _post_process_material: ShaderMaterial
 var _time_manager: _Clock
@@ -104,6 +109,10 @@ func set_rain_probability_scale(scale: float) -> void:
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	wind_materials = ground_wind_materials.duplicate()
+	for plant: PlantObjectData in ObjectRegistry.plants():
+		if plant.wind_material != null and not wind_materials.has(plant.wind_material):
+			wind_materials.append(plant.wind_material)
 
 	_time_manager = get_node_or_null("/root/TimeManager") as _Clock
 	if _time_manager == null:
@@ -180,7 +189,10 @@ func _on_scene_tree_changed(_n: Node) -> void:
 
 
 func _on_time_changed(t: float) -> void:
-	_apply_grading(t)
+	# A scene reload moves the clock while this node, out of the tree and not freed
+	# yet, still hears it.
+	if is_inside_tree():
+		_apply_grading(t)
 
 
 func _apply_grading(t: float) -> void:

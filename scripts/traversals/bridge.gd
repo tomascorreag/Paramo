@@ -30,6 +30,7 @@ enum Result {
 	TOO_LONG,
 	SAME_CELL,
 	OCCUPIED,
+	TERRAIN_IN_THE_WAY,
 }
 
 
@@ -195,8 +196,21 @@ static func validate(
 		for i in range(1, steps):  # interior cells only — endpoints are fine
 			if origin + dir * i == player_cell:
 				return Result.OCCUPIED
+	for i in range(1, steps):
+		if _buries_deck(grid.get_tile(origin + dir * i), oi.altitude_low + 1):
+			return Result.TERRAIN_IN_THE_WAY
 
 	return Result.OK
+
+
+# Whether the ground at a cell tops a deck laid at `deck` altitude. TileGrid keeps the
+# highest tile of a cell, so the walker would meet the hill and not the bridge.
+static func _buries_deck(ground: CellData, deck: int) -> bool:
+	if ground == null:
+		return false
+	if not ground.walkable or ground.rise_dir != Vector2i.ZERO:
+		return ground.altitude_high >= deck
+	return ground.altitude_high > deck
 
 
 ## Closest valid endpoint per cardinal direction. For each of the 4 cardinals,

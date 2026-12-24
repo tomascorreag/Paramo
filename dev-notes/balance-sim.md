@@ -60,6 +60,23 @@ Grass responds as before. The effects on fire (+9% and +8% on `legacy`) are smal
 than the noise here, so this neither confirms nor refutes them; 12 pairs are too few
 for a fire metric on this map.
 
+**Even 96 pairs can give a false fire result here.** Visitors took 23% longer per
+step in the sim than in the game until 2026-12-23 (`GridWalker` dropped leftover step time, see
+[visitors.md](visitors.md)). Fixing it moved ignitions -7.2 ± 3.4 on seeds 3000-3095
+and +7.3 ± 3.1 on seeds 4000-4191: t = -2.1 and +2.3, opposite signs. Confirm a fire
+effect near t = 2 on fresh seeds. Before and after the fix, means over all 288 pairs:
+
+| | before | after | difference (± se) |
+|---|---|---|---|
+| fires ignited | 50.2 | 52.7 | +2.5 ± 2.4 |
+| final grass fraction | 0.927 | 0.927 | +0.0001 ± 0.0011 |
+| lowest grass fraction | 0.896 | 0.892 | -0.0034 ± 0.0019 |
+| plants trampled | 87.2 | 88.3 | +1.1 ± 0.5 |
+| visitor tokens | 234.5 | 234.4 | -0.07 ± 0.08 |
+
+With fire off (48 pairs) the lowest grass fraction still falls, by 0.0012 ± 0.0004.
+Nothing here needs a retune.
+
 ## Notes that save re-discovery
 
 - Runs are seeded `seed0..seed0+runs-1`: shard sweeps across OS processes with

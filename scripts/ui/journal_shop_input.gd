@@ -49,8 +49,6 @@ extends Control
 ## The shop sections, in any order. Their entry_ids name what they sell.
 @export var sections: Array[JournalKnownSet] = []
 
-const TOKENS: StringName = &"tokens"
-
 var _unlocks: UnlockState = null
 ## The "left click to buy" tag, built on first use — a journal that is never
 ## hovered never makes one.
@@ -300,7 +298,7 @@ func _try_buy(section: JournalKnownSet, index: int) -> bool:
 
 
 func _on_resource_changed(id: StringName, _value: float, _delta: float) -> void:
-	if id == TOKENS:
+	if id == ResourceLedger.TOKENS:
 		_refresh_states()
 
 

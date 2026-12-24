@@ -62,6 +62,20 @@ func test_unlock_spends_twenty_exactly_once() -> void:
 	assert_eq(ResourceLedger.get_amount(TOKENS), 5.0)
 
 
+func test_a_camera_trap_is_in_the_wheel_only_once_bought() -> void:
+	var action := ActionBuildCameraTrap.new()
+	var ctx := _ctx_with_unlocks()
+	ctx.tile = CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0)
+	ctx.tile_interaction = autofree(TileInteractionController.new())
+	assert_false(action.is_offerable(ctx))
+
+	ResourceLedger.set_amount(TOKENS, 31.0)
+	assert_true(_unlocks.try_unlock(CameraTrap.KIND))
+	assert_eq(ResourceLedger.get_amount(TOKENS), 1.0, "30 to own it")
+	assert_true(action.is_offerable(ctx))
+	assert_true(action.is_enabled(ctx), "and 1 to stand it up")
+
+
 func test_unlock_refuses_when_broke() -> void:
 	ResourceLedger.set_amount(TOKENS, 19.0)
 	assert_false(_unlocks.try_unlock(&"bridge"))

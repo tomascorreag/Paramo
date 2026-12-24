@@ -146,6 +146,8 @@ interpolation belongs in both until Player is migrated.
 
 ## Entry, goals, routing
 
+- A fence built on the entry moves it, by the same rule, to the next open cell
+  (`VisitorSpawner._move_entry`); a plant there does not.
 - There is **no trailhead concept** and the playable area is a **disc**, so the
   entry point is derived: the southernmost cell of the landmass connected to the
   player's start, tie-broken toward the bounds' x-centre. Taking it from the
@@ -241,6 +243,14 @@ interpolation belongs in both until Player is migrated.
   the player's speed **by hand**, and mirrors the *shipped* one —
   `scenes/entities/player.tscn`'s 0.6 override, **not** `player.gd`'s 0.45 default.
   Move it when the override moves.
+- **Speed does not depend on the tick rate** (fixed 2026-12-23). `tick_movement`
+  spends its delta as a budget: what is left when a step or a pause ends goes to
+  the next one. It used to be dropped, along with the whole tick that began each
+  step, so 20 steps of 0.99 s took 20.3 s at 60 Hz, 21.3 at 15 and 25.0 at the
+  balance sim's 4 Hz. Now 19.8, 19.9 and 20.0. A subclass whose steps end on
+  something other than the timer overrides `_step_time_left` with `_step_done`
+  (`MotionSheetWalker`: animation frames). Arrival still fires on the tick after
+  the last step, because it rewinds the cycle the player counts footfalls off.
 - Being slower is not enough: the walk cycle ticks at a fixed `WALK_FPS` whatever
   a step costs, so a slow walker **glides**. `GridWalker.frame_hold_chance` rolls
   per animation tick whether to repeat the current frame, which is why the cycle

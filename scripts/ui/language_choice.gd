@@ -156,7 +156,7 @@ func handle_input(event: InputEvent) -> void:
 		return
 
 	var click := event as InputEventMouseButton
-	if click != null and click.pressed:
+	if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
 		var at: Vector2 = click.global_position
 		for i: int in range(_boxes.size()):
 			if _boxes[i].get_global_rect().has_point(at):
@@ -167,7 +167,7 @@ func handle_input(event: InputEvent) -> void:
 	if _boxes.is_empty():
 		return
 	if event.is_action_pressed(&"ui_left"):
-		_highlight = (maxi(_highlight, 0) - 1 + _boxes.size()) % _boxes.size()
+		_highlight = 0 if _highlight < 0 else posmod(_highlight - 1, _boxes.size())
 	elif event.is_action_pressed(&"ui_right"):
 		_highlight = (maxi(_highlight, 0) + 1) % _boxes.size()
 	elif event.is_action_pressed(&"ui_accept"):

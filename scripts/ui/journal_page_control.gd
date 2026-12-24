@@ -50,7 +50,10 @@ func handle_click(_local: Vector2) -> bool:
 
 
 func _rehover() -> void:
-	hover(get_local_mouse_position())
+	# Nothing on the page answers from under the album.
+	var j := journal()
+	var covered: bool = j != null and j.album != null and j.album.is_open()
+	hover(Vector2(-1000, -1000) if covered else get_local_mouse_position())
 
 
 func _input(event: InputEvent) -> void:

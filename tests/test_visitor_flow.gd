@@ -138,3 +138,16 @@ func test_appeal_falls_back_to_pristine_without_a_regrowth_node() -> void:
 	_appeal.remove_from_group(&"regrowth")
 	_flow._regrowth = null
 	assert_eq(_flow.appeal(), 1.0)
+
+
+func test_the_last_day_is_paid_after_the_run_has_ended() -> void:
+	# SeasonManager hears day_completed first and ends the run in it.
+	TimeManager.paused = false
+	_rain.intensity = 0.0
+	_flow._process(TimeManager.seconds_per_game_day / maxf(TimeManager.time_scale, 0.001))
+	SeasonManager.phase = SeasonManager.Phase.RUN_OVER
+	_flow._on_day_completed(24)
+	var per_day: float = _flow.base_visitors_per_day * _flow.tokens_per_visitor
+	assert_eq(ResourceLedger.get_amount(TOKENS), per_day)
+	_flow._on_day_completed(25)
+	assert_eq(ResourceLedger.get_amount(TOKENS), per_day, "once")

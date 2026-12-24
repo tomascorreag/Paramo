@@ -23,7 +23,7 @@ extends MotionSheetWalker
 
 enum State { IDLE, MOVING, FLEEING, HOMING, HIDING, HIDDEN }
 
-## Seconds a fade in or out takes (AnimalSpeciesData.Appearance.FADE).
+## Seconds a fade in or out takes (AnimalData.Appearance.FADE).
 const FADE_SECONDS: float = 0.5
 
 ## An animal that is out stays out until activity drops this far below its
@@ -36,7 +36,7 @@ const HIDE_SEARCH_RADIUS: float = 14.0
 ## Seconds before an animal that found no way off screen tries again.
 const HIDE_RETRY: float = 2.0
 
-var species: AnimalSpeciesData
+var species: AnimalData
 var home_cell: Vector2i = Vector2i.ZERO
 var state: int = State.IDLE
 
@@ -56,7 +56,7 @@ var _alpha: float = 1.0
 var _shadow_color: Color = Palette.with_alpha(Palette.at(0), 0.0)
 
 
-func setup(data: AnimalSpeciesData, pathfinder: Pathfinder, stream: RandomNumberGenerator,
+func setup(data: AnimalData, pathfinder: Pathfinder, stream: RandomNumberGenerator,
 		home: Vector2i) -> void:
 	species = data
 	rng = stream
@@ -119,7 +119,7 @@ func cell_seen(cell: Vector2i, view: Rect2) -> bool:
 
 
 ## One frame. `player_cell` is Pathfinder.NO_CELL when there is no player;
-## `activity` is the species' activity now (AnimalSpeciesData.activity);
+## `activity` is the species' activity now (AnimalData.activity);
 ## `view` is the world rect the camera shows, grown by a margin
 ## (FaunaSpawner.view_rect). What may happen inside it is species.appearance.
 func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
@@ -129,7 +129,7 @@ func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
 		# Underground: one comparison, plus a rect test when it wants out.
 		if out:
 			var seen := cell_seen(home_cell, view)
-			if not seen or (species.appearance == AnimalSpeciesData.Appearance.FADE
+			if not seen or (species.appearance == AnimalData.Appearance.FADE
 					and not _is_threat(player_cell, home_cell)):
 				_emerge(seen)
 		return
@@ -158,7 +158,7 @@ func tick(delta: float, player_cell: Vector2i, activity: float = 1.0,
 		# A flight finishes first: home may be behind the player.
 		if state != State.FLEEING and (state != State.HOMING or not is_moving()) \
 				and _hide_retry <= 0.0:
-			if species.appearance == AnimalSpeciesData.Appearance.FADE:
+			if species.appearance == AnimalData.Appearance.FADE:
 				_head_home()
 			else:
 				_head_off_screen(view)

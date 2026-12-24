@@ -71,7 +71,7 @@ var days_per_season: int:
 @export var starting_water: float = 10.0
 
 ## Tokens the run starts with. Everything placeable begins LOCKED (10-30 to
-## unlock a type — see UnlockState.unlock_costs — then 1 per tile placed).
+## unlock a type — see ItemData.unlock_price — then 1 per tile placed).
 ##
 ## Was 10 — deliberately half an unlock, so day one bought nothing and the
 ## opening move was to survive a day of visitors first. The FTUE overrides that
@@ -116,8 +116,8 @@ func start_run() -> void:
 		push_warning("SeasonManager.start_run() while a run is active; ignoring")
 		return
 	ResourceLedger.reset()
-	ResourceLedger.set_amount(&"water", starting_water, &"initial")
-	ResourceLedger.set_amount(&"tokens", starting_tokens, &"initial")
+	ResourceLedger.set_amount(ResourceLedger.WATER, starting_water, &"initial")
+	ResourceLedger.set_amount(ResourceLedger.TOKENS, starting_tokens, &"initial")
 	season_index = 0
 	year = 1
 	TimeManager.reset_clock()
@@ -165,6 +165,15 @@ func _begin_next_season() -> void:
 	_day_at_season_start = TimeManager.day_count
 	_apply_profile(current_profile())
 	season_started.emit(season_index, current_profile())
+
+
+## Back to before the first run, for a scene reload: autoloads outlive the scene, and
+## the title would otherwise be lit for the season the last run ended in.
+func reset() -> void:
+	phase = Phase.IDLE
+	season_index = 0
+	year = 1
+	_day_at_season_start = 0
 
 
 ## Force the run to end (loss conditions call this). Idempotent.

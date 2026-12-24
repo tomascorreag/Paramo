@@ -714,8 +714,11 @@ func _begin_tracking(cell: Vector2i, layer: TileMapLayer = null,
 	# A dirt-origin cell starts from nothing and climbs; a grass one starts full
 	# and falls. Both are the SAME record walking the same value in opposite
 	# directions, which is why colonisation needed no second ledger and no second
-	# recovery path — only a starting point and a natural state.
-	var colonising: bool = natural <= 0.0
+	# recovery path — only a starting point and a natural state. The start is read
+	# off the tile: a dirt-origin cell that had greened right through left the
+	# ledger, and comes back to it full.
+	var colonising: bool = natural <= 0.0 \
+			and layer.get_cell_source_id(cell) != TileSlots.SOURCE_GRASS
 	var rec: Dictionary = {
 		"coord": coord,
 		"layer": layer,

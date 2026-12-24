@@ -30,8 +30,8 @@ func after_all() -> void:
 	TranslationServer.set_locale(_locale_before)
 
 
-func _data(kind: StringName) -> PlantObjectData:
-	return ObjectRegistry.plant_for(kind)
+func _data(kind: StringName) -> SpeciesData:
+	return ObjectRegistry.plant_for(kind).species
 
 
 func test_every_species_reads_as_a_sentence_in_both_locales() -> void:

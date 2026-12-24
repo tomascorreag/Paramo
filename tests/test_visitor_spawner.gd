@@ -1055,3 +1055,18 @@ func test_the_entry_moves_when_a_rebuild_removes_its_ground() -> void:
 	assert_eq(spawner.entry_cell().y, 7)
 	_swap_grid(Vector2i(8, 6))
 	assert_eq(spawner.entry_cell().y, 5, "the trailhead was on the part that went")
+
+
+func test_a_fence_on_the_trailhead_moves_it() -> void:
+	_crowd_of(1)
+	var entry := spawner.entry_cell()
+	var fence := Grids.Blocker.new()
+	autofree(fence)
+	pf._grid.set_occupant(entry, fence)
+	pf.notify_graph_changed()
+	spawner._process(0.0)
+	assert_ne(spawner.entry_cell(), entry)
+	assert_true(pf.is_walkable(spawner.entry_cell()))
+	assert_eq(spawner.entry_cell().y, entry.y, "still the southern edge")
+	assert_eq((_visitors()[0] as Visitor).entry_cell, spawner.entry_cell(),
+			"those already in go home by the new one")

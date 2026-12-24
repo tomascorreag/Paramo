@@ -962,3 +962,17 @@ func test_feet_hold_a_route_across_dirt_open() -> void:
 		_regrowth.trample(cell)  # 0.18 a day against 0.0375 gained
 
 	assert_false(_is_grass(cell), "traffic outruns colonisation")
+
+
+func test_ground_that_greened_over_wears_down_from_full() -> void:
+	# A dirt-origin cell grown right through leaves the ledger; one footfall must take
+	# one footfall's worth, not start it over from bare with the grass still drawn.
+	var cell := Vector2i(2, 2)
+	_put_grass(cell)
+	_regrowth._begin_tracking(cell, _layer, _grass_coord, 0.0)
+	assert_eq(_regrowth.vegetation_at(cell), 1.0)
+	_regrowth.trample(cell)
+	assert_almost_eq(_regrowth.vegetation_at(cell), 1.0 - _regrowth.trample_per_step, 0.0001)
+	for _step in 20:
+		_regrowth.trample(cell)
+	assert_false(_is_grass(cell), "and feet can open it again")

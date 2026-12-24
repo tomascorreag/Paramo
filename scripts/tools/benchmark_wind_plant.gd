@@ -49,6 +49,8 @@ const FILL_SIZE := Vector2i(1920, 1080)
 ## (no 32-iteration alpha probe, noise per vertex not per fragment) is a
 ## measured number rather than a claim about the source.
 const TILE_WIND_MATERIAL := "res://resources/materials/wind_light.tres"
+## One species' sway: they differ only in strengths, not in cost.
+const PLANT_WIND_MATERIAL := "res://resources/materials/wind_chusquea.tres"
 
 var _plants: int = DEFAULT_PLANTS
 var _timed: int = DEFAULT_TIMED
@@ -166,7 +168,7 @@ wind_plant fill benchmark  (%d passes x %dx%d = %.1f Mpx)"
 	var tex: Texture2D = load("res://assets/sprites/objects/ISO_Plants.png")
 	var arms: Array = [
 		["plain (no material)", null],
-		["wind_plant", load("res://resources/materials/wind_plant.tres")],
+		["wind_plant", load(PLANT_WIND_MATERIAL)],
 		["wind.gdshader (tile)", load(TILE_WIND_MATERIAL)],
 	]
 	var out: Array = []
