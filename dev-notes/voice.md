@@ -141,7 +141,7 @@ both locales, rendered by the lab at 16 kHz, is a gain of 1.8. Raw peaks span
 alike. **Shipped `output_gain` is 0.06**, 1/30 of that, set by ear in game in two
 steps (1/3, then 1/10 of that); both earlier levels were far too loud against the mix.
 A sustained voiced tone reads much louder than footsteps' short transients at a similar
-peak (footsteps played at −11.5 dB on the same SFX bus then, −17.5 since 2026-12-23). The loudest lines now peak near
+peak (footsteps played at −11.5 dB on the same SFX bus then, −15.9 since 2026-12-24). The loudest lines now peak near
 0.03, so the soft ceiling above 0.8 never engages. Re-measure if the voice settings
 change, then keep the same 1/30 ratio to the calibrated gain.
 

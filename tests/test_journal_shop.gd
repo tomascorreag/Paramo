@@ -451,6 +451,11 @@ func test_a_cued_entry_bobs_and_the_others_stay() -> void:
 	flora.set_wiggle([&"frailejon"], 1)
 	assert_eq(flora._swatches[0].position, rest0 + Vector2(0, 1))
 	assert_eq(flora._swatches[1].position, rest1, "an entry nobody named stays put")
+	flora.set_entry_state(&"frailejon", true, 10, true)
+	var ink := flora._swatches[0].material as ShaderMaterial
+	assert_eq(ink.get_shader_parameter(&"dim"), JournalKnownSet.LOCKED_ALPHA)
+	flora.set_wiggle([&"frailejon"], -1)
+	assert_eq(ink.get_shader_parameter(&"dim"), 1.0, "for sale, it inks up at the top of the bob")
 	flora.set_wiggle([], 0)
 	assert_eq(flora._swatches[0].position, rest0)
 

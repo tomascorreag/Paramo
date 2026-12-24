@@ -100,7 +100,7 @@ def find_browser(name):
     return None
 
 
-def browser_argv(exe, url, headless, width, height):
+def browser_argv(exe, url, headless, width, height, extra_args=()):
     argv = [
         exe,
         f"--user-data-dir={tempfile.mkdtemp(prefix='paramo-profile-')}",
@@ -138,6 +138,7 @@ def browser_argv(exe, url, headless, width, height):
         # Off-screen rather than hidden: a real window, on a real compositor,
         # with a real GPU context — just not on top of whatever you are doing.
         argv += ["--window-position=-32000,-32000"]
+    argv += extra_args
     argv.append(url)
     return argv
 
@@ -171,6 +172,10 @@ def main():
                     help='extra URL query, e.g. "seed=26&ysort=0". Pin the seed '
                          'for ANY comparison across two runs: the map is '
                          'procedural and regenerates per launch.')
+    ap.add_argument("--browser-arg", action="append", default=[],
+                    help="extra browser flag, repeatable. Weak-GPU run: "
+                         "--browser-arg=--force_low_power_gpu, then check the "
+                         "adapter line.")
     ap.add_argument("--out", default="", help="also write the report here")
     ap.add_argument("--dir", default=DEFAULT_SERVE_DIR,
                     help="export directory to serve (default: build/web-profile, "
@@ -215,7 +220,8 @@ def main():
            f"&fires={args.fires}&visitors={args.visitors}")
     if args.extra:
         url += "&" + args.extra.lstrip("&")
-    argv = browser_argv(exe, url, args.headless, args.width, args.height)
+    argv = browser_argv(exe, url, args.headless, args.width, args.height,
+                        args.browser_arg)
     print(f"[run_web_profile] {args.browser} "
           f"{'headless' if args.headless else 'headful (off-screen)'} -> {url}")
 

@@ -76,7 +76,7 @@ const _VOICE_COUNT: int = 3
 ## Gain applied to every voice. dB, so 2/3 of a given loudness is that value
 ## minus 3.5 (20*log10(2/3)), not two-thirds of the number. Setter-backed so
 ## dragging it in the inspector while the game runs is audible immediately.
-@export var volume_db: float = -17.5:
+@export var volume_db: float = -15.9:
 	set(v):
 		volume_db = v
 		for voice in _voices:

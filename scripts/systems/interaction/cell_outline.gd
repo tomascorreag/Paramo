@@ -1,7 +1,7 @@
 class_name CellOutline
 extends Node2D
 
-## A white line around a set of cells, along the edges of their tiles, fading out on both
+## A line around a set of cells, along the edges of their tiles, fading out on both
 ## sides. It follows the ground: ramps tilt it, and a terrace step gets an upright.
 ## Drawn once into a texture of art pixels, so however long the line it is one canvas item.
 
@@ -19,6 +19,10 @@ const _SIDES: Array[Array] = [
 	[Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)],
 ]
 const _NEXT_TO: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+
+## The line's colour and the opacity of the whole thing. Set before show_cells.
+var color: Color = Palette.TEXT
+var strength: float = _STRENGTH
 
 var _texture: ImageTexture
 var _origin: Vector2
@@ -42,7 +46,7 @@ func show_cells(cells: Array[Vector2i], pathfinder: Pathfinder) -> void:
 	visible = true
 	queue_redraw()
 	modulate.a = 0.0
-	create_tween().tween_property(self, "modulate:a", _STRENGTH, _FADE_IN)
+	create_tween().tween_property(self, "modulate:a", strength, _FADE_IN)
 
 
 func clear() -> void:
@@ -126,10 +130,10 @@ func _bake(line: Dictionary[Vector2i, bool]) -> void:
 	var seen: Dictionary[Vector2i, bool] = line.duplicate()
 	var ring: Array[Vector2i] = line.keys()
 	for alpha: float in _FALLOFF:
-		var color := Palette.with_alpha(Palette.TEXT, alpha)
+		var faded := Palette.with_alpha(color, alpha)
 		var next: Array[Vector2i] = []
 		for p: Vector2i in ring:
-			image.set_pixelv(p - bounds.position, color)
+			image.set_pixelv(p - bounds.position, faded)
 			for step: Vector2i in _NEXT_TO:
 				if not seen.has(p + step):
 					seen[p + step] = true

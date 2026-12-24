@@ -39,6 +39,13 @@ func _ready() -> void:
 	)
 
 
+## Raise the journal icon by `px`, for the FTUE's bob; 0 puts it back. A hovered icon
+## is the pointer's.
+func bob_journal(px: int) -> void:
+	if not _journal_button.is_hovered():
+		(_journal_button.get_child(0) as Control).position.y = -px
+
+
 ## Frameless: the icon is the whole button. It is a child and not Button.icon so
 ## it can move under the cursor while the clickable rect stays where it is.
 func _dress(button: Button, texture: Texture2D) -> void:

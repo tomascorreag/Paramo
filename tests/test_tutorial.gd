@@ -270,8 +270,158 @@ func test_the_open_book_points_at_what_the_step_asks_for() -> void:
 func test_no_caption_floor_without_a_running_strip() -> void:
 	var ctl: TutorialController = autofree(TutorialController.new())
 	assert_eq(ctl.caption_floor(), 0.0)
-	assert_lt(TutorialController._PULSE_MAX, 0.5,
+	assert_lt(TutorialPointer.PULSE_MAX, 0.5,
 			"the frailejón pulse is a hint toward white, not a white flash")
+
+
+# --- Pointing at what to do -----------------------------------------------------
+
+func test_every_step_that_asks_for_something_shows_where() -> void:
+	# The four that point at nothing here are shown by something else.
+	const ELSEWHERE: Dictionary = {
+		&"bitacora": "the tab bobs (_cue_for)",
+		&"shop": "the tab and the swatch bob (_cue_for)",
+		&"shop_ladder": "the tab and the swatch bob (_cue_for)",
+		&"build_endpoint": "the placement's own x marks",
+		&"fire_follow": "the glow at the edge of the screen",
+	}
+	for step: Dictionary in TutorialController._STEPS:
+		var target := TutorialController._pointer_for(step, true, &"frailejon")
+		var silent: bool = bool(step.get("narrative", false)) or bool(step.get("quiet", false)) \
+				or ELSEWHERE.has(step["id"])
+		assert_eq(target == &"", silent, "step '%s' points at '%s'" % [step["id"], target])
+
+
+func test_what_a_step_points_at_follows_the_book_and_the_purchase() -> void:
+	var shop: Dictionary = TutorialController._STEPS[_index_of(&"shop")]
+	assert_eq(TutorialController._pointer_for(shop, false, &""), TutorialPointer.JOURNAL_BUTTON,
+			"with the book shut, the way in")
+	var build: Dictionary = TutorialController._STEPS[_index_of(&"build")]
+	assert_eq(TutorialController._pointer_for(build, false, &"ladder"), &"",
+			"a ladder starts at the foot of a ledge, not on any open ground")
+	assert_eq(TutorialController._pointer_for(
+			TutorialController._STEPS[_index_of(&"discover")], false, &""), TutorialPointer.FRAILEJON)
+	assert_eq(TutorialController._pointer_for(
+			TutorialController._STEPS[_index_of(&"discover_more")], false, &""), TutorialPointer.NEW_PLANT)
+
+
+func test_the_journal_button_bobs_and_comes_back() -> void:
+	var hud := (load("res://scenes/ui/hud.tscn") as PackedScene).instantiate() as HUD
+	add_child_autofree(hud)
+	var icon := (hud.get_node(^"%JournalButton") as Button).get_child(0) as Control
+	var pointer := TutorialPointer.new()
+	pointer.hud = hud
+	var seen: Dictionary = {}
+	for i: int in 40:
+		pointer.point_at(TutorialPointer.JOURNAL_BUTTON, Pathfinder.NO_CELL, Rect2(), 0.05)
+		seen[icon.position.y] = true
+	assert_gt(seen.size(), 2, "the icon moves")
+	pointer.point_at(&"", Pathfinder.NO_CELL, Rect2(), 0.05)
+	assert_eq(icon.position.y, 0.0, "and is put back when the step is done")
+
+
+# --- Clicking the card ------------------------------------------------------------
+
+# A tutorial with its first line up, in a run that is on.
+func _live_tutorial() -> TutorialController:
+	var phase_before: int = SeasonManager.phase
+	SeasonManager.phase = SeasonManager.Phase.ACTIVE
+	var ctl := TutorialController.new()
+	add_child_autofree(ctl)
+	ctl.set_process(false)
+	ctl._process(0.0)
+	SeasonManager.phase = phase_before
+	return ctl
+
+
+func _click_card(ctl: TutorialController) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	ctl._strip._panel.gui_input.emit(click)
+
+
+func _pass_time(ctl: TutorialController, seconds: float) -> void:
+	for i: int in roundi(seconds / 0.05):
+		ctl._process(0.05)
+
+
+func test_a_click_on_the_card_moves_a_story_line_on_at_once() -> void:
+	var ctl := _live_tutorial()
+	assert_eq(ctl._current_id(), &"welcome")
+	_pass_time(ctl, 0.5)
+	_click_card(ctl)
+	assert_eq(ctl._strip._rested_at, Vector2.INF, "a click counts as being there")
+	_pass_time(ctl, 0.4)
+	assert_eq(ctl._current_id(), &"charge", "under half a second from the click to the next line")
+	# The second half of a double click lands as the next line comes up.
+	_click_card(ctl)
+	assert_false(ctl._advancing, "and does not take that one too")
+	TutorialGate.release()
+
+
+func test_a_click_on_the_card_of_a_task_does_not_skip_the_task() -> void:
+	var ctl := _live_tutorial()
+	ctl._show_step(_index_of(&"discover"))
+	_pass_time(ctl, 2.0)
+	_click_card(ctl)
+	assert_gt(ctl._pointer._nudge, 0.0, "it makes the mark beat harder instead")
+	_pass_time(ctl, 2.0)
+	assert_eq(ctl._current_id(), &"discover",
+			"with nothing identified the shop has nothing to sell")
+	TutorialGate.release()
+
+
+func test_the_next_line_waits_for_the_book_a_find_is_raising() -> void:
+	var ctl := _live_tutorial()
+	var journal := autofree(FieldJournal.new()) as FieldJournal
+	ctl._journal = journal
+	ctl._show_step(_index_of(&"discover"))
+	_pass_time(ctl, 1.5)
+	journal._presenting = 1
+	ctl._complete_step()
+	_pass_time(ctl, 1.0)
+	assert_eq(ctl._current_id(), &"discover", "the shop line is about a book that isn't there yet")
+	journal._presenting = 0
+	_pass_time(ctl, 0.1)
+	assert_ne(ctl._current_id(), &"discover", "a book that never came doesn't hang the strip")
+	TutorialGate.release()
+
+
+func test_the_skip_button_shows_only_around_the_strip() -> void:
+	var ctl := _live_tutorial()
+	await wait_process_frames(2)
+	var strip := ctl._strip
+	assert_eq(strip._skip_button.modulate.a, 0.0, "nothing under the card when it comes up")
+	assert_eq(strip._skip_button.mouse_filter, Control.MOUSE_FILTER_IGNORE,
+			"and nothing hidden to press")
+	# The click that picked the language leaves the pointer where the card comes up.
+	strip._seen_pointer = false
+	strip._pointer_at = func() -> Vector2: return strip.panel_rect().get_center()
+	for i: int in 10:
+		strip.tick_skip_reveal(0.05)
+	assert_eq(strip._skip_button.modulate.a, 0.0, "a pointer that was already there is not a hover")
+	strip._pointer_at = func() -> Vector2: return strip.panel_rect().get_center() + Vector2.ONE
+	for i: int in 10:
+		strip.tick_skip_reveal(0.05)
+	assert_eq(strip._skip_button.modulate.a, 1.0, "the pointer on the card brings it up")
+	assert_eq(strip._skip_button.mouse_filter, Control.MOUSE_FILTER_STOP)
+	strip._pointer_at = func() -> Vector2: return Vector2(-500, -500)
+	strip.tick_skip_reveal(0.05)
+	assert_eq(strip._skip_button.modulate.a, 1.0, "it stays long enough to reach")
+	for i: int in 60:
+		strip.tick_skip_reveal(0.05)
+	assert_eq(strip._skip_button.modulate.a, 0.0, "and goes")
+	TutorialGate.release()
+
+
+func test_the_strip_takes_no_clicks_while_it_is_gone() -> void:
+	var ctl := _live_tutorial()
+	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_STOP)
+	ctl._show_step(_index_of(&"roam"))
+	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_IGNORE,
+			"an invisible panel would eat clicks on the ground under it")
+	TutorialGate.release()
 
 
 func _fire_candidate(cell: Vector2i, cost: float, cheb: int, sd: float) -> Dictionary:
@@ -356,30 +506,21 @@ func test_narrative_steps_have_no_completion_signal() -> void:
 					% step["id"])
 
 
-func test_walking_is_taught_over_two_moves() -> void:
-	# One dispatched path can be a mis-click. The move step holds until the
-	# player has walked twice, which is where the ground reads as a destination
-	# rather than as something that happened.
+func test_one_walk_is_enough() -> void:
+	# The next step has the player walk to a plant anyway.
 	for step: Dictionary in TutorialController._STEPS:
 		if step["id"] == &"move":
-			assert_eq(int(step.get("repeat", 1)), 2,
-					"the move step must wait for two walks")
+			assert_eq(int(step.get("repeat", 1)), 1)
 
 
 func test_no_line_can_flicker_past() -> void:
 	# Several steps can be satisfied by an action already in flight — a click
-	# landing mid-fade, a key held over from the step before — and the narrative
-	# can be clicked through. The floor is what stops a line appearing and
-	# vanishing inside a few frames.
+	# landing mid-fade, a key held over from the step before. The floor is what
+	# stops a line appearing and vanishing inside a few frames.
 	assert_gte(TutorialController._MIN_ON_SCREEN, 0.75,
 			"below this a line can be gone before it is read")
-	# The floor now sits just ABOVE _DWELL_FLOOR, so the shortest narrative line
-	# is paced by it rather than by its own reading time — a tenth of a second,
-	# and deliberate. What must stay true is that it can't outlast a LONG line's
-	# dwell, or it would be pacing the prose outright.
-	assert_lte(TutorialController._MIN_ON_SCREEN, TutorialController._DWELL_CEILING,
-			"the floor must not outlast the longest narrative dwell, or it "
-			+ "would be the thing pacing the prose instead of the reading time")
+	assert_lte(TutorialController._MIN_ON_SCREEN, 1.5,
+			"and above this the strip lags behind a player who has already done it")
 
 
 func test_the_hover_reticle_is_hidden_until_walking_is_taught() -> void:

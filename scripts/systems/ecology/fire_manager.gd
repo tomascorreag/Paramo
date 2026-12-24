@@ -193,7 +193,9 @@ func can_ignite(cell: Vector2i) -> bool:
 ##   `contained`  the fire never spreads. A fire lit to be walked to and put out
 ##                must still be one fire when the player arrives — the tutorial
 ##                asks for a single right click, and a front that has crossed
-##                six tiles by then is a different, unwinnable lesson.
+##                six tiles by then is a different, unwinnable lesson. Rain does
+##                not put it out either: the run opens in the wet season, and it
+##                took the fire before the player got there.
 ##   `fuel`       overrides the tile's own fuel (`< 0` keeps it). A default tile
 ##                burns out in ~10 s and the walk over is longer than that, so
 ##                the tutorial fire is given enough fuel to outlast the trip.
@@ -452,7 +454,7 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 	for cell: Vector2i in cells:
 		var burn := _burning[cell]
 
-		if extinguish_p > 0.0 and rng.randf() < extinguish_p:
+		if extinguish_p > 0.0 and not burn.contained and rng.randf() < extinguish_p:
 			extinguished.append(cell)
 			continue
 
@@ -475,8 +477,8 @@ func _advance_burns(delta: float, rain: float, spread_dt: float = 0.0) -> void:
 			plant.set_burn_amount(1.0 - fuel_frac)
 
 		# `contained` is the FTUE's scripted fire and nothing else (see ignite):
-		# it burns and douses exactly like any other, it simply never seeds a
-		# neighbour. Checked here rather than inside _roll_spread so a contained
+		# it burns and douses like any other, but rain leaves it alone (above) and
+		# it never seeds a neighbour. Checked here rather than inside _roll_spread so a contained
 		# fire costs nothing per tick instead of walking four neighbours to
 		# refuse them all.
 		if spread_dt > 0.0 and not burn.contained \

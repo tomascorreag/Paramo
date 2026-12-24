@@ -34,12 +34,17 @@ extends Node2D
 ## (Godot will not create the target folder itself.)
 
 const PROFILER := "res://scripts/debug/profile_web.gd"
+## `profile=rain`: the frame it starts to rain on, instead of the whole frame's makeup.
+const RAIN_ONSET_PROFILER := "res://scripts/debug/profile_rain_onset.gd"
 
 
 ## The seed goes in on the way DOWN the tree, before ProceduralWorld._ready reads
 ## it, so the pinned map is the only one ever generated.
 func _enter_tree() -> void:
 	var q: Dictionary = _flags()
+	# Before RainLayer._ready, which is where the warm-up starts.
+	if q.has("nowarm"):
+		Engine.set_meta(RainLayer.SKIP_WARM_UP, true)
 	if not q.has("seed"):
 		return
 	var pw := find_child("ProceduralWorld", true, false)
@@ -53,6 +58,11 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var q: Dictionary = _flags()
 	if q.is_empty():
+		return
+	if q["profile"] == "rain":
+		var onset: Node = load(RAIN_ONSET_PROFILER).new()
+		onset.set(&"cold", q.has("cold"))
+		get_tree().root.add_child.call_deferred(onset)
 		return
 	var probe: Node = load(PROFILER).new()
 	if q.has("fires"):

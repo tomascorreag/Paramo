@@ -211,6 +211,23 @@ func test_a_contained_fire_never_spreads() -> void:
 			assert_gt(_manager.stats_spread_ignitions, 0, "the same fire uncontained must spread")
 
 
+# The run opens in the rain, which used to put it out before the player got there.
+func test_rain_leaves_a_contained_fire_burning_but_a_bucket_does_not() -> void:
+	var scripted := Vector2i(3, 3)
+	var natural := Vector2i(5, 3)
+	for cell: Vector2i in [scripted, natural]:
+		Grids.put_flat(_grid, cell, 0, _layer)
+		_manager._burning[cell] = Grids.burn(_layer, Vector2i.ZERO, 1000.0, 1000.0)
+	_manager._grid = _grid
+	_manager._burning[scripted].contained = true
+	for _step in 200:
+		_manager._advance_burns(0.2, 1.0)
+	assert_false(_manager.is_burning(natural), "heavy rain puts a natural fire out")
+	assert_true(_manager.is_burning(scripted), "and leaves the lesson for the player")
+	_manager.extinguish(scripted)
+	assert_false(_manager.is_burning(scripted))
+
+
 # --- The rules over painted ground ----------------------------------------------
 
 ## Grass at `cell` on real terrain art, so FireManager can burn it. A `rise` makes it a slope.

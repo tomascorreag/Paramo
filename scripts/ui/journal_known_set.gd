@@ -521,7 +521,8 @@ func _state_for(index: int) -> Dictionary:
 # --- Pointer feedback (JournalShopInput drives these too) --------------------
 
 ## The FTUE's "buy this": the entries named bob vertically by the offset given,
-## set per frame by FieldJournal from its cue clock. ONE texel of travel (see
+## set per frame by FieldJournal from its cue clock, and one still for sale shows in
+## full ink at the top of the bob. ONE texel of travel (see
 ## WIGGLE_PX), the same budget the hover lift already spends, so the ink never
 ## crosses a warp block it did not already cross.
 func set_wiggle(ids: Array[StringName], px: int) -> void:
@@ -616,8 +617,10 @@ func _apply_states() -> void:
 		var hovered: bool = i == _hovered and reacts_to_hover(i)
 		var m := r.material as ShaderMaterial
 		if m != null:
-			m.set_shader_parameter(&"dim",
-				(HOVER_ALPHA if hovered else LOCKED_ALPHA) if locked else 1.0)
+			var ink: float = 1.0
+			if locked and _wiggle_offset(i) >= 0:
+				ink = HOVER_ALPHA if hovered else LOCKED_ALPHA
+			m.set_shader_parameter(&"dim", ink)
 		if i < _rest_positions.size():
 			r.position = _rest_positions[i] + Vector2(
 				_deny_offset(i), (-HOVER_LIFT_PX if hovered else 0) + _wiggle_offset(i))
