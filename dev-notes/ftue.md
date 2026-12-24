@@ -11,7 +11,7 @@ concessions in systems it depends on.
 
 | Step | id | Copy key | Advances on |
 |---|---|---|---|
-| 1 | `welcome` | `NARRATIVE_WELCOME` | dwell, or any key/click (the card included) |
+| 1 | `welcome` | `NARRATIVE_WELCOME` | dwell, or any key/click (the card included) once typed |
 | 2 | `charge` | `NARRATIVE_CHARGE` | dwell, or any key/click |
 | 3 | `move` | `TUTORIAL_MOVE` | `ClickToMoveController.path_dispatched` |
 | 4 | `discover` | `TUTORIAL_DISCOVER_FRAILEJON` | `SpeciesCodex.discovered` with an Espeletia (skipped if one is known) |
@@ -25,10 +25,9 @@ concessions in systems it depends on.
 | 12 | `close_journal_ladder` | `TUTORIAL_CLOSE_JOURNAL` | `FieldJournal.closed` |
 | 13 | `build_ladder` | `TUTORIAL_BUILD_LADDER` | `TraversalPlacementController.placement_began`, or `UnlockState.placement_paid` |
 | 14 | `build_endpoint` | `TUTORIAL_ENDPOINT_LADDER` | `UnlockState.placement_paid` (skipped unless a placement is open) |
-| 15 | `roam` | *(no copy — the strip is gone)* | a fixed `_ROAM_SECONDS` (6) hold |
-| 16 | `fire_follow` | `TUTORIAL_FIRE_FOLLOW` | **polled**: the fire's cell entering the frame |
-| 17 | `fire_douse` | `TUTORIAL_FIRE_DOUSE` | `FireManager.tile_extinguished`, or `tile_burned` on that cell |
-| 18 | `closing` | `NARRATIVE_CLOSING` | dwell, or any key/click |
+| 15 | `fire_follow` | `TUTORIAL_FIRE_FOLLOW` | **polled**: the fire's cell entering the frame |
+| 16 | `fire_douse` | `TUTORIAL_FIRE_DOUSE` | `FireManager.tile_extinguished`, or `tile_burned` on that cell |
+| 17 | `closing` | `NARRATIVE_CLOSING` | dwell, or any key/click |
 
 **The ladder half is disabled (2026-09-14).** Steps 11–13 carry `"disabled": true`: `_step_applies` steps over them and `_granted_mask` / `_granted_purchases` ignore their `grants` / `sells`, so the ladder never goes on sale during the FTUE. `build_endpoint` skips itself too, since no placement can be open. The copy, wiring and tests stay; remove the flag to restore. The 25-token opening balance was priced for the ladder and now leaves 14 spare.
 
@@ -51,10 +50,10 @@ concessions in systems it depends on.
 |---|---|---|
 | a step done after 1 s | 3.2 s | 1.3 s |
 | the two story lines, unclicked (Spanish) | 15.1 s | 10.6 s |
-| the whole FTUE, nothing clicked through | 59.8 s | 42.0 s |
-| the whole FTUE, story lines clicked through | 49.6 s | 32.5 s |
+| the whole FTUE, nothing clicked through | 59.8 s | 36.6 s |
+| the whole FTUE, story lines clicked through | 49.6 s | 26.1 s |
 
-What moved: `_MIN_ON_SCREEN` 2.5 → 1.0, `_ADVANCE_DELAY` 0.45 → 0.1, `TutorialStrip.FADE` 0.25 → 0.15, `_DWELL_FLOOR` 2.4 → 1.0 (the 20 characters a second stay), `_ROAM_SECONDS` 12 → 6, one walk instead of two, `_DOCK_SPEED` 5 → 12. The hand-off runs in `_process` (`_tick_hand_off`) and waits for a book a find is raising, so the shop line does not come up over the world.
+What moved: `_MIN_ON_SCREEN` 2.5 → 1.0, `_ADVANCE_DELAY` 0.45 → 0.1, `TutorialStrip.FADE` 0.25 → 0.15, `_DWELL_FLOOR` 2.4 → 1.0 (the 20 characters a second stay), the 12 s quiet beat before the fire gone (see "The fire arc"), one walk instead of two, `_DOCK_SPEED` 5 → 12. The hand-off runs in `_process` (`_tick_hand_off`) and waits for a book a find is raising, so the shop line does not come up over the world.
 
 **No line leaves the screen inside `_MIN_ON_SCREEN` (1.0 s)**, however fast it is
 satisfied; a story line has `_MIN_BEFORE_CLICK` (0.25 s), enough that a double click
@@ -94,7 +93,14 @@ cannot expire behind it. The card itself takes clicks (`TutorialStrip.card_click
 its panel stops the mouse, so before 2026-12-24 the one place a click did nothing was
 the card. An arrow at its right end (`NextGlyph`) marks a line that a click moves on.
 
-They are the only copy in the project written in **sentence case**. CLAUDE.md's
+**Lines type in (2026-12-24)** at `TutorialStrip.TYPE_SPEED` (48 characters a second),
+and the first click shows the rest; the second is the one that moves on, or nudges the
+mark of a task (`TutorialController._press_on`). The arrow only shows once the line is
+all there. The label lays the whole line out and uncovers it
+(`VC_CHARS_AFTER_SHAPING`), so nothing rewraps and the panel does not grow while it
+types. Typing holds under the pause menu, and a task done mid-line shows the rest at once.
+
+The narrative lines are the only copy in the project written in **sentence case**. CLAUDE.md's
 lowercase convention covers chrome; in-world narrative is explicitly out of its
 scope, and the `NARRATIVE_` prefix is what marks the exemption — both
 `test_localization.gd` and `test_tutorial.gd` skip the lowercase assertion for
@@ -163,16 +169,14 @@ inside the journal the step before it opened, and the build step is only doable
 with the tool the shop step bought, in a world the close step got back to — and
 the second-click step is only doable inside the placement the build step opened.
 The fire arc runs last because it is the only part that needs the player already
-able to walk away, and inside it the order is the whole lesson: the strip has to
-be gone before the fire starts (or the player learns that fires are announced),
-and the fire has to be found before it can be put out (or the aura teaches
-nothing).
+able to walk away, and inside it the order is the whole lesson: the fire has to be
+found before it can be put out (or the aura teaches nothing).
 
-## The fire arc (steps 9-11)
+## The fire arc (steps 15-16)
 
-Steps 1-8 describe the game. The arc is the FTUE **acting on the world**: it
-goes quiet, lets a fire start where the player cannot see it, and teaches the
-last verb by making them go and put it out.
+The steps before it describe the game. The arc is the FTUE **acting on the world**:
+it lets a fire start where the player cannot see it, and teaches the last verb by
+making them go and put it out.
 
 It exists because the douse is the one thing in the slice a player can lose the
 run to without ever having been shown it, and because the game already carries
@@ -180,17 +184,16 @@ an off-screen fire indicator — `FireAuraOverlay`, a warm glow baked into the
 screen edge in the bearing of any fire outside the frame — that nothing in the
 run ever introduces. The arc is one scripted meeting with it.
 
-### The quiet beat
+### When it is lit
 
-Step 9 has **no copy at all**, and that is its content. `"quiet": true` fades the
-strip away and leaves it away for 6 s, with no panel left to click or hover. An FTUE that
-never lets go teaches the player to wait for the next line rather than to look at
-the world — and the aura only works on a player who has stopped watching the
-bottom of the screen. It is also what buys the arc its distance: the fire is lit
-relative to where the player wandered to, not to where the build step left them.
+As soon as the step before it is done: normally the second find, or the planting when
+that find came early (`_fire_is_next`). The glow is up during the find's flash, the
+find's page rises over it, and the line shows as the book is shut (`"then_world"` on
+`discover_more`): it is about the edge of a screen the book covers.
 
-`_arm_roam_timer` is bound to the step INDEX, so one that outlives its step can't
-complete whatever is up when it lands.
+**A quiet beat stood here until 2026-12-24** (`roam`: no strip and nothing asked, 12 s
+and then 6), so the player would stop watching the strip before the glow had to catch
+their eye. In play it read as the tutorial having stalled.
 
 ### Where the fire is lit
 
@@ -234,7 +237,9 @@ unreachable from the natural ignition path and from spread:
   has crossed six tiles by then is a different and unwinnable lesson. Since
   2026-12-24 rain does not put it out either: the run opens in the rain, and at
   the faster pace the fire is lit during it, so on three seeds of three rain took
-  it before the player arrived and the douse step was dropped. It lives on the
+  it before the player arrived and the douse step was dropped. And it starts at
+  full heat: a natural fire takes `ramp_seconds` (3) to grow and may stay small,
+  so the line named a glow that was barely drawn. It lives on the
   burn entry rather than in a side table so it cannot outlive the fire.
 - **`fuel`** — 30 against `FireProfile.fuel_default`'s 1.0. A default tile burns
   out in ~9 s and the walk over is longer than that. 30 is ~4.5 minutes: not a
@@ -404,8 +409,8 @@ than skipping down to something cheaper.
 
 **Advancing is signal-driven, with two documented exceptions.** Each instruction
 step names the signal that proves the player did the thing, so there is no "close
-enough" heuristic and no timeout. The narrative and quiet steps advance on a
-timer, and are safe for the same reason: they ask for nothing, so nothing the
+enough" heuristic and no timeout. The narrative steps advance on a
+timer, which is safe because they ask for nothing, so nothing the
 player does is being guessed at. The one genuinely polled step is `fire_follow`,
 because what it waits for is not an event (see the fire arc above);
 `test_tutorial.gd` requires every step to appear in either `STEP_SIGNALS` or
@@ -434,7 +439,7 @@ A ramp, or a tile the strip covers, is only picked when there is no other. The m
 **Pointing, 2026-09-14.** Four presentation cues on top of the copy, none of which change what completes a step:
 
 - **The discover step pulses the nearest frailejón toward white** (`Frailejon.set_highlight`, driven by `TutorialPointer` at up to `PULSE_MAX` 0.35 over `PULSE_PERIOD` 1.6 s). It rides the flash material (the same per-plant duplicate and `flash_amount` mix as SpawnFlash, colour `BUILD_COLOR`), so it sways with the plant and is alpha-only under the palette rule. The plant is picked once when the line appears, so it doesn't hop as the player walks. A real flash outranks it: `set_highlight` only records the amount while a tween runs, which is what lets the discovery flash play out when the step ends.
-- **Captions ride above the strip.** `TileInteractionController`'s toast asks `TutorialController.caption_floor()` each frame and eases up over the strip, back down when it leaves (the quiet step, the end). Read off the strip's layout rect, not its alpha, so a hand-off fade doesn't bounce the caption.
+- **Captions ride above the strip.** `TileInteractionController`'s toast asks `TutorialController.caption_floor()` each frame and eases up over the strip, back down when it leaves (waiting for the book to be shut, the end). Read off the strip's layout rect, not its alpha, so a hand-off fade doesn't bounce the caption.
 - **The dock side follows the spread** (it slides, `_DOCK_SPEED`): beside the left page on the bitácora, so the species plate reads, and beside the right page on resources, so the shop does.
 - **The book bobs what the step names.** `FieldJournal.set_cue(tab, entries)` (the tutorial says what; the book animates it on its own `PROCESS_MODE_ALWAYS` clock, `CUE_PERIOD` 1.6 s). The fore-edge tab travels ±`JournalForeEdge.WIGGLE_PX` (2, off the paper) with its hit rect; shop swatches ±`JournalKnownSet.WIGGLE_PX` (1), no further than the hover lift, so no new warp-block crossings, and an entry still for sale shows in full ink at the top of the bob. `_cue_for` decides: the bitácora step bobs the tab; a shop step bobs the tab back to resources while on the bitácora, and its entries once the shop shows.
 
@@ -497,9 +502,7 @@ three per-type second-click lines, and one
 state of the skip button mid-hold. Needs a rendering context — **no
 `--headless`**.
 
-The `roam` state renders an **empty frame on purpose** — that step's whole
-content is the strip being gone, and a panel appearing in that capture means the
-quiet flag stopped being honoured. The two fire states need `_fire.cell` injected
+The two fire states need `_fire.cell` injected
 the way `_bought_type` and the `_FakePlacement` stub are: both fire steps skip
 themselves unless a cell was lit, and there is no world here to light one on.
 This is also why `_step_applies` tests `_fire.cell` alone and **not** whether the
@@ -544,8 +547,7 @@ centres under a 200px strip without widening it or leaving the screen.
 
 **MEASURED 2026-08-17 (fire arc):** `TUTORIAL_FIRE_FOLLOW` and
 `TUTORIAL_FIRE_DOUSE` each wrap to two rows in both locales, frame clear, accents
-rendering (`pantalla`, `resplandor`). The `roam` state captures an empty frame in
-both locales, which is the pass condition. The two lines carry the left/right
+rendering (`pantalla`, `resplandor`). The two lines carry the left/right
 glyph pair, matching the build steps.
 
 **MEASURED 2026-08-14 (second click):** the rewritten `TUTORIAL_BUILD_LADDER`

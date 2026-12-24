@@ -183,7 +183,7 @@ func can_ignite(cell: Vector2i) -> bool:
 	return _is_grass(cell)
 
 
-## Light a fire at `cell`: a fresh kindling at age 0, identical to what a
+## Light a fire at `cell`: by default a fresh kindling at age 0, identical to what a
 ## random ignition produces — same spread, same burn, same VFX. Returns true if a
 ## fire actually started. Mirrors `extinguish`.
 ##
@@ -195,7 +195,9 @@ func can_ignite(cell: Vector2i) -> bool:
 ##                asks for a single right click, and a front that has crossed
 ##                six tiles by then is a different, unwinnable lesson. Rain does
 ##                not put it out either: the run opens in the wet season, and it
-##                took the fire before the player got there.
+##                took the fire before the player got there. It starts at full
+##                heat, not as kindling: it is lit out of sight, and the glow is
+##                what the player is told to look for.
 ##   `fuel`       overrides the tile's own fuel (`< 0` keeps it). A default tile
 ##                burns out in ~10 s and the walk over is longer than that, so
 ##                the tutorial fire is given enough fuel to outlast the trip.
@@ -609,6 +611,9 @@ func _ignite(cell: Vector2i, contained: bool = false, fuel_override: float = -1.
 	burn.fuel_max = fuel
 	burn.contained = contained
 	burn.max_intensity = rng.randf_range(profile.max_intensity_min, profile.max_intensity_max)
+	if contained:
+		burn.age = profile.ramp_seconds
+		burn.max_intensity = profile.max_intensity_max
 	burn.plant = plant
 	burn.grass_coord = atlas_coords
 	burn.grass_layer = layer

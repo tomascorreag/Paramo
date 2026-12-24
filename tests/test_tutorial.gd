@@ -38,7 +38,6 @@ const STEP_SIGNALS: Dictionary = {
 const UNSIGNALLED_STEPS: Dictionary = {
 	&"welcome": "narrative dwell",
 	&"charge": "narrative dwell",
-	&"roam": "a fixed _ROAM_SECONDS hold",
 	&"fire_follow": "polled: the fire's cell entering the frame",
 	&"closing": "narrative dwell",
 }
@@ -84,7 +83,7 @@ func test_steps_teach_move_journal_shop_build_in_order() -> void:
 	assert_eq(ids, [&"move", &"discover", &"journal", &"bitacora", &"shop",
 			&"close_journal", &"build", &"discover_more", &"shop_ladder",
 			&"close_journal_ladder", &"build_ladder", &"build_endpoint",
-			&"roam", &"fire_follow", &"fire_douse"],
+			&"fire_follow", &"fire_douse"],
 			"FTUE order is load-bearing: the bitácora tab exists only once "
 			+ "something is identified, the frailejón is only on sale once it is, "
 			+ "the shop step can only be done from the journal the steps before "
@@ -174,42 +173,31 @@ func _index_of(id: StringName) -> int:
 	return -1
 
 
-func test_the_fire_arc_is_roam_then_follow_then_douse() -> void:
-	# The order inside the arc is the whole lesson: the strip has to be GONE
-	# before the fire starts, or the player learns that fires are announced; the
-	# fire has to be found before it can be put out, or the aura teaches nothing.
+func test_the_fire_arc_is_follow_then_douse() -> void:
+	# The fire has to be found before it can be put out, or the aura teaches nothing.
 	var ids: Array = []
 	for step: Dictionary in TutorialController._STEPS:
 		ids.append(step["id"])
-	var roam: int = ids.find(&"roam")
-	assert_gt(roam, ids.find(&"build_endpoint"),
-			"the quiet beat must come after every taught verb — it is the FTUE "
-			+ "letting go, and there is nothing left to let go of before that")
-	assert_eq(ids[roam + 1], &"fire_follow")
-	assert_eq(ids[roam + 2], &"fire_douse")
-	assert_eq(ids[roam + 3], &"closing", "the sign-off closes the fire arc too")
+	var follow: int = ids.find(&"fire_follow")
+	assert_eq(ids[follow - 1], &"build_endpoint", "after every taught verb")
+	assert_eq(ids[follow + 1], &"fire_douse")
+	assert_eq(ids[follow + 2], &"closing", "the sign-off closes the fire arc too")
 
 
-func test_the_quiet_beat_shows_nothing_and_holds_long_enough_to_be_play() -> void:
-	# A step with copy is the tutorial talking. This one's content is that it
-	# isn't: an empty panel parked at the bottom of the screen would be worse
-	# than no panel, so it must carry no key at all.
-	for step: Dictionary in TutorialController._STEPS:
-		if step["id"] != &"roam":
-			continue
-		assert_true(bool(step.get("quiet", false)),
-				"the roam step must be marked quiet, or the strip stays up empty")
-		assert_eq(String(step["key"]), "",
-				"a quiet step must have no copy")
-		assert_false(step.has("grants"),
-				"every verb is taught by now; the quiet beat must not be the "
-				+ "step that grants one, or the gate opens with nothing on screen")
-	# Long enough that the player stops waiting for the next line and looks at
-	# the world — which is the state the off-screen glow has to interrupt.
-	assert_gte(TutorialController._ROAM_SECONDS, 6.0,
-			"below this the strip reads as still talking")
-	assert_lte(TutorialController._ROAM_SECONDS, 30.0,
-			"above this a player who has stopped exploring is just waiting")
+func test_the_fire_is_lit_as_the_last_find_is_made() -> void:
+	var ctl: TutorialController = autofree(TutorialController.new())
+	var codex := autofree(SpeciesCodex.new()) as SpeciesCodex
+	ctl._codex = codex
+	codex.discover(&"frailejon")
+	ctl._step = _index_of(&"build")
+	assert_false(ctl._fire_is_next(), "a second species is still to be found")
+	ctl._step = _index_of(&"discover_more")
+	assert_true(ctl._fire_is_next(), "nothing comes between the find and the fire")
+	codex.discover(&"hypericum")
+	ctl._step = _index_of(&"build")
+	assert_true(ctl._fire_is_next(), "with it found already, planting is the last thing taught")
+	ctl._step = _index_of(&"fire_follow")
+	assert_false(ctl._fire_is_next(), "one fire, not a second on the way to the first")
 
 
 func test_the_scripted_fire_stays_inside_the_auras_reach() -> void:
@@ -287,7 +275,7 @@ func test_every_step_that_asks_for_something_shows_where() -> void:
 	}
 	for step: Dictionary in TutorialController._STEPS:
 		var target := TutorialController._pointer_for(step, true, &"frailejon")
-		var silent: bool = bool(step.get("narrative", false)) or bool(step.get("quiet", false)) \
+		var silent: bool = bool(step.get("narrative", false)) \
 				or ELSEWHERE.has(step["id"])
 		assert_eq(target == &"", silent, "step '%s' points at '%s'" % [step["id"], target])
 
@@ -346,26 +334,79 @@ func _pass_time(ctl: TutorialController, seconds: float) -> void:
 		ctl._process(0.05)
 
 
-func test_a_click_on_the_card_moves_a_story_line_on_at_once() -> void:
+func test_the_first_click_finishes_the_typing_and_the_second_moves_on() -> void:
 	var ctl := _live_tutorial()
 	assert_eq(ctl._current_id(), &"welcome")
 	_pass_time(ctl, 0.5)
+	assert_between(ctl._strip._label.visible_characters, 20, 40, "part of the way in")
 	_click_card(ctl)
 	assert_eq(ctl._strip._rested_at, Vector2.INF, "a click counts as being there")
+	assert_false(ctl._strip.is_typing(), "all of it at once")
+	_pass_time(ctl, 0.4)
+	assert_eq(ctl._current_id(), &"welcome", "and it stays to be read")
+	_click_card(ctl)
 	_pass_time(ctl, 0.4)
 	assert_eq(ctl._current_id(), &"charge", "under half a second from the click to the next line")
-	# The second half of a double click lands as the next line comes up.
-	_click_card(ctl)
-	assert_false(ctl._advancing, "and does not take that one too")
+	assert_true(ctl._strip.is_typing(), "which types in from its start")
+	TutorialGate.release()
+
+
+func test_a_key_or_a_click_on_the_ground_does_the_same_for_a_story_line() -> void:
+	var ctl := _live_tutorial()
+	_pass_time(ctl, 0.5)
+	var key := InputEventKey.new()
+	key.keycode = KEY_E
+	key.pressed = true
+	ctl._unhandled_input(key)
+	assert_false(ctl._strip.is_typing())
+	assert_false(ctl._advancing)
+	ctl._unhandled_input(key)
+	assert_true(ctl._advancing)
+	TutorialGate.release()
+
+
+func test_a_line_types_in_without_moving_the_panel() -> void:
+	var ctl := _live_tutorial()
+	await wait_process_frames(2)
+	var strip := ctl._strip
+	assert_true(strip.is_typing())
+	assert_eq(strip._next_glyph.modulate.a, 0.0, "nothing to move on from yet")
+	var rect := strip.panel_rect()
+	var length: int = tr(strip._label.text).length()
+	for i: int in ceili(length / TutorialStrip.TYPE_SPEED / 0.05):
+		assert_true(strip.is_typing())
+		strip.tick_typing(0.05)
+	await wait_process_frames(2)
+	assert_false(strip.is_typing(), "the whole line, at the speed it says")
+	assert_eq(strip._next_glyph.modulate.a, 1.0)
+	assert_eq(strip.panel_rect(), rect)
+	TutorialGate.release()
+
+
+func test_typing_is_never_what_a_reader_waits_for() -> void:
+	assert_lt(1.0 / TutorialStrip.TYPE_SPEED, TutorialController._DWELL_PER_CHAR * 0.5,
+			"an unclicked story line is up long after it is typed")
+
+
+func test_a_task_done_mid_typing_shows_the_rest_of_its_line() -> void:
+	var ctl := _live_tutorial()
+	ctl._show_step(_index_of(&"discover"))
+	_pass_time(ctl, 0.2)
+	assert_true(ctl._strip.is_typing())
+	ctl._complete_step()
+	assert_false(ctl._strip.is_typing())
 	TutorialGate.release()
 
 
 func test_a_click_on_the_card_of_a_task_does_not_skip_the_task() -> void:
 	var ctl := _live_tutorial()
 	ctl._show_step(_index_of(&"discover"))
-	_pass_time(ctl, 2.0)
+	_pass_time(ctl, 0.2)
 	_click_card(ctl)
-	assert_gt(ctl._pointer._nudge, 0.0, "it makes the mark beat harder instead")
+	assert_false(ctl._strip.is_typing(), "the first click finishes its line")
+	assert_eq(ctl._pointer._nudge, 0.0)
+	_click_card(ctl)
+	assert_gt(ctl._pointer._nudge, 0.0, "the next makes the mark beat harder instead")
 	_pass_time(ctl, 2.0)
 	assert_eq(ctl._current_id(), &"discover",
 			"with nothing identified the shop has nothing to sell")
@@ -415,12 +456,25 @@ func test_the_skip_button_shows_only_around_the_strip() -> void:
 	TutorialGate.release()
 
 
-func test_the_strip_takes_no_clicks_while_it_is_gone() -> void:
+func test_the_fire_line_waits_for_the_book_to_be_shut_and_not_a_moment_longer() -> void:
 	var ctl := _live_tutorial()
-	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_STOP)
-	ctl._show_step(_index_of(&"roam"))
+	var journal := autofree(FieldJournal.new()) as FieldJournal
+	ctl._journal = journal
+	ctl._show_step(_index_of(&"discover_more"))
+	_pass_time(ctl, 1.5)
+	journal._presenting = 1
+	ctl._complete_step()
+	# There is no mountain here to light one on.
+	ctl._fire.cell = Vector2i.ZERO
+	_pass_time(ctl, 1.0)
+	assert_eq(ctl._current_id(), &"discover_more", "the find's page is on its way up")
 	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_IGNORE,
-			"an invisible panel would eat clicks on the ground under it")
+			"an invisible panel would eat clicks on the page under it")
+	assert_eq(ctl.caption_floor(), 0.0, "and push captions up for nothing")
+	journal._presenting = 0
+	ctl._process(0.05)
+	assert_eq(ctl._current_id(), &"fire_follow", "at once")
+	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_STOP)
 	TutorialGate.release()
 
 
@@ -589,7 +643,6 @@ func test_each_verb_is_blocked_until_the_step_that_teaches_it() -> void:
 		# The fire arc teaches an action the gate has no bit for: dousing goes
 		# through the tile action menu, which BUILD already opened two steps
 		# earlier. Nothing to withhold, so nothing here narrows.
-		&"roam": TutorialGate.Action.values(),
 		&"fire_follow": TutorialGate.Action.values(),
 		&"fire_douse": TutorialGate.Action.values(),
 		&"closing": TutorialGate.Action.values(),
@@ -864,9 +917,7 @@ func test_the_endpoint_step_asks_for_the_button_the_game_commits_on() -> void:
 func test_every_step_key_is_translated() -> void:
 	var keys: Array = ["UI_SKIP_TUTORIAL"]
 	for step: Dictionary in TutorialController._STEPS:
-		# A quiet step has no copy by design — its own test asserts that.
-		if not String(step["key"]).is_empty():
-			keys.append(String(step["key"]))
+		keys.append(String(step["key"]))
 	# The build step swaps in a per-type line; those keys never appear in
 	# _STEPS, so the localization scan of scripts/ui is their only other cover.
 	keys.append_array(_build_keys())
@@ -990,6 +1041,8 @@ func _at_step(id: StringName, journal: FieldJournal, codex: SpeciesCodex = null)
 	var t := autofree(TutorialController.new()) as TutorialController
 	t._journal = journal
 	t._codex = codex
+	t._strip = TutorialStrip.new()
+	add_child_autofree(t._strip)
 	t._running = true
 	t._step = _index_of(id)
 	return t

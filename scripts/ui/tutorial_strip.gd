@@ -53,6 +53,10 @@ const _DOCK_SPEED: float = 12.0
 
 const FADE: float = 0.15
 
+## Characters a second a line types in at: over twice reading speed
+## (TutorialController._DWELL_PER_CHAR), so the eye never waits for it.
+const TYPE_SPEED: float = 48.0
+
 ## How long the skip button has to be held down. Long enough that a stray click
 ## on a button parked in the middle of the screen cannot end the FTUE, short
 ## enough that a player who means it doesn't wonder whether it's broken.
@@ -67,6 +71,8 @@ const _SKIP_REACH: float = 8.0
 
 var _panel: Control
 var _label: Label
+## Characters of the line typed so far. The label shows them all once it is done.
+var _typed: float = 0.0
 ## The mouse glyph leading the copy, shown only on steps that ask for a click.
 var _click_glyph: TextureRect
 ## The arrow trailing a line that waits for nothing but a click.
@@ -78,7 +84,7 @@ var _skip_held: bool = false
 var _skip_hold: float = 0.0
 ## Seconds the skip button has left to be shown.
 var _skip_shown: float = 0.0
-## False on a step with no line: the panel is not there to be clicked or hovered.
+## False between leave() and the next line: the panel is not there to be clicked or hovered.
 var _present: bool = true
 ## Where the pointer was when the strip came up, INF once it has moved or clicked.
 ## The language boxes are where the strip stands, so the click that picked one leaves
@@ -164,6 +170,9 @@ func _ready() -> void:
 	_label = Label.new()
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# The line is laid out whole and uncovered, so typing neither rewraps it nor grows
+	# the panel.
+	_label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	# The label takes the row's slack, so the copy wraps against the strip's width
 	# minus the glyph rather than pushing the glyph off the panel.
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -212,16 +221,20 @@ func _ready() -> void:
 	_skip_button.modulate.a = 0.0
 
 
-## Put a line up. `key` is a TRANSLATION KEY assigned verbatim, so the label
+## Put a line up, to be typed in (tick_typing); one that is up already stays as it is.
+## `key` is a TRANSLATION KEY assigned verbatim, so the label
 ## re-translates itself if the locale changes. `tag` names the mouse button the
 ## line asks for (_CLICK_ICONS), or `&""` for none; `passes` marks a line that a
-## click moves on from. No key, no panel.
+## click moves on from.
 func show_line(key: String, tag: StringName, passes: bool = false) -> void:
-	_present = not key.is_empty()
-	# Faded out it would still take the clicks meant for the ground under it.
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP if _present else Control.MOUSE_FILTER_IGNORE
-	_label.text = key
+	_present = true
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _label.text != key:
+		_label.text = key
+		_typed = 0.0
+		_label.visible_characters = 0
 	_next_glyph.visible = passes
+	_show_next()
 	_click_glyph.visible = _CLICK_ICONS.has(tag)
 	if _click_glyph.visible:
 		var tex: Texture2D = _CLICK_ICONS[tag]
@@ -230,6 +243,41 @@ func show_line(key: String, tag: StringName, passes: bool = false) -> void:
 		# this node outlives that texture — a glyph authored at another size would
 		# otherwise be squeezed into the first one's box.
 		_click_glyph.custom_minimum_size = tex.get_size()
+
+
+func tick_typing(delta: float) -> void:
+	if not is_typing():
+		return
+	_typed += delta * TYPE_SPEED
+	if _typed >= tr(_label.text).length():
+		finish_typing()
+	else:
+		_label.visible_characters = int(_typed)
+
+
+func is_typing() -> bool:
+	return _label.visible_characters >= 0
+
+
+func finish_typing() -> void:
+	_label.visible_characters = -1
+	_show_next()
+
+
+# The arrow keeps its place while the line types, so the copy does not shift when it shows.
+func _show_next() -> void:
+	_next_glyph.modulate.a = 0.0 if is_typing() else 1.0
+
+
+## The next line is not due until the player is done with something else. Faded out, the
+## panel would still take the clicks meant for what is under it.
+func leave() -> void:
+	_present = false
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func is_present() -> bool:
+	return _present
 
 
 ## The panel on screen. Its LAYOUT rect, whatever its alpha.
