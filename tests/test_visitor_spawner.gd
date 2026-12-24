@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # ===========================================================================
 # VisitorSpawner — entry derivation, goals, caps and gates
 # ===========================================================================
@@ -16,14 +18,10 @@ extends GutTest
 var pf: Pathfinder
 var spawner: VisitorSpawner
 var parent: Node2D
-var player: Node2D
+var player: GridWalker
 var _phase_before: int
 var _paused_before: bool
 var _time_before: float
-
-
-class FakePlayer extends Node2D:
-	var current_cell: Vector2i = Vector2i.ZERO
 
 
 func before_each() -> void:
@@ -37,7 +35,7 @@ func before_each() -> void:
 	parent = Node2D.new()
 	add_child_autofree(parent)
 
-	player = FakePlayer.new()
+	player = GridWalker.new()
 	player.add_to_group(&"player")
 	add_child_autofree(player)
 
@@ -60,13 +58,6 @@ func after_each() -> void:
 	SeasonManager.phase = _phase_before
 	TimeManager.paused = _paused_before
 	TimeManager.time_of_day = _time_before
-
-
-func _inject_rect(origin: Vector2i, size: Vector2i) -> void:
-	for x in range(origin.x, origin.x + size.x):
-		for y in range(origin.y, origin.y + size.y):
-			pf._grid._test_put(Vector2i(x, y),
-					CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
 
 
 func _make_spawner() -> VisitorSpawner:
@@ -92,7 +83,7 @@ func _visitors() -> Array:
 # ---------------------------------------------------------------------------
 
 func test_entry_is_the_southernmost_connected_cell() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	player.current_cell = Vector2i(2, 2)
 	spawner = _make_spawner()
 	assert_eq(spawner.entry_cell().y, 4, "the entry must sit on the southern edge")
@@ -103,7 +94,7 @@ func test_entry_breaks_ties_toward_the_middle() -> void:
 	# landing in a corner, where a trailhead reads as an accident.
 	# TileGrid grows _bounds as cells are put, so the injected rect is already
 	# the grid's bounds and the x-centre the tie-break reads is 2.
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	player.current_cell = Vector2i(2, 2)
 	spawner = _make_spawner()
 	assert_eq(spawner.entry_cell(), Vector2i(2, 4))
@@ -112,15 +103,15 @@ func test_entry_breaks_ties_toward_the_middle() -> void:
 func test_entry_ignores_a_southern_island_it_cannot_reach() -> void:
 	# Derived from the player's REACHABLE set, not from the whole grid — an
 	# entry across water would strand every visitor at spawn.
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 3))
-	_inject_rect(Vector2i(0, 8), Vector2i(5, 2))  # disconnected, further south
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 3))
+	Grids.put_rect(pf._grid, Vector2i(0, 8), Vector2i(5, 2))  # disconnected, further south
 	player.current_cell = Vector2i(2, 1)
 	spawner = _make_spawner()
 	assert_eq(spawner.entry_cell().y, 2, "the island must not win on y alone")
 
 
 func test_entry_override_wins() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	player.current_cell = Vector2i(2, 2)
 	spawner = _make_spawner()
 	spawner.entry_cell_override = Vector2i(0, 0)
@@ -128,7 +119,7 @@ func test_entry_override_wins() -> void:
 
 
 func test_entry_is_unresolved_until_the_player_is_placed() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	player.current_cell = Vector2i(99, 99)  # not walkable
 	spawner = _make_spawner()
 	assert_eq(spawner.entry_cell(), Pathfinder.NO_CELL)
@@ -139,7 +130,7 @@ func test_entry_is_unresolved_until_the_player_is_placed() -> void:
 # ---------------------------------------------------------------------------
 
 func test_spawns_one_visitor_per_arrival() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(3)
@@ -156,7 +147,7 @@ func test_a_spawned_visitor_does_not_also_drive_itself() -> void:
 	# they are clamped to stay behind. The spawner used to call
 	# set_process(false) BEFORE add_child, and entering the tree re-enabled it,
 	# so the guard has to be observed on a visitor that is already in the tree.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(2)
@@ -173,8 +164,9 @@ func test_a_spawned_visitor_does_not_also_drive_itself() -> void:
 func test_a_hand_built_visitor_drives_itself() -> void:
 	# The flag is opt-IN: a visitor a tool or a test builds by hand has no driver
 	# and must keep its own _process, or it stands still forever.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	var v: Visitor = load("res://scenes/entities/visitor.tscn").instantiate()
+	v.profile = VisitorProfile.new()
 	v.entry_cell = Vector2i(4, 4)
 	v.goal_cell = Vector2i(6, 6)
 	parent.add_child(v)
@@ -186,7 +178,7 @@ func test_a_hand_built_visitor_drives_itself() -> void:
 func test_every_goal_is_reachable_from_the_entry() -> void:
 	# The whole point of sampling goals out of the reachable set: reachability
 	# is a property of the draw, not something checked afterwards.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(6)
@@ -199,7 +191,7 @@ func test_every_goal_is_reachable_from_the_entry() -> void:
 
 
 func test_goals_respect_the_minimum_distance() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	player.current_cell = Vector2i(6, 6)
 	spawner = _make_spawner()
 	spawner.min_goal_distance = 5
@@ -213,7 +205,7 @@ func test_goals_respect_the_minimum_distance() -> void:
 
 
 func test_concurrency_cap_holds_the_rest_back() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.max_concurrent = 2
@@ -227,7 +219,7 @@ func test_concurrency_cap_holds_the_rest_back() -> void:
 func test_pending_is_clamped_against_a_burst_of_day_boundaries() -> void:
 	# RunController's M key ends a season by emitting day_completed in a
 	# synchronous loop, so a whole season's arrivals can land in one frame.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.max_concurrent = 3
@@ -237,7 +229,7 @@ func test_pending_is_clamped_against_a_burst_of_day_boundaries() -> void:
 
 
 func test_stagger_spaces_the_arrivals_out() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	# Parties of one, so this measures the BETWEEN-group stagger; the gap inside
@@ -255,7 +247,7 @@ func test_stagger_spaces_the_arrivals_out() -> void:
 
 
 func test_nobody_arrives_outside_an_active_season() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	SeasonManager.phase = SeasonManager.Phase.IDLE
@@ -267,7 +259,7 @@ func test_nobody_arrives_outside_an_active_season() -> void:
 
 
 func test_disabled_spawner_queues_nothing() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.enabled = false
@@ -279,7 +271,7 @@ func test_visitors_stay_out_of_the_procedural_object_group() -> void:
 	# ObjectPainter._clear_existing frees every child of World in that group on
 	# regenerate. A visitor caught by that sweep would be freed mid-step with
 	# its world-reparented shadow left behind.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(1)
@@ -291,7 +283,7 @@ func test_visitors_stay_out_of_the_procedural_object_group() -> void:
 func test_each_visitor_gets_its_own_material() -> void:
 	# visitor.tscn marks the recolour material resource_local_to_scene; without
 	# it every visitor shares one and the crowd takes the last roll.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(2)
@@ -311,7 +303,7 @@ func test_each_visitor_gets_its_own_material() -> void:
 func test_a_group_arrives_before_the_next_group_does() -> void:
 	# The gap inside a party is short and the gap between parties is long; that
 	# difference IS the group, visually. Fixed to 3 so the boundary is known.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.group_size_min = 3
@@ -330,7 +322,7 @@ func test_a_group_arrives_before_the_next_group_does() -> void:
 
 
 func test_a_group_walks_at_one_pace() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.group_size_min = 4
@@ -357,7 +349,7 @@ func test_a_group_walks_at_one_pace() -> void:
 func test_members_do_not_all_walk_at_exactly_one_pace() -> void:
 	# The complement of the test above, and the reason jitter exists at all:
 	# identical paces put a party on a single cell for the whole climb.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.group_size_min = 4
@@ -375,7 +367,7 @@ func test_visitors_walk_at_half_to_three_quarters_of_the_player() -> void:
 	# The shipped brief, stated as the durations it produces: a visitor takes
 	# 1/f player-steps per cell, so f in [0.5, 0.75] is 1.333x .. 2x the
 	# player's seconds-per-cell. The jitter widens each end by group_pace_spread.
-	_inject_rect(Vector2i(0, 0), Vector2i(10, 10))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(10, 10))
 	player.current_cell = Vector2i(5, 5)
 	spawner = _make_spawner()
 	spawner.request_visitors(6)
@@ -395,7 +387,7 @@ func test_visitors_walk_at_half_to_three_quarters_of_the_player() -> void:
 func test_nobody_can_outpace_the_player() -> void:
 	# The clamp is on the spawned value, not on the export, so a map that sets a
 	# silly pace still cannot produce a visitor quicker than Player.
-	_inject_rect(Vector2i(0, 0), Vector2i(10, 10))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(10, 10))
 	player.current_cell = Vector2i(5, 5)
 	spawner = _make_spawner()
 	spawner.pace_fraction_min = 4.0
@@ -424,7 +416,7 @@ func test_frame_holds_scale_with_slowness() -> void:
 
 
 func test_a_slow_visitor_gets_a_hold_chance() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(1)
@@ -438,7 +430,7 @@ func test_each_visitor_draws_from_its_own_stream() -> void:
 	# Route noise and breathers are rolled per visitor across many frames. Off a
 	# shared stream those draws interleave with the spawner's, so what the NEXT
 	# visitor looks like would depend on how long the previous one walked.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(2)
@@ -460,10 +452,11 @@ func test_each_visitor_draws_from_its_own_stream() -> void:
 
 func _make_visitor(goal: Vector2i, stream_seed: int, wander: float) -> Visitor:
 	var v: Visitor = load("res://scenes/entities/visitor.tscn").instantiate()
+	v.profile = VisitorProfile.new()
 	v.entry_cell = Vector2i(1, 1)
 	v.goal_cell = goal
-	v.wander_chance = wander
-	v.rest_chance_per_step = 0.0
+	v.profile.wander_chance = wander
+	v.profile.rest_chance_per_step = 0.0
 	v.rng = RandomNumberGenerator.new()
 	v.rng.seed = stream_seed
 	parent.add_child(v)
@@ -477,7 +470,7 @@ func test_the_shortest_path_is_unique_which_is_why_noise_exists() -> void:
 	# being possible when standing cells became exclusive: they can no longer
 	# share a destination, so their routes differ for a reason that has nothing
 	# to do with the claim being made here.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var a := pf.find_path(Vector2i(1, 1), Vector2i(10, 10))
 	var b := pf.find_path(Vector2i(1, 1), Vector2i(10, 10))
 	assert_gt(a.size(), 0, "there must actually be a route")
@@ -487,7 +480,7 @@ func test_the_shortest_path_is_unique_which_is_why_noise_exists() -> void:
 func test_two_visitors_never_stand_on_the_same_cell() -> void:
 	# Even with no route noise at all, and even aimed at one goal, two visitors
 	# must end up on different tiles.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var a := _make_visitor(Vector2i(10, 10), 1, 0.0)
 	var b := _make_visitor(Vector2i(10, 10), 999, 0.0)
 	assert_gt(a._path.size(), 0, "the visitor must actually have a route")
@@ -501,7 +494,7 @@ func test_two_visitors_never_stand_on_the_same_cell() -> void:
 func test_a_crowded_goal_pushes_visitors_outward() -> void:
 	# More visitors than the radius-1 disc holds: reserve_near must ring outward
 	# rather than give up and stack everyone on the anchor.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var seen: Dictionary = {}
 	for s in range(1, 13):
 		var v := _make_visitor(Vector2i(6, 6), s, 0.0)
@@ -511,7 +504,7 @@ func test_a_crowded_goal_pushes_visitors_outward() -> void:
 
 
 func test_noise_gives_two_visitors_two_routes() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var a := _make_visitor(Vector2i(10, 10), 1, 1.0)
 	var b := _make_visitor(Vector2i(10, 10), 999, 1.0)
 	assert_ne(a._path, b._path)
@@ -521,7 +514,7 @@ func test_a_noisy_route_is_still_a_legal_walk() -> void:
 	# The reason the noise is applied to WAYPOINTS and not to the path: every
 	# leg is still a find_path result, so no amount of wandering can produce a
 	# step through a wall or across a gap.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	for s in [1, 2, 3, 7, 11, 23]:
 		var v := _make_visitor(Vector2i(10, 10), s, 1.0)
 		var prev := v.current_cell
@@ -555,7 +548,7 @@ func test_a_noisy_route_is_a_detour_not_a_different_destination() -> void:
 	# walks to: standing cells are exclusive, so each one has its own
 	# destination near the shared goal and a single shared baseline would be
 	# comparing routes to different places.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 
 	for s in [1, 2, 3, 7, 11, 23]:
 		var v := _make_visitor(Vector2i(10, 10), s, 1.0)
@@ -587,10 +580,11 @@ func test_a_noisy_route_is_a_detour_not_a_different_destination() -> void:
 func _make_party_member(goal: Vector2i, anchors: Array[Vector2i],
 		stream_seed: int) -> Visitor:
 	var v: Visitor = load("res://scenes/entities/visitor.tscn").instantiate()
+	v.profile = VisitorProfile.new()
 	v.entry_cell = Vector2i(1, 1)
 	v.goal_cell = goal
 	v.set_group_route(anchors)
-	v.rest_chance_per_step = 0.0
+	v.profile.rest_chance_per_step = 0.0
 	v.rng = RandomNumberGenerator.new()
 	v.rng.seed = stream_seed
 	parent.add_child(v)
@@ -601,7 +595,7 @@ func test_a_party_walks_near_its_shared_waypoints_not_identically() -> void:
 	# The whole point of the two scales: members converge on the party's
 	# waypoints and differ between them. Identical routes would be a column of
 	# sprites; unrelated routes would make the group draw meaningless.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6), Vector2i(7, 8)]
 	var routes: Array = []
 	for s in [1, 2, 3, 5, 8]:
@@ -631,7 +625,7 @@ func test_a_party_route_is_shared_by_reference_and_never_mutated() -> void:
 	# One array serves the whole group, and the way home reads it backwards —
 	# a reverse() in place would flip the trail out from under members still
 	# walking it forwards.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6), Vector2i(7, 8)]
 	var before := anchors.duplicate()
 	var v := _make_party_member(Vector2i(10, 10), anchors, 1)
@@ -643,11 +637,12 @@ func test_a_party_route_is_shared_by_reference_and_never_mutated() -> void:
 
 
 func test_the_spawner_draws_one_route_for_the_whole_party() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var s := _make_spawner()
 	s.group_size_min = 4
 	s.group_size_max = 4
-	s.wander_chance = 1.0
+	s.profile = VisitorProfile.new()
+	s.profile.wander_chance = 1.0
 	s.rng.seed = 7
 	s.request_visitors(4)
 	for _i in 8:
@@ -667,12 +662,12 @@ func test_the_spawner_draws_one_route_for_the_whole_party() -> void:
 # ---------------------------------------------------------------------------
 
 func test_a_visitor_stands_still_on_each_waypoint() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6)]
 	var v := _make_party_member(Vector2i(10, 10), anchors, 1)
-	v.member_wander_radius_cells = 0  # walk the party's waypoint exactly
-	v.waypoint_pause_min = 2.0
-	v.waypoint_pause_max = 2.0
+	v.profile.member_wander_radius_cells = 0  # walk the party's waypoint exactly
+	v.profile.waypoint_pause_min = 2.0
+	v.profile.waypoint_pause_max = 2.0
 	# Re-route now that the scatter radius is set; _ready already picked one.
 	v._walk_to(v.goal_cell)
 	assert_eq(v._waypoints.size(), 1, "the waypoint must be registered as a stop")
@@ -690,7 +685,7 @@ func test_a_visitor_stands_still_on_each_waypoint() -> void:
 func test_the_goal_is_not_a_waypoint_stop() -> void:
 	# The goal has its own linger; registering it as a waypoint too would make a
 	# visitor stand there for both.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6)]
 	var v := _make_party_member(Vector2i(10, 10), anchors, 1)
 	assert_false(v._waypoints.has(Vector2i(10, 10)))
@@ -744,7 +739,7 @@ func test_an_empty_party_never_traps_anyone() -> void:
 
 
 func test_a_member_waits_at_its_waypoint_for_its_party() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6)]
 	var party := VisitorParty.new()
 	# A party of two, but only one of them actually exists here — so the barrier
@@ -753,15 +748,16 @@ func test_a_member_waits_at_its_waypoint_for_its_party() -> void:
 	party.member_joined()
 
 	var v: Visitor = load("res://scenes/entities/visitor.tscn").instantiate()
+	v.profile = VisitorProfile.new()
 	v.entry_cell = Vector2i(1, 1)
 	v.goal_cell = Vector2i(10, 10)
 	v.set_group_route(anchors)
 	v._party = party  # already counted above
-	v.member_wander_radius_cells = 0
-	v.rest_chance_per_step = 0.0
-	v.waypoint_pause_min = 0.01
-	v.waypoint_pause_max = 0.01
-	v.regroup_timeout_seconds = 5.0
+	v.profile.member_wander_radius_cells = 0
+	v.profile.rest_chance_per_step = 0.0
+	v.profile.waypoint_pause_min = 0.01
+	v.profile.waypoint_pause_max = 0.01
+	v.profile.regroup_timeout_seconds = 5.0
 	v.rng = RandomNumberGenerator.new()
 	v.rng.seed = 1
 	parent.add_child(v)
@@ -792,7 +788,7 @@ func test_a_member_waits_at_its_waypoint_for_its_party() -> void:
 func test_the_return_leg_uses_its_own_barriers() -> void:
 	# The way home walks the same waypoints reversed. Sharing barrier keys with
 	# the outbound leg would mean every one of them was already latched open.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var anchors: Array[Vector2i] = [Vector2i(4, 6)]
 	var v := _make_party_member(Vector2i(10, 10), anchors, 1)
 	var outbound: Array = v._waypoints.values()
@@ -821,7 +817,7 @@ class TrampleSpy:
 func test_every_step_wears_the_ground_it_lands_on() -> void:
 	# Visitors are the ONLY source of trampling, so this connection is the whole
 	# feature; RegrowthManager decides what a cell actually loses.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var spy := TrampleSpy.new()
 	add_child_autofree(spy)
 	var v := _make_visitor(Vector2i(10, 10), 5, 0.0)
@@ -838,7 +834,7 @@ func test_every_step_wears_the_ground_it_lands_on() -> void:
 func test_a_visitor_without_a_regrowth_node_still_walks() -> void:
 	# The spawner runs on maps that may not carry every system; a missing one
 	# must not stop the walk.
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var v := _make_visitor(Vector2i(10, 10), 5, 0.0)
 	for _i in 60:
 		v.tick_movement(1.0 / 60.0)
@@ -846,9 +842,9 @@ func test_a_visitor_without_a_regrowth_node_still_walks() -> void:
 
 
 func test_a_breather_stops_the_visitor_where_it_stands() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(12, 12))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(12, 12))
 	var v := _make_visitor(Vector2i(10, 10), 5, 0.0)
-	v.rest_chance_per_step = 1.0  # certain, so this is not a test of the dice
+	v.profile.rest_chance_per_step = 1.0  # certain, so this is not a test of the dice
 	v.tick_movement(0.016)
 	assert_true(v.is_paused(), "the roll happens as a step begins")
 
@@ -878,7 +874,7 @@ func test_a_window_may_wrap_past_midnight() -> void:
 
 
 func test_nobody_arrives_before_opening() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	TimeManager.time_of_day = 3.0 / 24.0
@@ -892,7 +888,7 @@ func test_nobody_arrives_before_opening() -> void:
 
 
 func test_the_queue_is_paid_out_once_the_gate_opens() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	TimeManager.time_of_day = 3.0 / 24.0
@@ -905,7 +901,7 @@ func test_the_queue_is_paid_out_once_the_gate_opens() -> void:
 
 
 func test_closing_time_sends_the_mountain_home() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(2)
@@ -928,7 +924,7 @@ func test_a_visitor_sent_home_reaches_the_entry_before_it_despawns() -> void:
 	# The whole point of walking out: the trailhead sees the departing traffic.
 	# Driven to completion rather than asserting the state, because "walks home"
 	# is only true if the walk ends AT the entry.
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(1)
@@ -958,7 +954,7 @@ func test_a_visitor_sent_home_reaches_the_entry_before_it_despawns() -> void:
 
 
 func test_nobody_new_arrives_after_closing() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.request_visitors(3)
@@ -974,7 +970,7 @@ func test_nobody_new_arrives_after_closing() -> void:
 
 
 func test_closing_can_be_left_to_run_its_course() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(8, 8))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
 	player.current_cell = Vector2i(4, 4)
 	spawner = _make_spawner()
 	spawner.send_home_at_closing = false
@@ -990,14 +986,14 @@ func test_closing_can_be_left_to_run_its_course() -> void:
 # ---------------------------------------------------------------------------
 
 func test_nearest_reachable_picks_the_closest_qualifying_cell() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	var reach := pf.compute_reachable_set(Vector2i(0, 0))
 	var got := Visitor.nearest_reachable(reach, Vector2i(4, 4), Vector2i(0, 0), pf)
 	assert_eq(got, Vector2i(4, 4), "the target itself qualifies when it is reachable")
 
 
 func test_nearest_reachable_falls_back_to_a_neighbour() -> void:
-	_inject_rect(Vector2i(0, 0), Vector2i(5, 5))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(5, 5))
 	var reach := pf.compute_reachable_set(Vector2i(0, 0))
 	# (9, 9) is nowhere near the landmass; the closest set member wins.
 	var got := Visitor.nearest_reachable(reach, Vector2i(9, 9), Vector2i(0, 0), pf)
@@ -1007,3 +1003,70 @@ func test_nearest_reachable_falls_back_to_a_neighbour() -> void:
 func test_nearest_reachable_returns_no_cell_when_nothing_qualifies() -> void:
 	var got := Visitor.nearest_reachable({}, Vector2i(1, 1), Vector2i(0, 0), pf)
 	assert_eq(got, Pathfinder.NO_CELL)
+
+
+# ---------------------------------------------------------------------------
+# A rebuilt grid is not a new world
+# ---------------------------------------------------------------------------
+
+# What Bridge.build does to the graph: same ground, a NEW TileGrid instance.
+func _swap_grid(size: Vector2i) -> void:
+	pf._grid = TileGrid.new()
+	Grids.put_rect(pf._grid, Vector2i(0, 0), size)
+	pf.graph_changed.emit()
+
+
+func _leaving() -> int:
+	return _visitors().filter(
+			func(v: Visitor) -> bool: return v._state == Visitor.State.LEAVING).size()
+
+
+func _crowd_of(count: int) -> void:
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(8, 8))
+	player.current_cell = Vector2i(4, 4)
+	spawner = _make_spawner()
+	spawner.request_visitors(count + 2)
+	for _i in count:
+		spawner._process(0.016)
+	assert_eq(_visitors().size(), count, "precondition: a crowd on the map")
+
+
+func test_a_grid_rebuild_keeps_the_crowd_and_the_queue() -> void:
+	_crowd_of(3)
+	var entry := spawner.entry_cell()
+	_swap_grid(Vector2i(8, 8))
+	spawner._process(0.0)
+	assert_eq(_leaving(), 0, "building a bridge must not send anyone home")
+	assert_eq(spawner.entry_cell(), entry)
+	assert_gt(spawner.pending_count(), 0, "nor cancel the arrivals still owed")
+
+
+func test_a_regenerated_world_sends_the_crowd_home() -> void:
+	_crowd_of(3)
+	spawner._on_world_generated()
+	assert_eq(_leaving(), 0, "the old grid is still live until the rebuild")
+	_swap_grid(Vector2i(8, 8))
+	assert_eq(_leaving(), 3)
+	assert_eq(spawner.pending_count(), 0)
+
+
+func test_the_entry_moves_when_a_rebuild_removes_its_ground() -> void:
+	_crowd_of(1)
+	assert_eq(spawner.entry_cell().y, 7)
+	_swap_grid(Vector2i(8, 6))
+	assert_eq(spawner.entry_cell().y, 5, "the trailhead was on the part that went")
+
+
+func test_a_fence_on_the_trailhead_moves_it() -> void:
+	_crowd_of(1)
+	var entry := spawner.entry_cell()
+	var fence := Grids.Blocker.new()
+	autofree(fence)
+	pf._grid.set_occupant(entry, fence)
+	pf.notify_graph_changed()
+	spawner._process(0.0)
+	assert_ne(spawner.entry_cell(), entry)
+	assert_true(pf.is_walkable(spawner.entry_cell()))
+	assert_eq(spawner.entry_cell().y, entry.y, "still the southern edge")
+	assert_eq((_visitors()[0] as Visitor).entry_cell, spawner.entry_cell(),
+			"those already in go home by the new one")

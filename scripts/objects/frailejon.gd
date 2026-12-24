@@ -1,18 +1,15 @@
 class_name Frailejon
-extends Node2D
+extends CellProp
 
-# THE plant scene. Every species in ObjectPainter's registry — the three
+# THE plant scene. Every species in ObjectRegistry — the three
 # Espeletia, the grasses, the shrubs — is this scene with a different
 # PlantObjectData swapped into `data` (the rock pattern: rock / rock_snow /
 # rock_moss share rock.tscn). Kind identity, growth rate, shadow, walk penalty
 # and displaceability all come off `data`; the class keeps its historical name
 # because tests, the FTUE, the sim bot and TileInteractionController key on it.
-#
-# Plants are Node2D-rendered occupants of TileGrid. They expose the
-# WorldOccupant duck-typed interface (occupant_kind/blocks_movement/walk_penalty
-# /is_displaceable) but don't extend WorldOccupant directly — keeping the
-# existing inheritance chain (Node2D) avoids touching the scene file's root
-# type. The methods live at the bottom of this script.
+
+# The TimeManager autoload's type, by path: its name does not resolve in a --script tool.
+const _Clock := preload("res://scripts/systems/run/time_manager.gd")
 
 # Player sprite dimensions (baseline for shadow proportions).
 # Player: cap_width=6, max_height=4, ~16px wide, ~25px tall.
@@ -38,16 +35,13 @@ const _DEFAULT_WALK_PENALTY: float = 0.4
 # answers (8 species × 4 stages), so the answer is cached by texture.
 static var _dims_cache: Dictionary = {}
 
-@onready var _sprite: Sprite2D = $Sprite2D
-@onready var _shadow: Sprite2D = $Shadow
-
 # Fired when burn_amount reaches 1.0 via set_burn_amount(). FireManager listens
 # (or polls) to decide when to queue_free this frailejon.
 signal burned_out
 
 const _BURN_SHADER: Shader = preload("res://assets/shaders/burn_char.gdshader")
+const _SHUTTER: AudioStream = preload("res://assets/audio/camera_shutter.wav")
 
-var cell: Vector2i
 var growth_stage: int = 0
 var _shadow_scale: float = 1.0
 var _burn_mat: ShaderMaterial
@@ -75,7 +69,7 @@ const _SPREAD_Y: float = 4.5
 var _extra_offsets: PackedVector2Array = PackedVector2Array()
 var _extra_flips: PackedByteArray = PackedByteArray()
 
-var _time_manager: Node
+var _time_manager: _Clock
 var _last_hour: int = -1
 
 
@@ -97,87 +91,14 @@ func _ready() -> void:
 		_shadow = null
 
 	_update_shadow_params()
-	_push_shadow_cell_state()
+	_settle()
 
-	# Lift the visible sprite by altitude so the plant looks like it sits on
-	# the cube top, while keeping the Node2D's position (the y-sort key) in
-	# the altitude-0 frame — same technique as Player._apply_visual_lift.
-	# For the shadow, the lift goes into the shader's `visual_y_offset`
-	# uniform (not Sprite2D.offset) because the teardrop shader rebuilds
-	# VERTEX from `sprite_offset` — touching the raw Sprite2D offset would
-	# push the quad outside the shader's normalized space and the shadow
-	# would be discarded (vanish).
-	# Planted by TileInteractionController with cell set before add_child, so
-	# the Pathfinder lookup here is safe.
-	var pf := get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-	if pf != null:
-		var alt: float = pf.altitude_center(cell)
-		var lift: float = -alt * Pathfinder.HALF_STEP_PX
-		_sprite.offset.y += lift
-		var shadow_mat: ShaderMaterial = (
-			_shadow.material as ShaderMaterial if is_instance_valid(_shadow) else null
-		)
-		if shadow_mat != null:
-			var base_voff: float = 0.0
-			var v: Variant = shadow_mat.get_shader_parameter(&"visual_y_offset")
-			if v != null:
-				base_voff = float(v)
-			shadow_mat.set_shader_parameter(&"visual_y_offset", base_voff + lift)
-
-	# Reparent shadow for independent y-sorting (same pattern as Player).
-	if is_instance_valid(_shadow):
-		remove_child(_shadow)
-		get_parent().add_child.call_deferred(_shadow)
-		_shadow.add_to_group(&"shadow")
-		call_deferred(&"_position_shadow")
-
-	_time_manager = get_node_or_null("/root/TimeManager")
+	_time_manager = get_node_or_null("/root/TimeManager") as _Clock
 	if _time_manager:
 		_last_hour = int(_time_manager.time_of_day * 24.0) % 24
 
-	# Register as occupant on TileGrid. Pathfinder pulls walk_penalty() from
-	# this node during step-cost calc, so the controller doesn't need to
-	# write into _cell_penalties separately. Subscribe to graph_changed so
-	# any future Pathfinder.rebuild() (e.g., a bridge built after planting)
-	# re-registers us on the fresh grid.
-	if pf != null:
-		var grid := pf.grid()
-		if grid != null:
-			grid.set_occupant(cell, self)
-		if not pf.graph_changed.is_connected(_on_graph_changed):
-			pf.graph_changed.connect(_on_graph_changed)
 
-
-func _exit_tree() -> void:
-	if is_instance_valid(_shadow):
-		_shadow.queue_free()
-	# Clear occupant claim. The Pathfinder.graph_changed signal auto-disconnects
-	# when we free, so no manual disconnect is needed.
-	var pf := get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-	if pf != null:
-		var grid := pf.grid()
-		if grid != null:
-			grid.clear_occupant(cell, self)
-
-
-func _on_graph_changed() -> void:
-	if not is_inside_tree():
-		return
-	# Skip re-registration when already dying (same guard as Rock): a
-	# remove/burnout queue_frees us, and a rebuild in that same frame emits
-	# graph_changed synchronously — without this the dying plant re-claims
-	# its cell on the fresh grid until the deferred free lands.
-	if is_queued_for_deletion():
-		return
-	var pf := get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-	if pf == null:
-		return
-	var grid := pf.grid()
-	if grid != null:
-		grid.set_occupant(cell, self)
-
-
-# --- Occupant interface (TileGrid / Pathfinder duck-typed) -----------------
+# --- Occupant interface ----------------------------------------------------
 
 ## The species id, from `data`. This is what TileGrid.occupants_of_kind and
 ## the burn/unlock/sim code match on, so it must equal `data.id` exactly —
@@ -187,21 +108,19 @@ func occupant_kind() -> StringName:
 	return data.id if data != null else &"frailejon"
 
 
-# Plants can be stepped over by player and threats; they're stepped-on
-# obstacles (penalty), not walls.
-func blocks_movement() -> bool:
-	return false
+func is_plant() -> bool:
+	return true
 
 
+# A plant is stepped over, so it costs a step instead of blocking one.
 func walk_penalty() -> float:
 	return data.walk_penalty if data != null else _DEFAULT_WALK_PENALTY
 
 
-## Whether placing something on this cell may free this plant instead of
-## being refused. Natural ground cover says yes; anything the player paid
-## for says no. Read by the plant/build actions through duck typing.
-func is_displaceable() -> bool:
-	return data != null and data.displaceable
+## Building clears any plant. Planting clears only ground cover, so a click
+## cannot swap one bought plant for another.
+func is_displaceable(by_building: bool = false) -> bool:
+	return by_building or (data != null and data.displaceable)
 
 
 func _process(_delta: float) -> void:
@@ -280,7 +199,7 @@ func trample(amount: float) -> void:
 		_trample_damage -= data.trample_resistance
 		if growth_stage <= 0:
 			# Flattened. queue_free defers to end of frame; is_queued_for_deletion
-			# keeps _on_graph_changed from re-claiming the cell in the meantime.
+			# keeps claim_cells from re-claiming the cell in the meantime.
 			queue_free()
 			return
 		set_growth_stage(growth_stage - 1)
@@ -394,36 +313,6 @@ func _update_shadow_params() -> void:
 	_shadow.set_meta(&"shadow_scale", _shadow_scale)
 
 
-func _push_shadow_cell_state() -> void:
-	# Stationary entity: sample once at spawn. Frailejones don't move, and
-	# growth-stage changes don't relocate them, so a single set is enough.
-	# No lerp needed — snap the cutoff_x to its computed value.
-	if not is_instance_valid(_shadow):
-		return
-	var mat: ShaderMaterial = _shadow.material as ShaderMaterial
-	if mat == null:
-		return
-	var pathfinder := get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
-	var r: float = pathfinder.roughness_at(cell) if pathfinder != null else 0.0
-	mat.set_shader_parameter(&"roughness", r)
-	var slen: Variant = mat.get_shader_parameter(&"shadow_length")
-	var dir_sign: int = 1
-	if (typeof(slen) == TYPE_FLOAT or typeof(slen) == TYPE_INT) and float(slen) < 0.0:
-		dir_sign = -1
-	var deltas: Vector3 = (
-		pathfinder.shadow_altitude_deltas(cell, dir_sign) if pathfinder != null
-		else Vector3.ZERO
-	)
-	var cutoff: float = 1000000.0
-	if absf(deltas.x) > 0.25:
-		cutoff = 16.0
-	elif absf(deltas.y) > 0.25:
-		cutoff = 48.0
-	elif absf(deltas.z) > 0.25:
-		cutoff = 80.0
-	mat.set_shader_parameter(&"cutoff_x", cutoff)
-
-
 func _measure_frame_dimensions() -> Vector2:
 	# Returns the visible (non-transparent) bbox of the current variant in
 	# pixels. Used to scale the shadow shader's cap_width / max_height.
@@ -478,13 +367,6 @@ static func _scan_frame_dimensions(tex: Texture2D) -> Vector2:
 	return Vector2(float(right - left + 1), float(bottom - top + 1))
 
 
-func _position_shadow() -> void:
-	if is_instance_valid(_shadow):
-		_shadow.global_position = Vector2(
-			roundf(global_position.x + _sprite.position.x),
-			roundf(global_position.y + _sprite.position.y - 1.0))
-
-
 # --- Burn API (driven by FireManager) --------------------------------------
 
 # --- Spawn / discovery flash (see SpawnFlash) ------------------------------
@@ -509,12 +391,32 @@ func play_placed_flash(from_world: Vector2) -> void:
 const _FLASH_HALF_SPAN: float = 18.0
 
 
-## Identified for the first time: flare gold and settle back.
-func play_discovery_flash() -> void:
+## Identified by the player: a camera flash and its shutter. The light around the
+## plant dies first, the plant's own white after it. Dimmer and quieter
+## for a species already `known`.
+func play_photo_flash(known: bool = false) -> void:
 	if not _begin_flash():
 		return
-	_flash_tween = SpawnFlash.discovered_tween(self, _flash_mat)
+	var strength: float = SpawnFlash.PHOTO_KNOWN if known else 1.0
+	var volume: float = SpawnFlash.SHUTTER_VOLUME_KNOWN if known else SpawnFlash.SHUTTER_VOLUME
+	_flash_tween = SpawnFlash.photo_tween(self, _flash_mat, strength,
+			_on_shutter.bind(strength, volume))
 	_flash_tween.finished.connect(_end_flash)
+
+
+# Both nodes free themselves: a run has too few of these to pool.
+func _on_shutter(strength: float, volume: float) -> void:
+	var glow := FlashGlow.new()
+	glow.position = (_sprite.offset + _sprite.position).round()
+	add_child(glow)
+	glow.fire(SpawnFlash.PHOTO_GLOW, strength).finished.connect(glow.queue_free)
+	var shutter := AudioStreamPlayer.new()
+	shutter.stream = _SHUTTER
+	shutter.bus = &"SFX"
+	shutter.volume_db = linear_to_db(volume)
+	shutter.finished.connect(shutter.queue_free)
+	add_child(shutter)
+	shutter.play()
 
 
 ## True while a flash tween is running. For tests and tools.

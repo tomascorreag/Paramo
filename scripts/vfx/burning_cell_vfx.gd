@@ -64,10 +64,13 @@ const SCATTER_Y_HIGH: int = 3
 # LIGHT_BUDGET bounds the lights. Charged per-instance via _extras_charged.
 const EXTRA_FLAME_BUDGET: int = 40
 
+# The simulation's numbers, for the one the look has to agree with (the ember band).
+const _FIRE: FireProfile = preload("res://resources/fire/fire_profile.tres")
+
 # --- Burn-down + smoulder tail -----------------------------------------------
 # The fire loses its hot stages as the cell exhausts its FUEL: heat_ceiling ramps
 # from 1.0 down to BURNOUT_HEAT_CEILING as fuel_frac enters the ember band
-# (FireDynamics.EMBER_FUEL_FRAC), so it visibly runs down through the palette
+# (FireProfile.ember_fuel_fraction), so it visibly runs down through the palette
 # (white drops out first, then yellow) instead of burning white-hot until the
 # instant it dies. See _burnout_t.
 const BURNOUT_HEAT_CEILING: float = 0.55
@@ -94,7 +97,7 @@ const DOUSE_SECONDS: float = 0.7
 # Each burning cell casts a warm flickering PointLight2D so fire reads as a real
 # light source against the night CanvasModulate, like the player lantern. Kept
 # smaller and flickering (vs the lantern's larger steady glow) so it reads as
-# living flame. See scripts/systems/player_light_controller.gd for the lantern.
+# living flame. See scripts/entities/player/player_light_controller.gd for the lantern.
 
 # Palette index 12 #FDD179 (col_hi from fire.gdshader, col_yellow from
 # fire_blobs.gdshader). Hotter than col_mid so it survives multiplication into
@@ -196,7 +199,7 @@ var _douse_from: float = 0.0
 
 # Called by FireManager before add_child. `layer` is the TileMapLayer the
 # grass tile sat on (= the layer the dirt was just painted onto). `atlas_src`
-# is the grass source (SOURCE_GRASS) from base_tileset. `atlas_coords` is the
+# is the grass source (TileSlots.SOURCE_GRASS) from base_tileset. `atlas_coords` is the
 # atlas coord that was painted at this cell — used to copy the exact grass
 # variant into the overlay.
 func setup(
@@ -509,26 +512,7 @@ static func _shared_falloff() -> GradientTexture2D:
 	falloff.add_point(Vector2(0.7, 0.1))
 	falloff.add_point(Vector2(1.0, 0.0))
 
-	var steps: int = 32
-	var grad := Gradient.new()
-	var offsets := PackedFloat32Array()
-	var colors := PackedColorArray()
-	for i: int in range(steps + 1):
-		var d: float = float(i) / float(steps)
-		offsets.append(d)
-		colors.append(Color(1.0, 1.0, 1.0, falloff.sample(d)))
-	grad.offsets = offsets
-	grad.colors = colors
-
-	var tex := GradientTexture2D.new()
-	tex.width = 128
-	tex.height = 128
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.gradient = grad
-
-	_falloff_tex = tex
+	_falloff_tex = RadialFalloff.bake(falloff)
 	return _falloff_tex
 
 
@@ -597,10 +581,10 @@ func _push_flame_state() -> void:
 			col.set_heat_ceiling(ceiling)
 
 
-# 0 while fuel is plentiful, ramping to 1 as the last EMBER_FUEL_FRAC of fuel
+# 0 while fuel is plentiful, ramping to 1 as the last ember_fuel_fraction of fuel
 # burns — so the fire cools as it runs out of grass, not on a fixed timer.
 func _burnout_t() -> float:
-	return 1.0 - smoothstep(0.0, FireDynamics.EMBER_FUEL_FRAC, _fuel_frac)
+	return 1.0 - smoothstep(0.0, _FIRE.ember_fuel_fraction, _fuel_frac)
 
 
 ## The cell finished burning. Instead of dying instantly, keep the column alive

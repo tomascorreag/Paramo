@@ -1,6 +1,6 @@
 # VFX: rain, fire, fire aura
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 Every tool here needs a rendering context — **do NOT pass `--headless`.**
 
 ## No world shader may use `TIME`
@@ -12,7 +12,7 @@ behind the pause menu and the journal while the sim itself was frozen.
 Every world shader animates off the `world_time` global uniform instead
 (`global uniform float world_time;`, declared in `project.godot`
 `[shader_globals]`). Its only writer is the **`WorldClock` autoload**
-(`scripts/systems/world_clock.gd`), which keeps the default (pausable) process
+(`scripts/systems/run/world_clock.gd`), which keeps the default (pausable) process
 mode: pause stops its `_process`, `world_time` holds, and every shader reading it
 renders the frame the pause started on. Unpausing resumes from the held value, so
 nothing jumps. It carries the same 3600 s rollover `TIME` had.
@@ -49,6 +49,11 @@ has re-grown a `TIME`.
 `assets/shaders/rain.gdshader` is aggressively optimised, and each optimisation
 claims some branch is provably dead — nearly impossible to eyeball, since a
 mistake costs a few splash pixels one frame in fifty.
+
+`RainLayer` draws it into a logical-resolution `SubViewport` and upscales; drawn
+straight to the window it was 55-70% of the web frame on an integrated GPU
+([performance](performance.md)). The camera's fraction of a pixel goes on the quad,
+which is a `Sprite2D` because a `Control` snaps its position to whole pixels.
 
 **`verify_rain_equivalence.gd`** renders the current shader and a reference copy
 to two SubViewports **in the same frame** (their `TIME` built-in must match — you
@@ -271,7 +276,7 @@ compared against a rain pass.
 ```
 
 **MEASURED:** on an RTX 3080 every fire phase — including the 80-cell
-`MAX_CONCURRENT_BURNING` worst case — lands within a few tenths of a ms of the
+`max_concurrent_burning` worst case — lands within a few tenths of a ms of the
 empty baseline, i.e. at the noise floor. Desktop cannot resolve this shader's
 fill cost; what it times is the 80 nodes/draw calls. The tell is that 80
 *kindling* columns measure **dearer** than 80 mature ones despite 100x fewer
@@ -284,7 +289,7 @@ area). The real decision belongs on the web build; see
 
 The three grasses (*Calamagrostis*, *Chusquea*, *Cortaderia*) sway. The *Espeletia* and the two shrubs do not: a rosette is a thick woody trunk under dense marcescent leaves and is the thing in a paramo that visibly does not move. `PlantObjectData.wind_material` is the switch; null means still.
 
-**It is `wind.gdshader`, the tile shader, unmodified.** `resources/materials/wind_plant.tres` is a second material on it with the same amplitudes as `wind_heavy.tres` and a different mask. There is no plant-specific shader, and the attempt to write one is the substance of this section.
+**It is `wind.gdshader`, the tile shader, unmodified.** `resources/materials/wind_plant.tres` (since split into one `wind_<species>.tres` each) is a second material on it with the same amplitudes as `wind_heavy.tres` and a different mask. There is no plant-specific shader, and the attempt to write one is the substance of this section.
 
 ### Why a fork was wrong
 
@@ -359,7 +364,7 @@ The reason is that the offset is quantised to whole texels. Peak displacement at
 
 **The usable range is roughly 0.6x to 1.2x.** A set of five distinct intensities has to be expressed inside it — the ratios can be preserved by scaling the whole set (x2 turns 0.3/0.4/0.5/0.6 into 0.6/0.8/1.0/1.2), at the price of the strongest species swaying more than the ground rather than less.
 
-Scaled in the **strengths**, not in `wind_intensity`: `DayNightSceneController` writes `wind_intensity` on every material in its `wind_materials` array each frame from the day's wind curve and would overwrite it. All five ARE in that array (`gameplay_base.tscn`) — they were not at first, so plants ignored the day's wind entirely while the ground gusted, and `test_every_swaying_material_is_registered_for_the_day_wind_curve` now guards it.
+Scaled in the **strengths**, not in `wind_intensity`: `DayNightSceneController` writes `wind_intensity` on every material in its `wind_materials` array each frame from the day's wind curve and would overwrite it. The controller collects the plants' from `ObjectRegistry` in `_ready`; only the ground's three are listed in `gameplay_base.tscn` (`ground_wind_materials`). Plants were missing from a hand-kept list at first and ignored the day's wind while the ground gusted; `test_the_day_wind_drives_the_ground_and_every_swaying_plant` guards it.
 
 ### Cost
 
@@ -389,16 +394,16 @@ Identical, as it must be — it is the same shader. The probe's early-out does n
 
 ## Spawn flash: planting, building, discovering (2026-09-12)
 
-`SpawnFlash` (`scripts/vfx/spawn_flash.gd`) is the one bright moment an action gets. **Planting / building**: the thing ARRIVES as a dithered gradient at its real colours, sweeping from the cell nearest the player to the furthest (a fence run grows away from you, a ladder climbs, a plant grows away from your feet), turns flat white the moment it is whole, and the white fades off over 0.9 s (arrival is 0.4 s + 0.08 s per cell). **Discovery**: the plant fades to gold over 0.225 s, holds 0.05 s, fades back over 0.45 s; a plain fade, no dither, and half the build tempo, by request. Preview: `preview_spawn_flash.gd` (rendering context), one strip per subject, `--species <id>`; it exits 1 if a row never moves toward its flash colour or if an overlay node / a flashing plant outlives its tween.
+`SpawnFlash` (`scripts/vfx/spawn_flash.gd`) is the one bright moment an action gets. **Planting / building**: the thing ARRIVES as a dithered gradient at its real colours, sweeping from the cell nearest the player to the furthest (a fence run grows away from you, a ladder climbs, a plant grows away from your feet), turns flat white the moment it is whole, and the white fades off over 0.9 s (arrival is 0.4 s + 0.08 s per cell). **Identifying** (2026-12-23) is a camera flash (`Frailejon.play_photo_flash`), 0.2 s after the click: a white `FlashGlow` around the plant, gone in 0.525 s (cubic ease-out, so most of it is spent in the first third), while the plant itself jumps to flat white, holds 0.375 s and fades back over 0.75 s. The shutter (`assets/audio/camera_shutter.wav`, SFX bus) plays on the same frame; catching fire during the delay cancels all three. A species already in the codex gets the same at `PHOTO_KNOWN` (1/3) of the light and the white. Volume is separate: `SHUTTER_VOLUME` 0.8, `SHUTTER_VOLUME_KNOWN` 0.5, linear. The subject outlasting its surroundings is the point; `test_spawn_flash.gd` holds that order. It replaced a gold flash with a ring and sparks (`DiscoveryBurst`, 2026-12-18), which read as an explosion. `FlashGlow` is the same light the camera trap throws: additive and unshaded, so the night's `CanvasModulate` does not dim it (the plant's own white is shaded, and does dim). Preview: `preview_spawn_flash.gd` (rendering context), one strip per subject, `--species <id>`; it exits 1 if a row never moves toward its flash colour or if an overlay node / a flashing plant outlives its tween.
 
 ### What is dithered and what is not
 
-The palette rule (CLAUDE.md) locks authored RGB to palette2. The ARRIVAL respects it: `flash_common.gdshaderinc` draws a texel either fully or not at all, chosen by a 4x4 Bayer threshold in texel space (not `FRAGCOORD`: the integer upscale is per monitor) offset by the fragment's progress along `reveal_from -> reveal_to` in world space, with a soft band `reveal_band` wide; `reveal_amount` sweeps it. The FLASH does not: `flash_color` is composited over the sprite at `flash_amount` opacity, a plain mix, which is exactly a white (or gold) copy at alpha t over the art, and alpha is free under the rule. An earlier cut dithered the flash too; the smooth fade was chosen over it deliberately. Colours: `Palette.TEXT` (P23) for built/planted, `Palette.ACCENT` (P12, the unread-inspect gold) for discovery. Cost: one CanvasItem per painted cell for ~1.5 s with six integer ops per fragment; not measurable against this project's noise floor, and the real cost (the cell erase + repaint dirtying the layer's quadrant twice) is the same for any fade-in that has to hide a painted tile.
+The palette rule (CLAUDE.md) locks authored RGB to palette2. The ARRIVAL respects it: `flash_common.gdshaderinc` draws a texel either fully or not at all, chosen by a 4x4 Bayer threshold in texel space (not `FRAGCOORD`: the integer upscale is per monitor) offset by the fragment's progress along `reveal_from -> reveal_to` in world space, with a soft band `reveal_band` wide; `reveal_amount` sweeps it. The FLASH does not: `flash_color` is composited over the sprite at `flash_amount` opacity, a plain mix, which is exactly a white copy at alpha t over the art, and alpha is free under the rule. An earlier cut dithered the flash too; the smooth fade was chosen over it deliberately. Colour: `Palette.TEXT` (P23) for all of them. Cost: one CanvasItem per painted cell for ~1.5 s with six integer ops per fragment; not measurable against this project's noise floor, and the real cost (the cell erase + repaint dirtying the layer's quadrant twice) is the same for any fade-in that has to hide a painted tile.
 
 ### Two hosts, because plants and structures are different things
 
 - **Plants carry the flash in their own material.** `wind.gdshader` includes the file, discards unrevealed fragments and applies `_flash` on its final sample, so a swaying plant keeps swaying while it flashes (defaults reveal 1 / flash 0 = inert). `Frailejon._begin_flash` DUPLICATES the species' shared sway material per plant for the length of the tween and hands the shared one back in `_end_flash`; a species with no sway material gets a bare `flash.gdshader`. No instance uniforms (the 4096-pool trap). Burning wins: `apply_burn_material` kills a running flash first, and `_end_flash` only restores over a material that is still its own. `test_spawn_flash.gd` pins the handshake.
-- **Structures are tiles on a shared layer**, one material per layer and no way to hide a cell, so each painted cell gets a `SpawnFlash` node under its layer that ERASES the cell, draws the tile's atlas region itself, and REPAINTS the cell when the tween ends or on leaving the tree early (only if the cell is still bare: a fence turned by a neighbour's build knows better). Every node of one construction shares ONE material and ONE tween, so the gradient runs across the whole thing; `flash_built` takes the traversals and the first-clicked cell. A fence RUN is flashed after every fence is down, since each build turns its neighbours' art. A `Pathfinder.graph_changed` during the flash sets a flag and the repaint is followed by one `rebuild()`, because a rebuild while a bridge deck's cell is bare would drop it from the grid.
+- **Structures are tiles on a shared layer**, one material per layer and no way to hide a cell, so each painted cell gets a `SpawnFlash` node under its layer that ERASES the cell, draws the tile's atlas region itself, and REPAINTS the cell when the tween ends or on leaving the tree early (only if the cell is still bare: a fence turned by a neighbour's build knows better). Every node of one construction shares ONE material and ONE tween, so the gradient runs across the whole thing; `flash_built` takes the traversals and the first-clicked cell. A fence RUN is flashed after every fence is down, since each build turns its neighbours' art. A `Pathfinder` rebuild during the flash sets a flag, and once the WHOLE run is repainted one `rebuild()` follows (one per cell was an 82 ms frame; a mere `graph_changed` with the same grid costs nothing), because a rebuild while a bridge deck's cell is bare would drop it from the grid.
 
 ### Two things measured on the way, both of which the fire overlay gets differently
 

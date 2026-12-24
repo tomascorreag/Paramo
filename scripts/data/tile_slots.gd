@@ -93,9 +93,12 @@ extends RefCounted
 # ============================================================================
 
 
-# --- Biome source IDs (inside resources/tiles/base_tileset.tres) ------------
-const BIOME_BASE_SOURCE_ID: int = 0    # BaseTiles.png (dirt/earth)
-# Future: const BIOME_GRASS_SOURCE_ID: int = 1, etc.
+# --- Atlas source ids inside resources/tiles/base_tileset.tres --------------
+const SOURCE_GRASS: int = 0
+const SOURCE_DIRT: int = 2
+const SOURCE_WATER: int = 3
+const SOURCE_SNOW: int = 4
+const SOURCE_ROCK: int = 5
 
 
 # --- Non-directional structural pieces --------------------------------------

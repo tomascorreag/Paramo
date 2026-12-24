@@ -99,7 +99,7 @@ func test_the_sheet_is_drawn_in_palette_colours() -> void:
 
 func test_the_book_is_one_sequence_run_spread_first() -> void:
 	assert_eq(journal.page_index(), 0, "the run spread is page 0")
-	assert_eq(journal.page_count(), 5, "eight species is four pairs, after the run spread")
+	assert_eq(journal.page_count(), 6, "nine species is five pairs, after the run spread")
 	assert_false(journal.turn_page(-1), "no page before the calendar")
 	assert_true(journal.turn_page(1))
 	assert_eq(journal.spread(), &"bitacora")
@@ -107,10 +107,10 @@ func test_the_book_is_one_sequence_run_spread_first() -> void:
 	assert_eq(journal.species(), StringName(journal.browsable_species()[0]))
 	assert_true(journal.turn_page(-1), "and back to the calendar")
 	assert_eq(journal.spread(), &"run")
-	journal.show_species(StringName(journal.browsable_species()[7]))
-	assert_eq(journal.page_index(), 4, "the last species is on the last page")
+	journal.show_species(StringName(journal.browsable_species()[8]))
+	assert_eq(journal.page_index(), 5, "the last species is on the last page")
 	assert_false(journal.turn_page(1), "no page after the last pair")
-	assert_true(journal.turn_page(-3))
+	assert_true(journal.turn_page(-4))
 	assert_eq(journal.page_index(), 1)
 
 
@@ -119,7 +119,7 @@ func test_only_corners_with_a_page_to_turn_to_are_enabled() -> void:
 		assert_false(corners.is_enabled(c), "no left corner on the calendar")
 	for c: int in [JournalPageCorners.Corner.TR, JournalPageCorners.Corner.BR]:
 		assert_true(corners.is_enabled(c), "the calendar turns forward")
-	journal.show_species(StringName(journal.browsable_species()[7]))
+	journal.show_species(StringName(journal.browsable_species()[8]))
 	for c: int in [JournalPageCorners.Corner.TL, JournalPageCorners.Corner.BL]:
 		assert_true(corners.is_enabled(c))
 	for c: int in [JournalPageCorners.Corner.TR, JournalPageCorners.Corner.BR]:
@@ -127,7 +127,7 @@ func test_only_corners_with_a_page_to_turn_to_are_enabled() -> void:
 
 
 func test_a_closed_bitacora_has_no_corner() -> void:
-	var codex := FloraCodex.new()
+	var codex := SpeciesCodex.new()
 	add_child_autofree(codex)
 	var j := JOURNAL_SCENE.instantiate() as FieldJournal
 	add_child_autofree(j)
@@ -288,11 +288,11 @@ func test_clicking_a_corner_turns_the_page_and_the_corner_follows() -> void:
 
 
 func test_the_last_pair_drops_its_right_corner_after_the_turn() -> void:
-	journal.show_species(StringName(journal.browsable_species()[4]))
+	journal.show_species(StringName(journal.browsable_species()[6]))
 	corners.hover(_centre(JournalPageCorners.Corner.TR))
 	assert_eq(corners.shown(), JournalPageCorners.Corner.TR)
 	assert_true(corners.handle_click(_centre(JournalPageCorners.Corner.TR)))
-	assert_eq(journal.page_index(), 4)
+	assert_eq(journal.page_index(), 5)
 	assert_eq(corners.shown(), -1, "the last pair has no page after it")
 
 

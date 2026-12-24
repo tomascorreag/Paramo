@@ -393,7 +393,10 @@ extends Control
 ## `stat_icons`. Visitors are deliberately NOT here: a cell has room for two rows,
 ## and of the three channels visitors is the one the player does not spend — it is
 ## an input to the token count already printed beside it.
-const _STAT_IDS: Array[StringName] = [&"water", &"tokens"]
+const _STAT_IDS: Array[StringName] = [_Ledger.WATER, _Ledger.TOKENS]
+
+# By path: an autoload's name is not a constant expression.
+const _Ledger := preload("res://scripts/systems/economy/resource_ledger.gd")
 
 ## Glyph size. Not read off the texture: a wrong-sized icon should be visibly wrong
 ## rather than silently pushing its number out of the cell.

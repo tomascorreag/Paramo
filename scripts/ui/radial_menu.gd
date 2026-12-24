@@ -21,7 +21,6 @@ const PARENT_DIM_ALPHA: float = 0.35
 # const-evaluable, so this is a var.
 var OVERLAY_COLOR: Color = Palette.with_alpha(Palette.PANEL_BG, 0.25)
 
-var _item_script: GDScript = preload("res://scripts/ui/radial_menu_item.gd")
 
 ## Set before calling open() to show a center hub icon.
 var center_icon_texture: Texture2D
@@ -54,9 +53,15 @@ func _ready() -> void:
 
 
 func open(center: Vector2, items_data: Array[Dictionary], start_angle: float = -PI / 2.0) -> void:
-	_center = center
-	_clear_active_items()
+	_clear_levels()
 	_is_closing = false
+	_show_level(center, items_data, start_angle)
+
+
+# Spawns one level of the wheel as the current one. Leaves the stack alone: a submenu
+# opens on top of the levels `_go_back` will return to.
+func _show_level(center: Vector2, items_data: Array[Dictionary], start_angle: float) -> void:
+	_center = center
 
 	if _open_tween and _open_tween.is_valid():
 		_open_tween.kill()
@@ -73,11 +78,12 @@ func open(center: Vector2, items_data: Array[Dictionary], start_angle: float = -
 	_spawn_center_icon(center)
 
 	for i in count:
-		var item: Control = _item_script.new()
+		var item := RadialMenuItem.new()
 		item.setup(items_data[i])
 		add_child(item)
 		_items.append(item)
 		item.clicked.connect(_on_item_clicked.bind(item))
+		item.right_clicked.connect(_go_back)
 
 		var angle: float
 		if count == 1:
@@ -116,7 +122,7 @@ func close() -> void:
 		all_visuals.append(_center_icon)
 	for level in _level_stack:
 		var level_items: Array = level["items"]
-		for item in level_items:
+		for item: RadialMenuItem in level_items:
 			all_visuals.append(item)
 		var level_ci: TextureRect = level.get("center_icon")
 		if level_ci:
@@ -133,8 +139,9 @@ func close() -> void:
 	tween.chain().tween_callback(_on_close_finished)
 
 
+## Up one submenu level, or closed at the root.
 func _go_back() -> void:
-	if _is_transitioning:
+	if _is_transitioning or _is_closing:
 		return
 	if _level_stack.is_empty():
 		close()
@@ -155,6 +162,8 @@ func _go_back() -> void:
 		fade_tween.tween_property(_center_icon, "scale", Vector2(0.5, 0.5), 0.08)
 
 	fade_tween.chain().tween_callback(func() -> void:
+		if _is_closing:
+			return
 		# Remove current items.
 		for item in _items:
 			item.queue_free()
@@ -187,7 +196,7 @@ func _on_close_finished() -> void:
 	queue_free()
 
 
-func _on_item_clicked(item: Control) -> void:
+func _on_item_clicked(item: RadialMenuItem) -> void:
 	var data: Dictionary = item.item_data
 	var submenu: Array = data.get("submenu", [])
 	if not submenu.is_empty():
@@ -202,8 +211,9 @@ func _open_submenu(sub_center: Vector2, submenu_data: Array) -> void:
 		return
 	_is_transitioning = true
 
-	if _open_tween and _open_tween.is_valid():
-		_open_tween.kill()
+	# Finish a level clicked while it is still growing, so it comes back whole.
+	if _open_tween and _open_tween.is_running():
+		_open_tween.custom_step(OPEN_DURATION + _items.size() * OPEN_STAGGER)
 
 	# Push current level onto the stack.
 	_level_stack.append({
@@ -225,13 +235,15 @@ func _open_submenu(sub_center: Vector2, submenu_data: Array) -> void:
 
 	# Clear references (they're now owned by the stack) and open submenu.
 	tween.chain().tween_callback(func() -> void:
+		if _is_closing:
+			return
 		_items.clear()
 		_center_icon = null
 
 		var typed: Array[Dictionary] = []
 		for d in submenu_data:
 			typed.append(d)
-		open(sub_center, typed, outward_angle)
+		_show_level(sub_center, typed, outward_angle)
 		_is_transitioning = false
 	)
 
@@ -255,20 +267,17 @@ func _spawn_center_icon(center: Vector2) -> void:
 		_open_tween.tween_property(_center_icon, "modulate:a", 1.0, OPEN_DURATION * 0.6)
 
 
-func _clear_active_items() -> void:
+# Frees every level, the current one and those on the stack (which are still our children).
+func _clear_levels() -> void:
 	for item in _items:
 		item.queue_free()
 	_items.clear()
 	if _center_icon:
 		_center_icon.queue_free()
 		_center_icon = null
-	# Submenu-parent levels sit on the stack as still-parented Controls. If
-	# `open()` is ever called fresh (non-recursive) on an instance that still
-	# has stacked levels, those Controls would leak as orphaned children until
-	# the whole menu freed. Walk the stack on every clear.
 	for level in _level_stack:
 		var level_items: Array = level["items"]
-		for item in level_items:
+		for item: RadialMenuItem in level_items:
 			if is_instance_valid(item):
 				item.queue_free()
 		var level_ci: TextureRect = level.get("center_icon")
@@ -285,15 +294,12 @@ func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if not mb.pressed:
 		return
-	# Right-click: navigate back one submenu level, or close at the root.
+	# Right-click goes back one level (an item forwards its own, see right_clicked).
 	# Left-click on the overlay (outside any item): always close. Other buttons
 	# are ignored so middle-click / back-forward don't dismiss the menu.
 	match mb.button_index:
 		MOUSE_BUTTON_RIGHT:
-			if not _level_stack.is_empty():
-				_go_back()
-			else:
-				close()
+			_go_back()
 			accept_event()
 		MOUSE_BUTTON_LEFT:
 			close()

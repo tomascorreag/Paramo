@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # Tests for Fence's pure helpers, its validator, and the neighbour-derived
 # orientation rule. Tree-free; uses TileGrid directly (same pattern as
 # test_bridge.gd / test_ladder.gd).
@@ -34,20 +36,10 @@ func after_each() -> void:
 	_fences.clear()
 
 
-func _inject_flat(cell: Vector2i, alt: int) -> void:
-	grid._test_put(cell, CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, alt, alt))
-
-
-func _inject_ramp(cell: Vector2i, alt_low: int, alt_high: int) -> void:
-	grid._test_put(cell, CellData.make_walkable(
-		null, &"HALF_STAIR_NE", Vector2i(0, -1), alt_low, alt_high
-	))
-
-
 # Lay `count` flats at `alt` starting at `origin` and stepping by `dir`.
 func _inject_line(origin: Vector2i, dir: Vector2i, count: int, alt: int) -> void:
 	for i in range(0, count):
-		_inject_flat(origin + dir * i, alt)
+		Grids.put_flat(grid, origin + dir * i, alt)
 
 
 # Stand a fence on `cell` as an occupant, with an explicit age. Nothing is built
@@ -62,7 +54,7 @@ func _inject_line(origin: Vector2i, dir: Vector2i, count: int, alt: int) -> void
 # suite going green on a fence that isn't there.
 func _put_fence(cell: Vector2i, build_index: int) -> Fence:
 	if grid.get_tile(cell) == null:
-		_inject_flat(cell, 0)
+		Grids.put_flat(grid, cell, 0)
 	var f := Fence.new()
 	f.cell = cell
 	f.build_index = build_index
@@ -174,8 +166,8 @@ func test_only_the_oldest_on_each_axis_counts() -> void:
 
 
 func test_a_non_fence_occupant_is_not_a_neighbour() -> void:
-	_inject_flat(Vector2i(1, 0), 0)
-	var rock := Node2D.new()
+	Grids.put_flat(grid, Vector2i(1, 0), 0)
+	var rock := WorldOccupant.new()
 	assert_true(grid.set_occupant(Vector2i(1, 0), rock))
 	assert_eq(Fence.kind_at(Vector2i(0, 0), grid), TileSlots.FENCE_NE,
 			"only fences connect to fences")
@@ -203,7 +195,7 @@ func test_an_existing_fence_outranks_a_pending_one() -> void:
 # ===========================================================================
 
 func test_validate_accepts_a_single_cell() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	assert_eq(Fence.validate(Vector2i(0, 0), Vector2i(0, 0), grid), Fence.Result.OK)
 
 
@@ -213,8 +205,8 @@ func test_validate_ok_on_solid_level_line() -> void:
 
 
 func test_validate_rejects_true_diagonal() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(3, 2), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(3, 2), 0)
 	assert_eq(Fence.validate(Vector2i(0, 0), Vector2i(3, 2), grid), Fence.Result.NOT_DIAGONAL)
 
 
@@ -238,23 +230,23 @@ func test_validate_accepts_run_of_exactly_max_cells() -> void:
 func test_validate_rejects_gap_in_the_middle() -> void:
 	# This is the whole point of the per-cell sweep — a Bridge would accept
 	# these same two endpoints and span the hole.
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, 1), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 1), 0)
 	# (0, 2) deliberately left empty
-	_inject_flat(Vector2i(0, 3), 0)
+	Grids.put_flat(grid, Vector2i(0, 3), 0)
 	assert_eq(Fence.validate(Vector2i(0, 0), Vector2i(0, 3), grid), Fence.Result.NOT_SOLID)
 
 
 func test_validate_rejects_ramp_in_the_middle() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_ramp(Vector2i(0, 1), 0, 1)
-	_inject_flat(Vector2i(0, 2), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_ramp(grid, Vector2i(0, 1), 0, 1)
+	Grids.put_flat(grid, Vector2i(0, 2), 0)
 	assert_eq(Fence.validate(Vector2i(0, 0), Vector2i(0, 2), grid), Fence.Result.NOT_SOLID)
 
 
 func test_validate_rejects_ramp_origin() -> void:
-	_inject_ramp(Vector2i(0, 0), 0, 1)
-	_inject_flat(Vector2i(0, 1), 0)
+	Grids.put_ramp(grid, Vector2i(0, 0), 0, 1)
+	Grids.put_flat(grid, Vector2i(0, 1), 0)
 	assert_eq(
 		Fence.validate(Vector2i(0, 0), Vector2i(0, 1), grid),
 		Fence.Result.ALTITUDE_MISMATCH
@@ -262,9 +254,9 @@ func test_validate_rejects_ramp_origin() -> void:
 
 
 func test_validate_rejects_step_in_altitude_along_the_run() -> void:
-	_inject_flat(Vector2i(0, 0), 2)
-	_inject_flat(Vector2i(0, 1), 2)
-	_inject_flat(Vector2i(0, 2), 4)
+	Grids.put_flat(grid, Vector2i(0, 0), 2)
+	Grids.put_flat(grid, Vector2i(0, 1), 2)
+	Grids.put_flat(grid, Vector2i(0, 2), 4)
 	assert_eq(
 		Fence.validate(Vector2i(0, 0), Vector2i(0, 2), grid),
 		Fence.Result.ALTITUDE_MISMATCH
@@ -299,7 +291,7 @@ func test_validate_rejects_player_on_an_endpoint() -> void:
 
 
 func test_validate_rejects_a_single_fence_under_the_player() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	assert_eq(
 		Fence.validate(Vector2i(0, 0), Vector2i(0, 0), grid, {},
 			Fence.MAX_CELLS, Vector2i(0, 0)),
@@ -309,7 +301,7 @@ func test_validate_rejects_a_single_fence_under_the_player() -> void:
 
 func test_validate_ignores_player_standing_beside_the_run() -> void:
 	_inject_line(Vector2i(0, 0), Vector2i(0, 1), 4, 0)
-	_inject_flat(Vector2i(1, 1), 0)
+	Grids.put_flat(grid, Vector2i(1, 1), 0)
 	assert_eq(
 		Fence.validate(Vector2i(0, 0), Vector2i(0, 3), grid, {},
 			Fence.MAX_CELLS, Vector2i(1, 1)),
@@ -331,7 +323,7 @@ func test_find_candidates_returns_shortest_legal_run_per_direction() -> void:
 func test_find_candidates_omits_the_origin() -> void:
 	# The single-fence target is always legal, but the hint layer already marks
 	# the origin — repeating it there would draw a candidate on top of it.
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	var out := Fence.find_candidates(Vector2i(0, 0), grid)
 	assert_false(out.has(Vector2i(0, 0)))
 
@@ -372,7 +364,7 @@ func test_grid_reports_fenced_cell_unwalkable_but_terrain_walkable() -> void:
 	# is_walkable falls to false via the occupant; is_terrain_walkable stays
 	# true, which is what keeps the cell right-clickable so the fence can be
 	# removed again.
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	_put_fence(Vector2i(0, 0), 0)
 	assert_false(grid.is_walkable(Vector2i(0, 0)))
 	assert_true(grid.is_terrain_walkable(Vector2i(0, 0)))

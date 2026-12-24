@@ -1,24 +1,61 @@
-[gd_resource type="Resource" script_class="PlantObjectData" format=3]
+[gd_resource type="Resource" script_class="PlantObjectData" format=3 uid="uid://cs77hg2jp836v"]
 
 [ext_resource type="Script" uid="uid://rpdc15ywvr5x" path="res://scripts/data/plant_object_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_0.tres" id="3"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_3.tres" id="6"]
-[ext_resource type="Material" uid="uid://bwp1hyperic000" path="res://resources/materials/wind_hypericum.tres" id="wind"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/hypericum_palette.png" id="photo"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/hypericum_live_palette.png" id="photo_live"]
+[ext_resource type="Material" uid="uid://cmcbpwi8lirfb" path="res://resources/materials/wind_hypericum.tres" id="wind"]
+[ext_resource type="Texture2D" uid="uid://ba57wvbfkvqxw" path="res://assets/sprites/UX/icons/hypericum.tres" id="icon"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="species_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="photo_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="credit_script"]
+
+[sub_resource type="Resource" id="credit_sheet"]
+script = ExtResource("credit_script")
+author = "Smithsonian NMNH"
+licence = "CC0 1.0"
+source = "GBIF"
+source_url = "https://www.gbif.org/occurrence/1318331229"
+
+[sub_resource type="Resource" id="credit_field"]
+script = ExtResource("credit_script")
+author = "Dimitri Brosens"
+licence = "CC0 1.0"
+source = "iNaturalist"
+source_url = "https://www.inaturalist.org/observations/322259850"
+
+[sub_resource type="Resource" id="sheet"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/hypericum.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/hypericum_live.png"
+credit = SubResource("credit_field")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("species_script")
+scientific_name = "Hypericum juniperinum"
+family = "hypericaceae"
+fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_HYPERICUM_1", "NARRATIVE_FLORA_FACT_HYPERICUM_2", "NARRATIVE_FLORA_FACT_HYPERICUM_3")
+name_key = &"FLORA_HYPERICUM"
+sheet = SubResource("sheet")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1")
+species = SubResource("species")
 growth_chance = 0.035
 water_affinity = -0.1
-casts_shadow = true
 trample_resistance = 1.5
 wind_material = ExtResource("wind")
+icon = ExtResource("icon")
+unlock_price = 8.0
+build_hint_key = &"TUTORIAL_BUILD_HYPERICUM"
+height_m = 1.0
 id = &"hypericum"
-name_key = &"FLORA_HYPERICUM"
-name_gender = 0
 density_by_biome = {
 0: 0.51,
 1: 0.255,
@@ -27,15 +64,8 @@ density_by_biome = {
 }
 altitude_band = Vector2i(0, 16)
 patch_frequency = 0.05
-patch_cut = 0.30
+patch_cut = 0.3
 patch_edge = 0.08
-individuals_per_cell = Vector2i(1, 3)
-displaceable = false
 walk_penalty = 0.3
 variants = Array[Texture2D]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])
-scientific_name = "Hypericum juniperinum"
-family = "hypericaceae"
-height_m = 1.0
-fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_HYPERICUM_1", "NARRATIVE_FLORA_FACT_HYPERICUM_2", "NARRATIVE_FLORA_FACT_HYPERICUM_3")
-photo = ExtResource("photo")
-photo_live = ExtResource("photo_live")
+individuals_per_cell = Vector2i(1, 3)

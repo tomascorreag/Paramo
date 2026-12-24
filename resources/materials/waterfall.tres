@@ -16,4 +16,3 @@ shader_parameter/lo_threshold = 0.07000005082500005
 shader_parameter/hi_threshold = 0.6740000795149999
 shader_parameter/wave_mid = Color(0.588, 0.663, 0.757, 1)
 shader_parameter/wave_hi = Color(0.733, 0.765, 0.816, 1)
-shader_parameter/debug = 0

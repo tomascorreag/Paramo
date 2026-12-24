@@ -5,7 +5,7 @@ extends SceneTree
 ## renders the pair that species is in.
 ##
 ## What to look for, i.e. the failures it exists to catch:
-##   - Every line of type must nest in an 18-row warp block: no letter sheared
+##   - Every line of type must nest in its warp block (8 rows on this spread): no letter sheared
 ##     across a step, no isolated 1px bar floating over a line. The fun facts
 ##     WRAP, so a Spanish fact one line longer than its English one is the
 ##     first thing that will land on a seam — render both locales.
@@ -19,14 +19,14 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_bitacora.gd -- --out /tmp/bitacora
 ##
 ## Args:
 ##   --out <dir>       output directory (default: user://)
 ##   --locale <id>     render in a specific language (en_GB / es_CO)
 ##   --species <ids>   comma-separated species to render (default: all)
-##   --known <ids>     install a FloraCodex holding these species — the book then
+##   --known <ids>     install a SpeciesCodex holding these species — the book then
 ##                     browses only those, and `--known ""` is the closed bitácora a
 ##                     run opens in. Without the flag there is no codex and every
 ##                     species is browsable (the layout-test picture).
@@ -55,6 +55,14 @@ var _hires: bool = false
 ## One of tl/tr/bl/br: render that page corner lifted, as under the pointer.
 var _corner: String = ""
 var _tab: bool = false
+## Font trials: a TTF loaded at runtime (desktop has FreeType; the web build
+## does not, so a chosen face still needs bake_bitmap_fonts.gd) put on both
+## species plates. Preview only.
+var _title_font: Font = null
+var _title_size: int = 0
+var _body_font_path: String = ""
+var _body_font: Font = null
+var _body_size: int = 0
 var _vp: SubViewport
 var _vp_hires: SubViewport
 var _journal_hires: CanvasLayer
@@ -68,35 +76,28 @@ func _initialize() -> void:
 		push_error("preview_bitacora needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size():
-					_out_dir = argv[i + 1]
-			"--locale":
-				if i + 1 < argv.size():
-					_locale = argv[i + 1]
-			"--species":
-				if i + 1 < argv.size():
-					_species = argv[i + 1].split(",", false)
-			"--known":
-				_install_codex = true
-				if i + 1 < argv.size() and not argv[i + 1].begins_with("--"):
-					_known = argv[i + 1].split(",", false)
-			"--shop":
-				if i + 1 < argv.size():
-					_shop_tokens = maxf(0.0, float(argv[i + 1]))
-			"--hires":
-				_hires = true
-			"--tab":
-				_tab = true
-			"--corner":
-				if i + 1 < argv.size():
-					_corner = argv[i + 1].to_lower()
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_locale = ToolArgs.value("--locale", _locale)
+	if ToolArgs.has("--species"):
+		_species = ToolArgs.value("--species", "").split(",", false)
+	if ToolArgs.has("--known"):
+		_install_codex = true
+		var known: String = ToolArgs.value("--known", "")
+		if not known.begins_with("--"):
+			_known = known.split(",", false)
+	if ToolArgs.has("--shop"):
+		_shop_tokens = maxf(0.0, float(ToolArgs.value("--shop", "")))
+	_hires = ToolArgs.has("--hires")
+	_tab = ToolArgs.has("--tab")
+	if ToolArgs.has("--corner"):
+		_corner = ToolArgs.value("--corner", "").to_lower()
+	if ToolArgs.has("--title-font"):
+		_title_font = _load_pixel_ttf(ToolArgs.value("--title-font", ""), 0)
+	_title_size = ToolArgs.value("--title-size", _title_size)
+	_body_font_path = ToolArgs.value("--body-font", _body_font_path)
+	_body_size = ToolArgs.value("--body-size", _body_size)
+	if not _body_font_path.is_empty():
+		_body_font = _load_pixel_ttf(_body_font_path, maxi(_body_size, 8))
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -112,7 +113,6 @@ func _initialize() -> void:
 	bg.color = BG
 	bg_layer.add_child(bg)
 
-	_install_autoloads()
 	_install_shop()
 	_install_known()
 
@@ -123,6 +123,7 @@ func _initialize() -> void:
 		return
 	_journal = packed.instantiate() as CanvasLayer
 	_vp.add_child(_journal)
+	_apply_fonts(_journal)
 	if _hires:
 		# A second copy of the book under a 4x canvas transform — what the
 		# window does at 1080p. CanvasLayer.transform scales everything under
@@ -142,36 +143,52 @@ func _initialize() -> void:
 		_journal_hires = packed.instantiate() as CanvasLayer
 		_journal_hires.transform = Transform2D().scaled(Vector2(PIXEL_SCALE, PIXEL_SCALE))
 		_vp_hires.add_child(_journal_hires)
+		_apply_fonts(_journal_hires)
 
 
-func _install_autoloads() -> void:
-	var order: Array[Array] = [
-		["DisplayManager", "res://scripts/systems/display_manager.gd"],
-		["TimeManager", "res://scripts/systems/time_manager.gd"],
-		["Debug", "res://scripts/systems/debug.gd"],
-		["FireManager", "res://scripts/systems/fire_manager.gd"],
-		["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-		["SeasonManager", "res://scripts/systems/season_manager.gd"],
-		["DayLog", "res://scripts/systems/day_log.gd"],
-	]
-	for entry in order:
-		var name_: String = entry[0]
-		if root.has_node(NodePath(name_)):
+# A TTF set like the shipped bitmap bakes: no antialiasing, no hinting, no
+# subpixel positioning. With `line_px` > 0 the face is padded at the bottom to
+# at least that many rows, so a face with a shorter line box still advances on
+# the 9-row grid the plate's layout assumes.
+static func _load_pixel_ttf(path: String, line_px: int) -> Font:
+	var ff := FontFile.new()
+	if ff.load_dynamic_font(path) != OK:
+		push_error("preview_bitacora: could not load font %s" % path)
+		return null
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	ff.hinting = TextServer.HINTING_NONE
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	ff.generate_mipmaps = false
+	if line_px <= 0:
+		return ff
+	var fv := FontVariation.new()
+	fv.base_font = ff
+	return fv
+
+
+func _apply_fonts(j: CanvasLayer) -> void:
+	for plate_name: String in ["SpeciesPlateLeft", "SpeciesPlateRight"]:
+		# Duck-typed too: JournalSpeciesPlate deals an album, which pulls FieldJournal in.
+		var plate: Variant = j.find_child(plate_name, true, false)
+		if plate == null:
 			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_warning("autoload %s: could not load %s" % [name_, entry[1]])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = name_
-		root.add_child(node)
+		if _title_font != null:
+			plate.name_font = _title_font
+		if _title_size > 0:
+			plate.name_font_size = _title_size
+		if _body_font != null:
+			var sz: int = _body_size if _body_size > 0 else plate.font_size
+			var fv := _body_font as FontVariation
+			if fv != null:
+				fv.spacing_bottom = maxi(0, 9 - int(ceilf(fv.get_height(sz))) + fv.spacing_bottom)
+			plate.font_size = sz
+			plate.font = _body_font
 
 
 func _install_shop() -> void:
 	if _shop_tokens < 0.0:
 		return
-	var scr := load("res://scripts/systems/unlock_state.gd") as Script
+	var scr := load("res://scripts/systems/economy/unlock_state.gd") as Script
 	if scr == null:
 		return
 	var node := Node.new()
@@ -183,12 +200,12 @@ func _install_shop() -> void:
 func _install_known() -> void:
 	if not _install_codex:
 		return
-	var scr := load("res://scripts/systems/flora_codex.gd") as Script
+	var scr := load("res://scripts/systems/ecology/species_codex.gd") as Script
 	if scr == null:
 		return
 	var node := Node.new()
 	node.set_script(scr)
-	node.name = "FloraCodex"
+	node.name = "SpeciesCodex"
 	root.add_child(node)
 	for id: String in _known:
 		node.call(&"discover", StringName(id.strip_edges()))
@@ -233,23 +250,15 @@ func _lift_corner(journal: CanvasLayer) -> void:
 	corners.call(&"hover", Rect2(rects[idx]).get_center())
 
 
-func _open_instantly(journal: CanvasLayer) -> void:
-	journal.visible = true
-	var book := journal.get_node("Book") as Control
-	book.offset_top = 0.0
-	book.offset_bottom = 0.0
-	(journal.get_node("Dim") as ColorRect).modulate.a = 0.0
-
-
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 1:
 		_apply_locale()
 		if _shop_tokens >= 0.0 and root.has_node(^"ResourceLedger"):
 			root.get_node(^"ResourceLedger").call(&"set_amount", &"tokens", _shop_tokens)
-		_open_instantly(_journal)
+		ToolStage.open_journal(_journal)
 		if _journal_hires != null:
-			_open_instantly(_journal_hires)
+			ToolStage.open_journal(_journal_hires)
 			# Under a scaled CanvasLayer the full-rect Book still anchors to the
 			# 4x viewport, which would put the centred art off-screen; in the
 			# game DisplayManager shrinks the logical viewport instead. Pin the
@@ -305,10 +314,7 @@ func _capture(name_: String) -> void:
 	var suffix: String = ("_" + _locale) if not _locale.is_empty() else ""
 	var img := _vp.get_texture().get_image()
 	img.save_png(_out_dir + "bitacora_%s%s.png" % [name_, suffix])
-	var big := img.duplicate() as Image
-	big.resize(img.get_width() * PIXEL_SCALE, img.get_height() * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	big.save_png(_out_dir + "bitacora_%s%s_%dx.png" % [name_, suffix, PIXEL_SCALE])
+	ToolShot.upscaled(img, PIXEL_SCALE).save_png(_out_dir + "bitacora_%s%s_%dx.png" % [name_, suffix, PIXEL_SCALE])
 	if _vp_hires != null:
 		_vp_hires.get_texture().get_image().save_png(
 			_out_dir + "bitacora_%s%s_hires.png" % [name_, suffix])
@@ -319,7 +325,7 @@ func _capture(name_: String) -> void:
 		var plate := _journal.get_node(path)
 		for r: Dictionary in plate.call(&"ink_runs"):
 			runs += 1
-			if not JournalBlocks.is_clean(r["top"], r["height"], 18):
+			if not plate.call(&"run_is_clean", r, int(plate.get(&"block_px"))):
 				dirty += 1
 	var pair: Array = _journal.call(&"page_species")
 	print("  %-24s + %-24s %d runs, %d seam crossings"

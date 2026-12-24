@@ -15,50 +15,41 @@
 [ext_resource type="Texture2D" uid="uid://coe5b20mflg00" path="res://assets/sprites/UX/icons/water_small.tres" id="14_water"]
 [ext_resource type="Texture2D" uid="uid://beyudk1uthn0j" path="res://assets/sprites/UX/icons/money_small.tres" id="15_money"]
 [ext_resource type="FontFile" path="res://assets/fonts/bitmap/tiny5_8.res" id="16_tiny5"]
+[ext_resource type="FontVariation" path="res://assets/fonts/bitmap/tiny5_8_tight.tres" id="16_tiny5_tight"]
+[ext_resource type="FontFile" path="res://assets/fonts/bitmap/workbench_16.res" id="11_workbench"]
 [ext_resource type="Script" uid="uid://cdnm8m3obine8" path="res://scripts/ui/journal_known_set.gd" id="17_known"]
 [ext_resource type="Script" uid="uid://cuhv3wpitx6uo" path="res://scripts/ui/journal_shop_input.gd" id="17_shop"]
 [ext_resource type="Shader" uid="uid://csf5f2xufxrdy" path="res://assets/shaders/journal_ink.gdshader" id="18_inksh"]
 [ext_resource type="Texture2D" uid="uid://bbpg5ojlxb0gh" path="res://resources/ui/journal_ink_warm.tres" id="19_inkwarm"]
 [ext_resource type="TileSet" uid="uid://kyiktpi3leg1" path="res://resources/tiles/base_tileset.tres" id="20_tiles"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/frailejon_3.tres" id="21_frail"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_3.tres" id="22_barc"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_hartwegiana_3.tres" id="23_hart"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/hypericum_3.tres" id="24_hype"]
-[ext_resource type="Texture2D" path="res://resources/objects/variants/arcytophyllum_3.tres" id="25_arcy"]
 [ext_resource type="Texture2D" uid="uid://beuuvvk0p5pnv" path="res://resources/ui/journal_ink_green.tres" id="22_inkgreen"]
 [ext_resource type="Texture2D" uid="uid://dsacbgjb0dpw" path="res://resources/ui/journal_ink_cool.tres" id="23_inkcool"]
 [ext_resource type="Texture2D" uid="uid://dnfw5nq3847p3" path="res://resources/ui/journal_ink_neutral.tres" id="24_inkneutral"]
 [ext_resource type="Texture2D" uid="uid://cwrdu208heb4c" path="res://assets/sprites/UX/icons/water.tres" id="26_waterbig"]
 [ext_resource type="Texture2D" uid="uid://cdqpb0ioeqmvm" path="res://assets/sprites/UX/icons/money.tres" id="27_moneybig"]
-[ext_resource type="Script" path="res://scripts/ui/journal_species_plate.gd" id="28_plate"]
-[ext_resource type="Script" path="res://scripts/ui/journal_fore_edge.gd" id="30_edge"]
-[ext_resource type="Resource" path="res://resources/objects/frailejon.tres" id="31_sp_frailejon"]
-[ext_resource type="Resource" path="res://resources/objects/espeletia_hartwegiana.tres" id="32_sp_hart"]
-[ext_resource type="Resource" path="res://resources/objects/espeletia_barclayana.tres" id="33_sp_barc"]
-[ext_resource type="Resource" path="res://resources/objects/calamagrostis.tres" id="34_sp_cala"]
-[ext_resource type="Resource" path="res://resources/objects/chusquea.tres" id="35_sp_chus"]
-[ext_resource type="Resource" path="res://resources/objects/cortaderia.tres" id="36_sp_cort"]
-[ext_resource type="Resource" path="res://resources/objects/hypericum.tres" id="37_sp_hype"]
-[ext_resource type="Resource" path="res://resources/objects/arcytophyllum.tres" id="38_sp_arcy"]
+[ext_resource type="Script" uid="uid://c38x5ytlpysex" path="res://scripts/data/ecosystem_profile.gd" id="28_liebb"]
+[ext_resource type="Script" uid="uid://dnfb1f5hggf60" path="res://scripts/ui/journal_species_plate.gd" id="28_plate"]
+[ext_resource type="Script" uid="uid://lxsmvl7pgasp" path="res://scripts/ui/journal_fore_edge.gd" id="30_edge"]
 [ext_resource type="Resource" path="res://resources/ecosystems/chingaza.tres" id="39_eco_chingaza"]
 [ext_resource type="Resource" path="res://resources/ecosystems/guerrero.tres" id="40_eco_guerrero"]
 [ext_resource type="Resource" path="res://resources/ecosystems/nevados.tres" id="41_eco_nevados"]
-[ext_resource type="Script" path="res://scripts/ui/journal_page_corners.gd" id="42_corners"]
+[ext_resource type="Script" uid="uid://ckhmjgccoe87u" path="res://scripts/ui/journal_page_corners.gd" id="42_corners"]
+[ext_resource type="Texture2D" path="res://resources/objects/variants/camera_trap_left.tres" id="50_trap"]
 
-[sub_resource type="CurveTexture" id="CurveTexture_d0ded"]
+[sub_resource type="CurveTexture" id="CurveTexture_5eyrk"]
 width = 157
 texture_mode = 1
 curve = ExtResource("7_curlbot")
 
-[sub_resource type="CurveTexture" id="CurveTexture_yuxm7"]
+[sub_resource type="CurveTexture" id="CurveTexture_dpsv5"]
 width = 157
 texture_mode = 1
 curve = ExtResource("6_curltop")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_page_l"]
 shader = ExtResource("5_warpsh")
-shader_parameter/curve_top_tex = SubResource("CurveTexture_yuxm7")
-shader_parameter/curve_bottom_tex = SubResource("CurveTexture_d0ded")
+shader_parameter/curve_top_tex = SubResource("CurveTexture_dpsv5")
+shader_parameter/curve_bottom_tex = SubResource("CurveTexture_5eyrk")
 shader_parameter/amp_top_px = -5.0
 shader_parameter/amp_bottom_px = 5.0
 shader_parameter/tex_h_px = 231.0
@@ -83,20 +74,20 @@ shader_parameter/hue_cool_end = 0.88
 shader_parameter/ink_amount = 1.0
 shader_parameter/dim = 1.0
 
-[sub_resource type="CurveTexture" id="CurveTexture_rfbw6"]
+[sub_resource type="CurveTexture" id="CurveTexture_ddjw4"]
 width = 156
 texture_mode = 1
 curve = ExtResource("7_curlbot")
 
-[sub_resource type="CurveTexture" id="CurveTexture_glffc"]
+[sub_resource type="CurveTexture" id="CurveTexture_u5edw"]
 width = 156
 texture_mode = 1
 curve = ExtResource("6_curltop")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_page_r"]
 shader = ExtResource("5_warpsh")
-shader_parameter/curve_top_tex = SubResource("CurveTexture_glffc")
-shader_parameter/curve_bottom_tex = SubResource("CurveTexture_rfbw6")
+shader_parameter/curve_top_tex = SubResource("CurveTexture_u5edw")
+shader_parameter/curve_bottom_tex = SubResource("CurveTexture_ddjw4")
 shader_parameter/amp_top_px = -5.0
 shader_parameter/amp_bottom_px = 5.0
 shader_parameter/tex_h_px = 231.0
@@ -107,14 +98,14 @@ shader_parameter/row_block_px = 18.0
 shader_parameter/col_block_px = 4.0
 shader_parameter/flip_x = true
 
-[sub_resource type="CurveTexture" id="CurveTexture_oyyps"]
+[sub_resource type="CurveTexture" id="CurveTexture_lurfc"]
 width = 157
 texture_mode = 1
 curve = ExtResource("6_curltop")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_slit"]
 shader = ExtResource("9_slitsh")
-shader_parameter/curve_tex = SubResource("CurveTexture_oyyps")
+shader_parameter/curve_tex = SubResource("CurveTexture_lurfc")
 shader_parameter/amp_px = -3.732394366197183
 shader_parameter/u_min = 0.2929936305732484
 shader_parameter/u_max = 0.7006369426751592
@@ -130,7 +121,6 @@ shader_parameter/shadow_feather_px = 5.0
 [node name="FieldJournal" type="CanvasLayer" unique_id=1601302349]
 layer = 140
 script = ExtResource("1_fj")
-bitacora_species = Array[Resource]([ExtResource("31_sp_frailejon"), ExtResource("32_sp_hart"), ExtResource("33_sp_barc"), ExtResource("34_sp_cala"), ExtResource("35_sp_chus"), ExtResource("36_sp_cort"), ExtResource("37_sp_hype"), ExtResource("38_sp_arcy")])
 
 [node name="Dim" type="ColorRect" parent="." unique_id=616720214]
 unique_name_in_owner = true
@@ -194,7 +184,7 @@ mouse_filter = 2
 texture_filter = 1
 texture_repeat = 1
 material = SubResource("ShaderMaterial_page_l")
-layout_mode = 0
+anchors_preset = 0
 offset_left = 60.0
 offset_top = 21.0
 offset_right = 217.0
@@ -265,16 +255,16 @@ offset_bottom = 213.0
 grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("28_plate")
-ecosystems = Array[Resource]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
-font = ExtResource("16_tiny5")
-name_font = ExtResource("11_title")
+ecosystems = Array[ExtResource("28_liebb")]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
+font = ExtResource("16_tiny5_tight")
+name_font = ExtResource("11_workbench")
 ink_material = SubResource("ShaderMaterial_ink")
 
 [node name="PageRight" type="Control" parent="Book/BookArt/Pages" unique_id=1780670663]
 texture_filter = 1
 texture_repeat = 1
 material = SubResource("ShaderMaterial_page_r")
-layout_mode = 0
+anchors_preset = 0
 offset_left = 264.0
 offset_top = 21.0
 offset_right = 420.0
@@ -316,6 +306,7 @@ offset_bottom = 54.0
 grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("12_res")
+title = "JOURNAL_RESOURCES"
 resource_ids = PackedStringArray("water", "tokens")
 icons = Array[Texture2D]([ExtResource("26_waterbig"), ExtResource("27_moneybig")])
 column_px = 48
@@ -335,11 +326,13 @@ offset_bottom = 126.0
 grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("17_known")
+title = "JOURNAL_KNOWN_BUILDINGS"
 tile_kinds = PackedStringArray("LADDER_NE", "HALF_STAIR_NE", "FENCE_NE")
-entry_ids = PackedStringArray("ladder", "bridge", "fence")
+textures = Array[Texture2D]([ExtResource("50_trap")])
+entry_ids = PackedStringArray("ladder", "bridge", "fence", "camera_trap")
 tileset = ExtResource("20_tiles")
 cell_size = Vector2i(24, 30)
-cell_sizes = Array[Vector2i]([Vector2i(20, 30), Vector2i(36, 30), Vector2i(30, 30)])
+cell_sizes = Array[Vector2i]([Vector2i(20, 30), Vector2i(36, 30), Vector2i(30, 30), Vector2i(24, 42)])
 header_gap_px = -12
 header_font = ExtResource("11_title")
 ink_material = SubResource("ShaderMaterial_ink")
@@ -355,13 +348,11 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("17_known")
 title = "JOURNAL_KNOWN_FLORA"
-tile_kinds = PackedStringArray()
-textures = Array[Texture2D]([ExtResource("21_frail"), ExtResource("22_barc"), ExtResource("23_hart"), ExtResource("24_hype"), ExtResource("25_arcy")])
-entry_ids = PackedStringArray("frailejon", "espeletia_barclayana", "espeletia_hartwegiana", "hypericum", "arcytophyllum")
+lists_sowable_flora = true
 tileset = ExtResource("20_tiles")
+cell_size = Vector2i(24, 30)
 align_ink_bottom = true
 require_discovery = true
-cell_size = Vector2i(24, 30)
 header_gap_px = -12
 header_font = ExtResource("11_title")
 ink_material = SubResource("ShaderMaterial_ink")
@@ -376,16 +367,17 @@ offset_bottom = 213.0
 grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("28_plate")
-ecosystems = Array[Resource]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
-font = ExtResource("16_tiny5")
-name_font = ExtResource("11_title")
+ecosystems = Array[ExtResource("28_liebb")]([ExtResource("39_eco_chingaza"), ExtResource("40_eco_guerrero"), ExtResource("41_eco_nevados")])
+font = ExtResource("16_tiny5_tight")
+name_font = ExtResource("11_workbench")
+col_left_px = Vector2i(20, 84)
 ink_material = SubResource("ShaderMaterial_ink")
 
 [node name="SeasonGaugeHolder" type="Control" parent="Book/BookArt/Pages" unique_id=1423454152 node_paths=PackedStringArray("page")]
 texture_filter = 1
 texture_repeat = 1
 material = SubResource("ShaderMaterial_slit")
-layout_mode = 0
+anchors_preset = 0
 offset_left = 106.0
 offset_top = 30.0
 offset_right = 170.0
@@ -415,13 +407,13 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="ForeEdge" type="Control" parent="Book/BookArt" unique_id=1961899852]
-layout_mode = 0
+anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("30_edge")
 
 [node name="PageCorners" type="Control" parent="Book/BookArt" unique_id=1961899853]
-layout_mode = 0
+anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("42_corners")

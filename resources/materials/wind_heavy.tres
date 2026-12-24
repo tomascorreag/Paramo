@@ -4,6 +4,12 @@
 
 [resource]
 shader = ExtResource("1")
+shader_parameter/flash_amount = 0.0
+shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/reveal_amount = 1.0
+shader_parameter/reveal_from = Vector2(0, 0)
+shader_parameter/reveal_to = Vector2(0, 1)
+shader_parameter/reveal_band = 0.35
 shader_parameter/wind_strength = Vector2(3, 1.5)
 shader_parameter/wind_scale = 0.0150000007125
 shader_parameter/wind_scroll_per_second = Vector2(0.894, 0.447)

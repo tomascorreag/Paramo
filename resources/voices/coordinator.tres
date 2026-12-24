@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="VoiceProfile" format=3 uid="uid://tqdhkqtgpdck"]
+
+[ext_resource type="Script" uid="uid://b1rp4bfm8hbw4" path="res://scripts/data/voice_profile.gd" id="1_voice"]
+
+[resource]
+script = ExtResource("1_voice")
+seed = "visitor-1"
+base_pitch = 190.0
+speed = 1.2
+breath = 0.2
+accent_st = 2.0
+rise_st = 4.0
+fall_st = 2.0
+declination = 1.2
+wander = 0.6
+word_gap_ms = 10.0
+coartic_ms = 35.0
+flat_pitch = 0.6
+quantize = 0
+softness = 0.9
+jitter = 0.6
+shimmer = 1.5
+vib_rate = 5.0
+vib_depth = 0.5
+creak = 0.0
+tract_speed = 30.0
+fric_boost = 1.6
+plosive_click = 0.25
+tract_damping = 0.994
+synth_rate = 12000.0
+warmth = 0.55
+reverb_mix = 0.08
+output_gain = 0.06

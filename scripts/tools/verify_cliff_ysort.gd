@@ -22,7 +22,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1.../Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/verify_cliff_ysort.gd -- --out /tmp/cliff
 ##
 ## Args: --out <dir>  --seed <n>  --tol <n>   (tol = max allowed channel delta)
@@ -49,14 +49,9 @@ var _wait_until: int = 0
 
 
 func _initialize() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--out": _out = argv[i + 1]; i += 1
-			"--seed": _seed = int(argv[i + 1]); i += 1
-			"--tol": _tol = int(argv[i + 1]); i += 1
-		i += 1
+	_out = ToolArgs.value("--out", _out)
+	_seed = ToolArgs.value("--seed", _seed)
+	_tol = ToolArgs.value("--tol", _tol)
 
 
 func _process(_delta: float) -> bool:
@@ -78,9 +73,7 @@ func _process(_delta: float) -> bool:
 
 	# Pin the seed and regenerate — but only AFTER the boot generation has
 	# finished. ProceduralWorld._ready starts regenerate_async(), a coroutine
-	# that paints across frames, and nothing guards against a second generation
-	# starting on top of it: doing so interleaves two paints and the same seed
-	# produces a different map every run.
+	# that paints across frames, and a second request while it runs is refused.
 	if _stage == 0:
 		if not pw.is_connected(&"generation_finished", _on_painted):
 			pw.connect(&"generation_finished", _on_painted)
@@ -248,4 +241,3 @@ func _diff(a: Image, b: Image, path: String) -> Array:
 				diff.set_pixel(x, y, Color(ca.r * 0.25, ca.g * 0.25, ca.b * 0.25))
 	diff.save_png(path)
 	return [changed, worst]
-

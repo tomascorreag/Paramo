@@ -1,4 +1,4 @@
-# SCons profile for Paramo's web export template (Godot 4.6.1-stable, no threads).
+# SCons profile for Paramo's web export template (Godot 4.8-stable, no threads).
 # Used by engine/build_web_template.sh via `scons profile=...`. Each line strips
 # engine code the shipped game never reaches; see dev-notes/web-engine.md for what
 # each one removed and what was checked before removing it.
@@ -23,7 +23,8 @@ disable_xr = "yes"
 # SubViewportContainer, which the journal pages used to extend; they now extend
 # ViewportPanel (scripts/ui/viewport_panel.gd) instead.
 disable_advanced_gui = "yes"
-# Compatibility shims for renamed/removed APIs. Every scene and script is 4.6.
+# Compatibility shims for renamed/removed APIs. No shipped scene or script uses one
+# (engine/find_deprecated_uses.py checks).
 deprecated = "no"
 
 # Fonts are TTF (no WOFF2); the pck is loaded directly, not from a zip.
@@ -37,4 +38,5 @@ module_gdscript_enabled = "yes"
 # drawn from their glyph cache. A TTF loaded at runtime would draw nothing.
 module_text_server_fb_enabled = "yes"  # Latin-only copy: no ICU / HarfBuzz needed
 module_noise_enabled = "yes"  # FastNoiseLite in terrain and weather
+module_tilemap_enabled = "yes"  # TileMapLayer, TileSet: core until 4.6, a module by 4.8
 module_webp_enabled = "yes"  # lossy-imported bitácora photographs

@@ -1,6 +1,6 @@
 # Vegetation: one value per cell, many ways to lose it
 
-`scripts/systems/regrowth_manager.gd` owns how much grass is on each cell as a
+`scripts/systems/ecology/regrowth_manager.gd` owns how much grass is on each cell as a
 single continuous 0..1 value, and **every damage source writes that same number**.
 
 ## Where the state actually lives
@@ -58,7 +58,7 @@ frame, sized so the whole ledger is covered every `sweep_seconds`.
 Appearance is no longer one grass tile swapped for dirt. Above `bare_threshold`
 the cell is grass and its **length** tracks the value: the atlas paints the same
 cube at several lengths per tone, `GrassLadder`
-(`scripts/systems/grass_ladder.gd`) orders them, and the grass span is cut into
+(`scripts/systems/ecology/grass_ladder.gd`) orders them, and the grass span is cut into
 one band per rung.
 
 - **The ceiling is what generation chose.** `TerrainPainter`'s variant resolver
@@ -146,7 +146,9 @@ No second recovery path exists and none was needed.
   `_dirt_origin` answers "what did generation put here" (immutable for the life
   of the world). Keeping them apart is what lets a finished cell **leave** the
   sweep — the record is rebuilt from the origin map if the cell is trampled or
-  burned later — so the ledger stays proportional to what is changing instead of
+  burned later, starting full if the tile is grass and bare if it is dirt (until
+  2026-12-24 it always started bare, so feet could never reopen a route that had
+  greened over) — so the ledger stays proportional to what is changing instead of
   growing to the size of the dirt band and staying there all run.
 - **Seeding is lazy, on the first tick that finds a grid**, not on
   `generation_finished`: that signal says the tiles are painted, not that

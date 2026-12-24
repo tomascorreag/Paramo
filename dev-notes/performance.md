@@ -1,6 +1,6 @@
 # Performance: profilers, benchmarks, and what they found
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 All of these need a rendering context — **do NOT pass `--headless`** (draw calls
 silently read 0 under it).
 
@@ -72,6 +72,20 @@ will look like.
   default**, because a decorative traversal that forgets to override is merely
   slow while a terrain-painting one that forgets is a bridge you cannot cross.
   Only `Bridge` still rebuilds. → ~0.05 ms.
+  **It came back through `SpawnFlash`** (fixed 2026-12-21): each flashing cell
+  answered any `graph_changed` with a rebuild of its own, so a second fence placed
+  during an 8-tile fence's flash cost 8 rebuilds in one frame (82 ms desktop). Now
+  only a real new grid counts, and a run owes one rebuild, not one per cell.
+- **Every plant and rock re-claimed its cell on every `graph_changed`**: 0.59 ms
+  per signal with 377 of them, times one signal per fence tile, and each claim
+  bumped `structure_version`, dropping the edge cache. They now listen to
+  `Pathfinder.grid_rebuilt`, the only time claims are lost. → 0.005 ms.
+  **Traversals and camera traps did the same** (fixed 2026-12-22): 0.21 ms per
+  signal with 32 standing fences, so each new fence run cost more than the last.
+  → 0.005 ms. It was also a visible bug: every fence re-chose its art while its
+  neighbours were still missing from the new grid, and one bridge left 5 of 32
+  posts facing the wrong way. A rebuild changes no fence's neighbours, so fences
+  no longer touch their art on one.
 - **`FireManager.sim_tick` 1.52 ms/frame → 0.62 ms.** (a) Spread rolls moved from
   every frame to the 0.25 s cadence ignitions already use; `spread_probability`
   is linear in dt, so one coarse roll carries the same expected spread. This also
@@ -91,7 +105,8 @@ will look like.
   asymmetric edges over 1233 cells).
 - **`compute_reachable_set` 0.8-1.2 ms**, asked once per player step by
   `UXOverlay`. Same component cache: the whole landmass is one component, so
-  walking inside it is now a dictionary lookup.
+  walking inside it is a dictionary lookup, 1.3 µs. (Until 2026-12-22 the fill never
+  registered its own component, so this held only after a failed `find_path`.)
 - `RegrowthManager`'s day pass was 0.4-0.7 ms at ~170 damaged cells — **replaced**
   rather than optimised; see [vegetation.md](vegetation.md).
 - `TileGrid.can_transition` allocated two `Array[int]` per call. Replaced by
@@ -134,7 +149,7 @@ it was where the hand-picked table was looking.
   allocation it saves. **Reverted.** The remaining lever is the burn entry's
   shape (an Array-indexed record instead of string keys — invasive, several tests
   construct entries directly).
-- **`MAX_CONCURRENT_BURNING` is not a ceiling, and lowering it does nothing.**
+- **`max_concurrent_burning` is not a ceiling, and lowering it does nothing.**
   12 paired seeds, 80 → 64: `peak_fires` 95.3 → 98.8 (t=0.4), every metric inert,
   and the peak did not even fall. `_roll_spread` calls `_ignite` **directly**
   rather than through `can_ignite`, so only *random* ignition is gated and a fire
@@ -311,7 +326,8 @@ world ALL                    -3.50 ms   57.2%
   visitors (x8)              -0.40 ms    6.5%
   fire vfx                   -0.20 ms    3.3%
 post: grade                  -0.30 ms    4.9%
-post: rain / aura / background / ambient     ALL under noise
+post: aura / background / ambient            ALL under noise
+post: rain                                   NOT MEASURED (dry), see below
 ui: hud / journal / ux / tile debug / debug  ALL under noise
 ```
 
@@ -320,11 +336,67 @@ ui: hud / journal / ux / tile debug / debug  ALL under noise
 totals under a tenth of what the ground layers cost. This inverts the assumption
 the tool was built on, and it means a low-res SubViewport would buy less than its
 N² arithmetic suggests: it shrinks the fullscreen passes, which are already under
-the noise floor.
+the noise floor. (RTX 3080, and with the rain dry: see the next section.)
 
 Cost tracks **tile count**, not layer count: splitting the 18 ground layers into
 three bands of 6 gave low −0.20 ms, **mid −3.20 ms** (36.5% of the frame), high
 −0.30 ms, and the mid band is where the tiles are.
+
+### Rain, measured wet (2026-12-21)
+
+The table above says nothing about rain. `_load_the_map` sets the amount to 1.0
+and `DayNightSceneController` writes the weather's own value over it on the next
+frame: at the first block the amount reads 0.000 and the rect is hidden. Fixed
+in the harness the same day, with three more faults of the same kind (next
+section).
+
+Forced wet on an Intel iGPU (Chrome, ANGLE/D3D11, seed 26, paired rows in one
+run, floor +/-0.1 to 0.2 ms):
+
+| canvas | rain at device resolution | low-res buffer | no rain |
+|---|---|---|---|
+| 1440x723 | 7.4 ms | 3.5 ms | 3.3 ms |
+| 3840x1375 | ~40 ms | 15.1 ms | 12.4 ms |
+
+`rain.gdshader` snaps to logical pixels but ran once per device pixel, so at
+scale 4 every result was computed 16 times. `RainLayer._build_buffer` now draws it
+into a window/N `SubViewport` and upscales. In the shipped form rain costs 0.3 to
+0.6 ms and 2.6 ms at those sizes. The picture matches the old one to within 1/255
+at rest, frame by frame under a moving camera, and after a live resize; where the camera's fraction puts an edge exactly on a device
+pixel centre, a streak may round one device pixel the other way.
+
+- **The discrete GPU cannot see this.** An RTX 5070 Ti reported the same rows as
+  pinned. Judge "does it run anywhere" with Chrome's `--force_low_power_gpu`, and
+  check the adapter line. Safari, Firefox and phones are untested.
+- With 12 fires on screen, fire lights, columns, aura and shadows were each at
+  most 0.4 ms on the iGPU, even at the larger size.
+- Next after rain at 3840x1375: ground layers 5.5 ms, tile materials 3.6 ms, so
+  the "not the tile shaders" result below holds for the 3080 and not for this GPU.
+
+### What `profile_web.gd` measured wrongly until 2026-12-21
+
+Four faults, each of which priced something that was hidden or not the same from
+run to run. Totals and fire, rain and post rows from before this date are not
+comparable with later ones.
+
+- **Rain was dry.** Held now with `set_rain_override`, released before the script
+  census (rain is real weather to `FireManager` and would put the fires out).
+- **A pinned seed was not one map.** The harness let the random boot map settle,
+  then regenerated. The player's cell and the opening camera stayed on the first
+  map and its plants re-claimed cells on the second grid, so runs of one seed
+  differed in view, plant count and fires, and about one launch in four loaded 0
+  fires and 0 visitors. `web_profile_boot.gd` now sets the seed in `_enter_tree`,
+  before `ProceduralWorld._ready`, and there is one generation. Checked: repeated
+  launches of a seed give identical object positions and burning cells.
+- **The camera sat over the summit lake**, where freeing the intro left it. It is
+  now snapped to the player.
+- **The fires were scattered over the map**, 0 to 3 of 40 in view on desktop.
+  They are lit nearest the player first.
+
+The report's `load:` line states the fires in view and the least rain seen, and
+warns when either is missing. **Read that line before any row.** First sound run
+(iGPU, 1440x723, seed 26, floor +/-0.1 ms): frame 4.8 ms with 40 fires in view;
+ground layers 1.5, grade 0.3, rain 0.3, fire vfx and fire aura under noise.
 
 ### Four mechanisms EXCLUDED by measurement — don't rebuild these
 
@@ -459,7 +531,7 @@ that rect. The real measure is distance from the walkable set, with
   `set(&"visible")`.
 - **The load must be frozen or it measures itself.** A first run asking for 40
   fires reached 199 across its blocks (fire spreads, and `_roll_spread` bypasses
-  `MAX_CONCURRENT_BURNING`). The harness now lights the field and then sets
+  `max_concurrent_burning`). The harness now lights the field and then sets
   `FireManager.set_process(false)`: only the **simulation** stops, every VFX node
   keeps animating, so the rendering load stays real **and** constant. Re-enabled
   for the census.
@@ -600,4 +672,5 @@ pixel-locked), and the visible delta is in **text** and the fullscreen shaders.
 Neither a still-frame comparison nor a desktop benchmark can settle it — the
 deciding VIEWPORT artefact is pixel **crawl**, which exists only in motion, and
 the perf win is exactly N² fewer fragments on the fullscreen passes, which the
-web decomposition above shows are already under the noise floor.
+web decomposition above shows are already under the noise floor (except rain,
+which was measured dry there and now has a low-res buffer of its own).

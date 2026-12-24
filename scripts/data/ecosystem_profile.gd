@@ -28,8 +28,7 @@ extends Resource
 ## and by tools to name the profile in reports.
 @export var id: StringName = &""
 
-## Reserved for a journal/UI label. Not wired: any copy shown to the player
-## needs a CSV key and an accent-free Eggmode form (see CLAUDE.md, Localization).
+## Translation key of the mountain's name, printed in the bitácora's facts (PlantFacts).
 @export var display_key: String = ""
 
 ## Kind → multiplier on that kind's procgen density. A kind MISSING from the
@@ -41,6 +40,17 @@ extends Resource
 ## Kinds the shop may sell on this mountain. A plantable species absent from
 ## the mountain is not sold — the player restores what belongs here.
 @export var plantable: Array[StringName] = []
+
+
+## AnimalData.id → multiplier on that species' abundance. Same rule as
+## density_scale: missing means absent from this mountain (fauna.md's Ch / Gu /
+## Ne columns; `lost` is absent).
+@export var fauna_scale: Dictionary = {}
+
+
+## Abundance multiplier for animal `id`; 0.0 when it does not live here.
+func fauna_scale_for(id: StringName) -> float:
+	return float(fauna_scale.get(id, 0.0))
 
 
 ## Density multiplier for `kind`; 0.0 when the kind is not part of this

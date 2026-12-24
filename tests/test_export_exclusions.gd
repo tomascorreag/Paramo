@@ -1,35 +1,62 @@
 extends GutTest
 
 # Guards the web presets' exclude_filter. It drops scripts/tools/*, the test
-# scenes and the TTFs from the pck, so anything the shipped game loads must live
-# elsewhere.
+# scenes, the TTFs and more from the pck, so anything the shipped game loads must
+# live elsewhere. The filter is read from export_presets.cfg, never copied here.
 # A miss does not show up on desktop or in this suite's other tests: the web
 # build just fails to load the script. Two ways in are checked: the resource
 # dependency graph from main.tscn, and path strings / tool class_names named
 # in shipped code (load() by path and global classes are invisible to the graph).
 
+const PRESETS := "res://export_presets.cfg"
 const ROOT_SCENE := "res://scenes/main.tscn"
-const EXCLUDED_PREFIXES: Array[String] = ["res://scripts/tools/"]
-const EXCLUDED_FILES: Array[String] = [
-	"res://scenes/maps/procedural_test.tscn",
-	"res://scenes/tools/fire_blob_test.tscn",
-	"res://scenes/tools/tileset_test.tscn",
-]
-# Shipped code = every .gd outside these.
-const NOT_SHIPPED_DIRS: Array[String] = ["res://scripts/tools/", "res://tests/", "res://addons/"]
+## The keys "Web Profile" may differ from "Web" in. Anything else and the profiler
+## measures a build nobody ships.
+const PROFILE_ONLY_KEYS: Array[String] = ["name", "custom_features", "export_path"]
+
+var _presets := ConfigFile.new()
+var _filters: PackedStringArray
 
 
+func before_all() -> void:
+	assert_eq(_presets.load(PRESETS), OK, "cannot read %s" % PRESETS)
+	for section in _presets.get_sections():
+		if _presets.get_value(section, "name", "") == "Web":
+			for filter: String in String(_presets.get_value(section, "exclude_filter")).split(","):
+				_filters.append(filter.strip_edges())
+
+
+# The rule EditorExportPlatform._edit_files_with_filter applies: a glob against the
+# path with and without res://, where * also crosses slashes.
 func _is_excluded(path: String) -> bool:
-	if path in EXCLUDED_FILES:
-		return true
-	# assets/fonts/*.ttf: dropped from the pck, and the web engine has no FreeType
-	# to draw one anyway. Shipped UI uses the bitmap bakes in assets/fonts/bitmap/.
-	if path.begins_with("res://assets/fonts/") and path.ends_with(".ttf"):
-		return true
-	for prefix in EXCLUDED_PREFIXES:
-		if path.begins_with(prefix):
+	for filter in _filters:
+		if path.matchn(filter) or path.trim_prefix("res://").matchn(filter):
 			return true
 	return false
+
+
+func test_the_filter_is_read_and_matches_like_the_exporter() -> void:
+	assert_gt(_filters.size(), 10, "the Web preset's exclude_filter was not found")
+	assert_true(_is_excluded("res://scripts/tools/sim/sim_world.gd"))
+	assert_true(_is_excluded("res://scripts/cinematics/cinematic_director.gd"))
+	assert_false(_is_excluded("res://scripts/entities/player/player.gd"))
+	assert_false(_is_excluded("res://assets/fonts/bitmap/tiny5_8.res"))
+
+
+func test_the_profiling_preset_matches_the_shipping_one() -> void:
+	var web := {}
+	var profile := {}
+	for section in _presets.get_sections():
+		var is_options := section.ends_with(".options")
+		var preset: String = _presets.get_value(section.trim_suffix(".options"), "name")
+		if preset not in ["Web", "Web Profile"]:
+			continue
+		var into: Dictionary = web if preset == "Web" else profile
+		for key in _presets.get_section_keys(section):
+			if is_options or key not in PROFILE_ONLY_KEYS:
+				into[key] = _presets.get_value(section, key)
+	assert_gt(web.size(), 20, "read too little of the Web preset")
+	assert_eq(profile, web)
 
 
 # ResourceLoader.get_dependencies entries look like "uid://…::Type::res://path"
@@ -63,12 +90,10 @@ func test_main_scene_dependency_graph_avoids_excluded_files() -> void:
 
 
 func _shipped_scripts(dir: String, out: Array[String]) -> void:
-	for skip in NOT_SHIPPED_DIRS:
-		if (dir + "/").begins_with(skip):
-			return
 	for file in DirAccess.get_files_at(dir):
-		if file.ends_with(".gd"):
-			out.append(dir.path_join(file))
+		var path := dir.path_join(file)
+		if file.ends_with(".gd") and not _is_excluded(path):
+			out.append(path)
 	for sub in DirAccess.get_directories_at(dir):
 		if not sub.begins_with("."):
 			_shipped_scripts(dir.path_join(sub), out)
@@ -88,24 +113,23 @@ func test_shipped_code_names_no_excluded_path_or_tool_class() -> void:
 	for entry in ProjectSettings.get_global_class_list():
 		if _is_excluded(entry["path"]):
 			tool_classes.append(entry["class"])
+	assert_gt(tool_classes.size(), 0, "no excluded class_names; is the class cache built?")
 	var scripts: Array[String] = []
 	_shipped_scripts("res://", scripts)
 	assert_gt(scripts.size(), 50, "found too few shipped scripts")
 
 	var offenders: Array[String] = []
 	var class_pattern := RegEx.create_from_string("\\b(" + "|".join(tool_classes) + ")\\b")
+	# A directory literal counts too: "res://scripts/tools/" matches scripts/tools/*.
+	var path_pattern := RegEx.create_from_string("\"(res://[^\"]+)\"")
 	for path in scripts:
 		var code := _code_without_comments(path)
-		for prefix in EXCLUDED_PREFIXES:
-			if code.contains(prefix):
-				offenders.append("%s names %s" % [path, prefix])
-		for excluded in EXCLUDED_FILES:
-			if code.contains(excluded):
-				offenders.append("%s names %s" % [path, excluded])
+		for literal in path_pattern.search_all(code):
+			if _is_excluded(literal.get_string(1)):
+				offenders.append("%s names %s" % [path, literal.get_string(1)])
 		if code.contains(".ttf\""):
 			offenders.append("%s loads a TTF" % path)
-		if not tool_classes.is_empty():
-			var hit := class_pattern.search(code)
-			if hit:
-				offenders.append("%s uses tool class %s" % [path, hit.get_string()])
+		var hit := class_pattern.search(code)
+		if hit:
+			offenders.append("%s uses tool class %s" % [path, hit.get_string()])
 	assert_eq(offenders, [] as Array[String], "shipped code reaches into files the web export drops")

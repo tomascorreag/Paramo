@@ -5,7 +5,7 @@ extends SceneTree
 # dump_cells_around — focused diagnostic for procedural terrain cells
 # ============================================================================
 #
-# Regenerates a `level1`-scenario grid at the requested seed and prints three
+# Regenerates the shipping map's grid at the requested seed and prints three
 # views of cell (cx, cy):
 #
 #   1. Window grid    — NxN spatial snapshot (kind letter + altitude rows),
@@ -35,8 +35,8 @@ extends SceneTree
 # ----------------------------------------------------------------------------
 #
 #   <x> <y>     required — target cell grid coords
-#   <seed>      optional, default 22 (matches scenes/maps/level1.tscn's
-#               seed_override). Pass any int to inspect a different seed.
+#   <seed>      optional, default 22, the fixture above. Pass any int to inspect
+#               a different seed.
 #   <window>    optional, default 4. The window view spans (2*window+1)
 #               cells per side centered on the target.
 #
@@ -55,27 +55,10 @@ extends SceneTree
 # Switching scenarios
 # ----------------------------------------------------------------------------
 #
-# `LEVEL1_OVERRIDES` below mirrors the "level1" entry in
-# `verify_terrain_invariants.gd`. To inspect a different scenario, copy that
-# scenario's `overrides` dict from the harness and replace LEVEL1_OVERRIDES.
-# Keep the harness as the source of truth — when level1 retunes, both files
-# need updating in lockstep (same convention as the harness's level1 entry
-# and scenes/maps/level1.tscn).
+# The grid is the map the game ships (ShippingMap). To inspect a scenario from
+# `verify_terrain_invariants.gd` instead, build its params in _init from that
+# scenario's `overrides`.
 # ============================================================================
-
-
-const LEVEL1_OVERRIDES := {
-	"top_altitude": 32, "noise_frequency": 0.25, "noise_strength": 2.5,
-	"weight_n": 0.75, "weight_ne": 0.4, "weight_nw": 0.4,
-	"disc_radius_frac": 0.5, "disc_edge_frequency": 0.04,
-	"lake_radius": 4.5, "lake_jitter_strength": 1.0,
-	"lake_aspect_min": 0.75, "lake_aspect_max": 1.5,
-	"lake_apex_window_frac": 0.1, "lake_depth_hs": 6,
-	"lake_apron_radius": 6, "lake_apron_falloff_hs": 4,
-	"south_bias": 0.75, "max_drop_cubes": 6, "river_branch_chance": 0.25,
-	"silhouette_round_radius": 1, "silhouette_round_stickiness": 0.1,
-	"altitude_round_radius": 3, "corner_round_passes": 3,
-}
 
 
 func _init() -> void:
@@ -89,12 +72,7 @@ func _init() -> void:
 	var seed: int = int(args[2]) if args.size() >= 3 else 22
 	var win: int = int(args[3]) if args.size() >= 4 else 4
 
-	var params := TerrainGenerationParams.new()
-	for k in LEVEL1_OVERRIDES:
-		params.set(k, LEVEL1_OVERRIDES[k])
-	params.seed = seed
-
-	var grid: TerrainGrid = TerrainGenerator.generate(params)
+	var grid: TerrainGrid = TerrainGenerator.generate(ShippingMap.params(seed))
 
 	print("=== dump_cells_around ===")
 	print("scenario: level1   seed: %d   target: (%d, %d)   window: %d" % [

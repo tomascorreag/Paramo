@@ -33,16 +33,7 @@ const TILE_SET_PATH: String = "res://resources/tiles/base_tileset.tres"
 # ClimateController / WaterCycle reference autoload identifiers (SeasonManager,
 # TimeManager) at compile time, and autoloads are NOT registered under
 # --script. Naming them as compile-time identifiers here would fail the whole
-# dependency chain — so they are load()ed at runtime, AFTER the autoload stack
-# is hand-installed (profile_scene.gd pattern).
-const _AUTOLOADS: Array = [
-	["DisplayManager", "res://scripts/systems/display_manager.gd"],
-	["TimeManager", "res://scripts/systems/time_manager.gd"],
-	["Debug", "res://scripts/systems/debug.gd"],
-	["FireManager", "res://scripts/systems/fire_manager.gd"],
-	["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-	["SeasonManager", "res://scripts/systems/season_manager.gd"],
-]
+# dependency chain — so they are load()ed at runtime.
 const DEFAULT_SEEDS: int = 5
 # Mirrors procedural_base.tscn: Ground0..Ground16 at altitudes 0..32 (even),
 # cliff skirt at -2..-8. The painter warns per missing altitude otherwise.
@@ -71,19 +62,13 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var seeds: int = DEFAULT_SEEDS
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		if args[i] == "--seeds":
-			i += 1
-			seeds = maxi(1, int(args[i]))
-		i += 1
+	if ToolArgs.has("--seeds"):
+		seeds = maxi(1, int(ToolArgs.value("--seeds", "")))
 
 	print("=== benchmark_sim_world: %d seed(s) ===" % seeds)
 
-	_install_autoloads()
-	var climate: GDScript = load("res://scripts/systems/climate_controller.gd")
-	var water: GDScript = load("res://scripts/systems/water_cycle.gd")
+	var climate: GDScript = load("res://scripts/systems/climate/climate_controller.gd")
+	var water: GDScript = load("res://scripts/systems/climate/water_cycle.gd")
 	if climate == null or water == null:
 		push_error("benchmark_sim_world: failed to load system scripts.")
 		quit(1)
@@ -124,8 +109,7 @@ func _run() -> void:
 	var object_counts: Array = []
 
 	for s in seeds:
-		var params := TerrainGenerationParams.new()
-		params.seed = s + 1
+		var params := ShippingMap.params(s + 1)
 
 		var t := Time.get_ticks_usec()
 		var grid: TerrainGrid = TerrainGenerator.generate(params)
@@ -148,7 +132,7 @@ func _run() -> void:
 		# paint() runs assign_object_kinds itself with the rng it's given — a
 		# separate seeded assign call here would be dead work, overwritten by
 		# paint's own pass.
-		ObjectPainter.paint(grid, world, pathfinder, obj_rng)
+		ObjectPainter.paint(grid, world, pathfinder, obj_rng, ShippingMap.ecosystem())
 		objects_ms.append((Time.get_ticks_usec() - t) / 1000.0)
 		# Count grid-side flags, not children: paint queue_frees the previous
 		# seed's group and frames DO pass in this SceneTree script, so
@@ -165,15 +149,16 @@ func _run() -> void:
 	var dryness: float = 0.5
 	var water_total: float = 0.0
 	var burn_sink: float = 0.0
+	var fire := FireProfile.new()
 	var game_day_delta: float = 0.25 / 240.0
 	for _tick in TICKS_PER_RUN:
 		dryness = climate.dryness_step(
 				dryness, 0.75, 0.3, game_day_delta, 0.35, 1.2)
 		water_total += water.gain_for(game_day_delta, 0.3, 2.0, 30.0)
 		for c in SYNTHETIC_BURNING_CELLS:
-			var intensity := FireDynamics.intensity(5.0, 0.6, 0.9)
-			burn_sink += FireDynamics.fuel_consumed(intensity, 0.25)
-			burn_sink += FireDynamics.spread_probability(intensity, 0.25, 1.0)
+			var intensity := FireDynamics.intensity(fire, 5.0, 0.6, 0.9)
+			burn_sink += FireDynamics.fuel_consumed(fire, intensity, 0.25)
+			burn_sink += FireDynamics.spread_probability(fire, intensity, 0.25, 1.0)
 	var ticks_ms: float = (Time.get_ticks_usec() - t1) / 1000.0
 
 	# --- report --------------------------------------------------------------
@@ -193,22 +178,6 @@ func _run() -> void:
 			per_run, 60_000.0 / maxf(per_run, 0.001)])
 	print("target: >=100 runs/min (<=600 ms/run). sink=%f" % burn_sink)
 	quit(0)
-
-
-# Autoloads are not installed under --script; systems compiled after this runs
-# resolve them from the root children (project.godot order preserved).
-func _install_autoloads() -> void:
-	for entry in _AUTOLOADS:
-		if root.has_node(NodePath(entry[0])):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_error("benchmark_sim_world: missing autoload script %s" % entry[1])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = entry[0]
-		root.add_child(node)
 
 
 func _make_layer(alt: int, tile_set: TileSet) -> TileMapLayer:

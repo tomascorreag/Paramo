@@ -8,7 +8,7 @@ shader_type canvas_item;
 // per logical pixel, so anything drawn inside it is pixel art by construction —
 // a 64x72 photograph in there is 64x72 texels blown up by the window's integer
 // upscale. A photograph has to be drawn OVER the book, at window resolution,
-// from a texture with more pixels than its logical rect (256x288 for a 64x72
+// from a texture with more pixels than its logical rect (192x192 for a 44x44
 // rect at the 4x upscale), with LINEAR filtering. But a flat picture over a
 // warped page floats off it by up to the warp's amplitude near the spine, and
 // the type above and below it visibly disagrees. So the picture is warped too,
@@ -44,6 +44,10 @@ uniform float photo_x_px = 0.0;
 uniform float photo_y_px = 0.0;
 uniform float photo_w_px = 64.0;
 uniform float photo_h_px = 72.0;
+// The part of the texture that is printed, in UV: position and size.
+uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
+// With an alpha, only the picture's silhouette is drawn, in this colour: a shadow.
+uniform vec4 flat_color = vec4(0.0);
 
 void fragment() {
 	// This fragment's position on the PAGE texture, from the node's rect.
@@ -73,8 +77,14 @@ void fragment() {
 	// The page shows source row (y - off) at row y; so does the photograph.
 	vec2 src = vec2((x - photo_x_px) / photo_w_px, (y - off - photo_y_px) / photo_h_px);
 	// Sampled unconditionally (WebGL2: no texture fetch under non-uniform
-	// control flow) and masked to the photograph's own bounds.
-	vec4 c = texture(TEXTURE, clamp(src, vec2(0.0), vec2(1.0)));
+	// control flow) and masked to the photograph's own bounds. The mip level comes from
+	// the unbent position: `off` jumps a texel at every block, which would pick a
+	// blurred one along the seam.
+	vec2 per_uv = vec2(rect_w_px / photo_w_px, rect_h_px / photo_h_px) * region.zw;
+	vec4 c = textureGrad(TEXTURE, region.xy + clamp(src, vec2(0.0), vec2(1.0)) * region.zw,
+			dFdx(UV) * per_uv, dFdy(UV) * per_uv);
 	float inside = step(0.0, src.x) * step(src.x, 1.0) * step(0.0, src.y) * step(src.y, 1.0);
-	COLOR = vec4(c.rgb, c.a * inside);
+	COLOR = flat_color.a > 0.0
+		? vec4(flat_color.rgb, flat_color.a * c.a * inside)
+		: vec4(c.rgb, c.a * inside);
 }

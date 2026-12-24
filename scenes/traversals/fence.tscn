@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://dq8fence0000"]
 
-[ext_resource type="Script" path="res://scripts/traversals/fence.gd" id="1"]
+[ext_resource type="Script" uid="uid://b5j5u33eajvt4" path="res://scripts/traversals/fence.gd" id="1"]
 
-[node name="Fence" type="Node2D"]
-y_sort_enabled = false
+[node name="Fence" type="Node2D" unique_id=290826726]
 script = ExtResource("1")

@@ -55,3 +55,23 @@ func test_applies_false_blocks_even_when_adjacent() -> void:
 	# Base TileAction._applies returns false — adjacency alone is not enough.
 	var a := TileAction.new()
 	assert_false(a.is_available(_ctx(Vector2i(1, 0), Vector2i(0, 0))))
+
+
+func test_a_structure_is_not_taken_down_from_on_top_of_it() -> void:
+	const Grids := preload("res://tests/fixtures/grids.gd")
+	var pf := Grids.pathfinder()
+	autofree(pf)
+	Grids.put_rect(pf._grid, Vector2i.ZERO, Vector2i(5, 5))
+	var ladder := Ladder.new()
+	autofree(ladder)
+	for cell: Vector2i in [Vector2i(2, 2), Vector2i(2, 1)]:
+		pf._grid.set_occupant(cell, ladder)
+	ladder.origin_cell = Vector2i(2, 2)
+	ladder.top_cell = Vector2i(2, 1)
+	var ctx := _ctx(Vector2i(2, 2), Vector2i(4, 4))
+	ctx.pathfinder = pf
+	for action: TileAction in TileInteractionController._all_actions():
+		if action.id == &"remove_ladder":
+			var stands := action.standing_cells(ctx)
+			assert_gt(stands.size(), 0)
+			assert_false(stands.has(Vector2i(2, 1)), "the ladder's own top")

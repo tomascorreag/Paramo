@@ -80,3 +80,14 @@ preview_out/
 # Under res://, so Godot would otherwise import 80 JPEGs and litter .import
 # files beside them. Also excluded in BOTH export presets.
 flora_photos/
+
+# Local reference material (source PDFs, papers, field guides). Not
+# redistributable, so never committed. Holds a .gdignore so Godot skips it.
+/_docs/
+
+# Cinematic renders (scripts/tools/render_cinematic.py): PNG frames, WAV, MP4,
+# scout PNGs. The script drops a .gdignore in here so Godot skips it.
+cinematics_out/
+# Written by render_cinematic.py for the length of one render (frame size),
+# removed after. A leftover one overrides project settings in the editor too.
+override.cfg

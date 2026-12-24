@@ -10,7 +10,7 @@ extends Node2D
 # a character interleave correctly with the tile stack.
 #
 # BOTH characters in the game are built on this: Visitor and Player. The step
-# math used to be duplicated in scripts/player.gd, and the duplication was
+# math used to be duplicated in scripts/entities/player/player.gd, and the duplication was
 # already costing — the per-step world-position caching added for the crowd did
 # nothing for the player until Player was migrated onto this class. A fix to the
 # interpolation now lands once.
@@ -74,6 +74,9 @@ const SORT_OFFSET: float = -15.0
 ## Fraction of a ladder step spent on the vertical leg, over the lower cell.
 const CLIMB_VERTICAL_FRAC: float = 0.65
 
+## Seconds added to a step's remaining time (see _step_time_left).
+const STEP_TIME_EPSILON: float = 0.000001
+
 
 @export var step_duration: float = 0.45
 @export var climb_duration_multiplier: float = 2.0
@@ -110,7 +113,15 @@ var current_cell: Vector2i = Vector2i.ZERO
 var _pathfinder: Pathfinder = null
 var _sprite: Sprite2D = null
 var _shadow: Sprite2D = null
+var _base_sprite_offset_x: float = 0.0
 var _base_sprite_offset_y: float = 0.0
+## Per-frame sprite offset on top of the authored one. Zero for a sheet whose
+## frames all share one anchor (the visitor and player sheets); a trimmed,
+## root-motion sheet (MotionSheetWalker) moves every frame's art here.
+var _sprite_frame_offset: Vector2 = Vector2.ZERO
+## The last visual lift written (see _apply_visual_lift), kept so a frame change
+## between two lifts can rewrite the offset without recomputing it.
+var _lift: float = 0.0
 var _base_visual_y_offset: float = 0.0
 
 var _path: Array[Vector2i] = []
@@ -165,6 +176,7 @@ func bind(pathfinder: Pathfinder, sprite: Sprite2D, shadow: Sprite2D = null) -> 
 	_shadow = shadow
 	_sprite_frame_written = -1
 	if _sprite != null:
+		_base_sprite_offset_x = _sprite.offset.x
 		_base_sprite_offset_y = _sprite.offset.y
 	if _shadow != null:
 		_shadow_material = _shadow.material as ShaderMaterial
@@ -189,6 +201,8 @@ func bind(pathfinder: Pathfinder, sprite: Sprite2D, shadow: Sprite2D = null) -> 
 				host.add_child.call_deferred(_shadow)
 		_shadow.add_to_group(&"shadow")
 		_shadow.set_meta(&"shadow_scale", 1.0)
+		# The altitude lift is in the shader, so the engine's cull rect is not.
+		ShadowCull.cover_walker(_shadow, _base_visual_y_offset)
 
 
 ## `immediate` frees the shadow NOW instead of queueing it. The queue is right
@@ -288,6 +302,13 @@ func facing() -> int:
 	return _facing
 
 
+## Turn on the spot to FACING_* `f`, showing that facing's planted-foot frame.
+## For scripted staging (the cinematic director); walking sets facing itself.
+func face(f: int) -> void:
+	_facing = clampi(f, FACING_SW, FACING_NW)
+	_rewind_anim()
+
+
 ## The walk cycle's frame count since the walker last went idle — MONOTONIC, not
 ## wrapped to WALK_FRAMES_PER_DIR. Player counts foot contacts off this
 ## (see its _tick_footfalls): a running total means a frame hitch that skips
@@ -345,36 +366,77 @@ func _process(delta: float) -> void:
 ## simulator walks real visitors headlessly to find out what they cost the
 ## mountain. Requiring a Sprite2D would have forced a second, parallel movement
 ## model there, which is exactly the divergence this class exists to prevent.
+##
+## `delta` is a budget: a step or a pause that ends inside the tick hands what is
+## left to whatever comes next, so walking speed does not depend on the tick rate
+## (the game runs this at the frame rate, the simulator at 4 Hz). A tick longer
+## than a step takes several, and _on_step_started fires for each.
 func tick_movement(delta: float) -> void:
 	if _pathfinder == null:
 		return
 
-	if _stepping:
-		_walk_time += delta
-		_advance_anim(delta)
-		_step_t += delta / _step_duration_effective
-		if _step_t >= 1.0:
+	var left := delta
+	while true:
+		if _stepping:
+			var used := minf(left, _step_time_left())
+			left -= used
+			_walk_time += used
+			_advance_anim(used)
+			_step_t = _next_step_t(used)
+			if not _step_done():
+				if left > 0.0:
+					continue  # a held animation frame made the step longer
+				_apply_step_interp(_step_t)
+				return
 			_finish_step()
+			# Arrival waits for the next tick: it rewinds the walk cycle, and the
+			# player counts this tick's footfalls off that cycle after we return.
+			if _path.is_empty() and _pause_left <= 0.0:
+				return
+		# Checked BEFORE the path, so a pause requested mid-step lands here — at
+		# the boundary — and before arrival, so a walker that stops on its last
+		# step finishes standing there rather than reporting home early.
+		elif _pause_left > 0.0:
+			var used := minf(left, _pause_left)
+			left -= used
+			_pause_left -= used
+			_rewind_anim()
+			if _pause_left > 0.0:
+				return
+		elif not _path.is_empty():
+			_begin_next_step()
 		else:
-			_apply_step_interp(_step_t)
-		return
+			if _walk_time != 0.0:
+				# Fully idle: rewind to the planted-foot pose so the next walk
+				# starts from frame 0.
+				_walk_time = 0.0
+				_rewind_anim()
+				_on_arrived()
+			return
 
-	# Checked BEFORE the path, so a pause requested mid-step lands here — at the
-	# boundary — and before arrival, so a walker that stops on its last step
-	# finishes standing there rather than reporting home early.
-	if _pause_left > 0.0:
-		_pause_left -= delta
-		_rewind_anim()
-		return
 
-	if not _path.is_empty():
-		_begin_next_step()
-	elif _walk_time != 0.0:
-		# Fully idle: rewind to the planted-foot pose so the next walk starts
-		# from frame 0.
-		_walk_time = 0.0
-		_rewind_anim()
-		_on_arrived()
+## Seconds until the current step is over, a hair long so that spending them ends
+## it whatever the float rounding. MotionSheetWalker overrides it along with
+## _next_step_t and _step_done.
+func _step_time_left() -> float:
+	return maxf(1.0 - _step_t, 0.0) * _step_duration_effective + STEP_TIME_EPSILON
+
+
+## How far through the current step the walker is after `delta` more seconds,
+## called once per stepping frame AFTER the animation has advanced. Time-based by
+## default: the step takes `_step_duration_effective` whatever the art does,
+## which is right for a sheet that walks in place. MotionSheetWalker overrides it
+## to read the progress off the animation's baked root motion instead, so the
+## body travels exactly as far as the artist drew it travel.
+func _next_step_t(delta: float) -> float:
+	return _step_t + delta / _step_duration_effective
+
+
+## Whether the current step is over. Separate from _step_t because an animation
+## can reach the destination before its cycle ends (a hop lands, then crouches):
+## the step must end with the cycle, or the next one starts mid-cycle.
+func _step_done() -> bool:
+	return _step_t >= 1.0
 
 
 # One animation tick per 1/WALK_FPS of walking, each of which either advances
@@ -521,8 +583,9 @@ func _apply_position(cell: Vector2i, alt: float) -> void:
 # compensates the mid-step Y snap (0 at rest).
 func _apply_visual_lift(alt: float, y_visual_diff: float) -> void:
 	var lift := -alt * Pathfinder.HALF_STEP_PX - SORT_OFFSET + y_visual_diff
+	_lift = lift
 	if _sprite != null:
-		_sprite.offset.y = _base_sprite_offset_y + lift
+		_write_sprite_offset()
 	if is_instance_valid(_shadow):
 		# The shadow sorts 1px north (always behind the character); its own visual
 		# offset is pushed into the shader so its sort Y stays decoupled.
@@ -536,6 +599,13 @@ func _apply_visual_lift(alt: float, y_visual_diff: float) -> void:
 	# lantern off this, and neither has anything to do with whether a shadow
 	# exists. Skipping the hook with the shadow would freeze the camera.
 	_on_visual_lift(lift)
+
+
+# Offset = the authored one + this frame's art offset + the lift. Offset, not
+# position: a child's position would move its y-sort key with the art.
+func _write_sprite_offset() -> void:
+	_sprite.offset = Vector2(_base_sprite_offset_x + _sprite_frame_offset.x,
+			_base_sprite_offset_y + _sprite_frame_offset.y + _lift)
 
 
 # The sprite's frame is written from the movement loop every frame but only

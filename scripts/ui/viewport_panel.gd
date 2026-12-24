@@ -33,6 +33,29 @@ func _get_minimum_size() -> Vector2:
 	return out
 
 
+## The first SubViewport child, or null. A subclass's setters fire during scene load,
+## before the children exist, and @tool code that throws there takes the editor and
+## every test that instantiates the journal down with it.
+func sub_viewport() -> SubViewport:
+	for child in get_children():
+		if child is SubViewport:
+			return child as SubViewport
+	return null
+
+
+# A curve as a one-row texture, `width` texels wide, reusing `existing`. One texel
+# per page column makes the shader's sample exact, so nearest filtering costs no
+# precision (and avoids WebGL2's float-linear extension).
+static func _bake_curve(existing: CurveTexture, curve: Curve, width: int) -> CurveTexture:
+	if curve == null:
+		return null
+	var tex := existing if existing != null else CurveTexture.new()
+	tex.texture_mode = CurveTexture.TEXTURE_MODE_RED
+	tex.width = maxi(1, width)
+	tex.curve = curve
+	return tex
+
+
 func _sub_viewports() -> Array[SubViewport]:
 	var out: Array[SubViewport] = []
 	for child in get_children():

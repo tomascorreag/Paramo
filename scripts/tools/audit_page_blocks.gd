@@ -19,7 +19,7 @@ extends SceneTree
 ## Needs a rendering context (the sections read real textures) — do NOT pass
 ## --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/audit_page_blocks.gd
 ##
 ## Args:
@@ -55,15 +55,12 @@ func _initialize() -> void:
 		push_error("audit_page_blocks needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--gap" and i + 1 < argv.size():
-			_gap = int(argv[i + 1])
-			_gap_set = true
-		if argv[i] == "--species" and i + 1 < argv.size():
-			_species = argv[i + 1].split(",", false)
-		if argv[i] == "--locale" and i + 1 < argv.size():
-			_locale = argv[i + 1]
+	if ToolArgs.has("--gap"):
+		_gap = int(ToolArgs.value("--gap", ""))
+		_gap_set = true
+	if ToolArgs.has("--species"):
+		_species = ToolArgs.value("--species", "").split(",", false)
+	_locale = ToolArgs.value("--locale", _locale)
 
 
 func _process(_delta: float) -> bool:
@@ -198,7 +195,7 @@ func _audit_section(section: Control, block: int) -> int:
 		var h: int = run["height"]
 		var spans: int = JournalBlocks.spans(top, h, block)
 		var least: int = JournalBlocks.min_spans(h, block)
-		var clean: bool = spans <= least
+		var clean: bool = spans <= least + int(run.get("spare_seams", 0))
 		if not clean:
 			bad += 1
 		print("      %-18s ink %2d rows at %3d  spans %d (min %d) slack %2d  %s"

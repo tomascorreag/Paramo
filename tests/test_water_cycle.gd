@@ -1,5 +1,7 @@
 extends GutTest
 
+const RainStub := preload("res://tests/fixtures/rain_stub.gd")
+
 # Guards the water economy's generator: the rate model itself (pure static, no
 # tree needed), the run-phase gating, and the source split the end-screen
 # breakdown depends on.
@@ -12,20 +14,6 @@ extends GutTest
 const WATER: StringName = &"water"
 
 var _cycle: WaterCycle
-
-
-# Stands in for DayNightSceneController: the only thing WaterCycle asks it is
-# how hard it is raining. Joins the group the real controller registers under.
-class RainStub:
-	extends Node
-
-	var intensity: float = 0.0
-
-	func _ready() -> void:
-		add_to_group(&"day_night_controller")
-
-	func get_rain_current_intensity() -> float:
-		return intensity
 
 
 var _rain: RainStub
@@ -127,6 +115,33 @@ func test_accrues_while_active() -> void:
 	_cycle._process(1.0)
 	_cycle.flush()
 	assert_gt(ResourceLedger.get_amount(WATER), 0.0)
+
+
+# --- the rate against the clock ---------------------------------------------
+
+# The rates are per game day, so the clock is the ruler: run both and compare.
+func test_water_per_day_is_the_authored_rate_by_the_games_own_clock() -> void:
+	var time_before: float = TimeManager.time_of_day
+	var scale_before: float = TimeManager.time_scale
+	_rain.intensity = 0.5
+	for time_scale: float in [1.0, 60.0]:
+		ResourceLedger.reset()
+		TimeManager.paused = false
+		TimeManager.time_scale = time_scale
+		TimeManager.time_of_day = 0.25
+		var step: float = TimeManager.seconds_per_game_day / time_scale / 40.0
+		for _i in 10:
+			TimeManager.advance(step)
+			_cycle.tick(step)
+		_cycle.flush()
+		var days: float = TimeManager.time_of_day - 0.25
+		assert_almost_eq(days, 0.25, 0.0001, "control: a quarter of a day went by")
+		assert_almost_eq(ResourceLedger.source_total(WATER, WaterCycle.SOURCE_FOG),
+				_cycle.base_per_game_day * days, 0.001, "fog at speed %d" % time_scale)
+		assert_almost_eq(ResourceLedger.source_total(WATER, WaterCycle.SOURCE_RAIN),
+				_cycle.rain_per_game_day_at_full * 0.5 * days, 0.001, "rain at speed %d" % time_scale)
+	TimeManager.time_of_day = time_before
+	TimeManager.time_scale = scale_before
 
 
 # --- source split -----------------------------------------------------------

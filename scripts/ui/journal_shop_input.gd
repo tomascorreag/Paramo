@@ -49,10 +49,7 @@ extends Control
 ## The shop sections, in any order. Their entry_ids name what they sell.
 @export var sections: Array[JournalKnownSet] = []
 
-const UNLOCKS_GROUP: StringName = &"unlocks"
-const TOKENS: StringName = &"tokens"
-
-var _unlocks: Node = null
+var _unlocks: UnlockState = null
 ## The "left click to buy" tag, built on first use — a journal that is never
 ## hovered never makes one.
 var _tooltip: JournalTooltip = null
@@ -95,32 +92,36 @@ func _to_page(local: Vector2) -> Vector2:
 	return page_right.get_global_transform().affine_inverse() * canvas_point
 
 
-## The hover path from PageRight-local space down, mirroring handle_click's
-## arithmetic exactly so what lights up is always what a click would buy. Public
-## for the same reason: tests drive it without synthesizing mouse events.
-func handle_hover(pr_local: Vector2) -> void:
-	var hit_section: JournalKnownSet = null
-	var hit_index: int = -1
-	# Gated exactly where _try_buy is gated, and for the same reason the sections
-	# refuse to react to an unaffordable entry: during the FTUE the page is
-	# READABLE before it is a shop, and a swatch that lifts under the pointer
-	# promises a purchase the step has not unlocked yet.
-	if TutorialGate.allows(TutorialGate.Action.SHOP) and content != null \
-			and Rect2(Vector2.ZERO, page_right.size).has_point(pr_local):
+# The one answer to "what is under this point": the section and its entry index,
+# or [null, -1]. Hover, buy and read all ask it, so what lights up is always what a
+# click acts on. PageRight-local, and drivable by tests without a mouse event.
+func _entry_at(pr_local: Vector2) -> Array:
+	if content != null and Rect2(Vector2.ZERO, page_right.size).has_point(pr_local):
 		for section: JournalKnownSet in sections:
 			# A section on the spread that is NOT showing takes no pointer: the
 			# bitacora's plate sits over the same texels the shop row does.
 			if section == null or not section.is_visible_in_tree():
 				continue
-			var idx: int = section.entry_at(
-					pr_local - content.position - section.position)
-			# The FTUE may be selling one thing only; the others don't lift.
-			if idx >= 0 and not TutorialGate.allows_purchase(section.entry_id_at(idx)):
-				break
+			var idx: int = section.entry_at(pr_local - content.position - section.position)
 			if idx >= 0:
-				hit_section = section
-				hit_index = idx
-				break
+				return [section, idx]
+	return [null, -1]
+
+
+## The hover path: lifts the entry under the pointer and shows its tag.
+func handle_hover(pr_local: Vector2) -> void:
+	var hit: Array = _entry_at(pr_local)
+	var hit_section: JournalKnownSet = hit[0]
+	var hit_index: int = hit[1]
+	# Gated exactly where _try_buy is gated, and for the same reason the sections
+	# refuse to react to an unaffordable entry: during the FTUE the page is
+	# READABLE before it is a shop, and a swatch that lifts under the pointer
+	# promises a purchase the step has not unlocked yet. The FTUE may also be
+	# selling one thing only; the others don't lift.
+	if hit_section != null and not (TutorialGate.allows(TutorialGate.Action.SHOP)
+			and TutorialGate.allows_purchase(hit_section.entry_id_at(hit_index))):
+		hit_section = null
+		hit_index = -1
 	# Every section is told, not just the hit one: the pointer moving from one
 	# section to another has to un-hover the entry it left.
 	for section: JournalKnownSet in sections:
@@ -136,61 +137,30 @@ func _clear_hover() -> void:
 			section.set_hovered(-1)
 
 
-## The click path from PageRight-local space down. Public so tests can drive
-## it without synthesizing mouse events through the whole viewport stack.
+## The BUY path: a left click on an entry.
 func handle_click(pr_local: Vector2) -> bool:
-	if content == null:
-		return false
-	if not Rect2(Vector2.ZERO, page_right.size).has_point(pr_local):
-		return false
-	for section: JournalKnownSet in sections:
-		if section == null or not section.is_visible_in_tree():
-			continue
-		var local: Vector2 = pr_local - content.position - section.position
-		var idx: int = section.entry_at(local)
-		if idx >= 0:
-			return _try_buy(section, idx)
-	return false
+	var hit: Array = _entry_at(pr_local)
+	return hit[0] != null and _try_buy(hit[0], hit[1])
 
 
 ## The READ path: a right click on an entry turns the book to that species'
-## bitacora page. Same arithmetic as `handle_click`, so what the info glyph
-## sits on is what a right click opens. Not gated by the tutorial's SHOP bit —
+## bitacora page. Not gated by the tutorial's SHOP bit —
 ## reading is not buying, and during the FTUE the hover gate already keeps the
 ## glyph off the page. False for anything that is not a browsable species
 ## (a building, an unidentified plant), and then the event is not consumed.
 func handle_read(pr_local: Vector2) -> bool:
-	if content == null:
+	var journal := FieldJournal.of(self)
+	var hit: Array = _entry_at(pr_local)
+	if journal == null or hit[0] == null:
 		return false
-	if not Rect2(Vector2.ZERO, page_right.size).has_point(pr_local):
-		return false
-	var journal := _journal()
-	if journal == null:
-		return false
-	for section: JournalKnownSet in sections:
-		if section == null or not section.is_visible_in_tree():
-			continue
-		var local: Vector2 = pr_local - content.position - section.position
-		var idx: int = section.entry_at(local)
-		if idx >= 0:
-			return journal.show_species(section.entry_id_at(idx))
-	return false
+	return journal.show_species((hit[0] as JournalKnownSet).entry_id_at(hit[1]))
 
 
 ## Whether the info verb has anywhere to go for this entry.
 func _is_readable(section: JournalKnownSet, index: int) -> bool:
-	var journal := _journal()
+	var journal := FieldJournal.of(self)
 	return journal != null and index >= 0 and section != null \
 			and journal.is_readable(section.entry_id_at(index))
-
-
-# The journal this input belongs to: `owner` when authored inside
-# field_journal.tscn (it is), else whatever is in the "journal" group.
-func _journal() -> FieldJournal:
-	var j := owner as FieldJournal
-	if j == null and is_inside_tree():
-		j = get_tree().get_first_node_in_group(&"journal") as FieldJournal
-	return j
 
 
 # --- the mouse-verb tag ------------------------------------------------------
@@ -212,14 +182,14 @@ func _is_locked(section: JournalKnownSet, index: int) -> bool:
 	var id: StringName = section.entry_id_at(index)
 	if id == &"":
 		return false
-	return not bool(_unlocks.call(&"is_unlocked", id))
+	return not _unlocks.is_unlocked(id)
 
 
 func _can_afford(section: JournalKnownSet, index: int) -> bool:
 	if section == null or index < 0 or _unlocks_node() == null:
 		return false
 	var id: StringName = section.entry_id_at(index)
-	return id != &"" and bool(_unlocks.call(&"can_afford_unlock", id))
+	return id != &"" and _unlocks.can_afford_unlock(id)
 
 
 ## Whether the tag has anything at all to say: a line to read, a line to buy,
@@ -304,11 +274,11 @@ func _try_buy(section: JournalKnownSet, index: int) -> bool:
 		return false
 	if id == &"" or _unlocks_node() == null:
 		return false
-	if bool(_unlocks.call(&"is_unlocked", id)):
+	if _unlocks.is_unlocked(id):
 		return false
 	# Asked BEFORE the attempt, because try_unlock reports the same false for
 	# "too poor" and "nothing happened" and only the first deserves a recoil.
-	if not bool(_unlocks.call(&"can_afford_unlock", id)):
+	if not _unlocks.can_afford_unlock(id):
 		# Two halves of one refusal: the swatch recoils where it sits, the price
 		# reddens where IT sits — which is in the tag, not the page, since the
 		# price moved there to travel with the click glyph.
@@ -316,7 +286,7 @@ func _try_buy(section: JournalKnownSet, index: int) -> bool:
 		if _tooltip != null and is_instance_valid(_tooltip):
 			_tooltip.flash_denied()
 		return false
-	var bought: bool = bool(_unlocks.call(&"try_unlock", id))
+	var bought: bool = _unlocks.try_unlock(id)
 	# Bought or refused, the presentation may need updating (try_unlock's spend
 	# also fires resource_changed, but a refusal does not).
 	_refresh_states()
@@ -328,7 +298,7 @@ func _try_buy(section: JournalKnownSet, index: int) -> bool:
 
 
 func _on_resource_changed(id: StringName, _value: float, _delta: float) -> void:
-	if id == TOKENS:
+	if id == ResourceLedger.TOKENS:
 		_refresh_states()
 
 
@@ -346,18 +316,17 @@ func _refresh_states() -> void:
 			continue
 		for id_str: String in section.entry_ids:
 			var id := StringName(id_str)
-			var locked: bool = not bool(_unlocks.call(&"is_unlocked", id))
-			var cost: int = int(_unlocks.call(&"unlock_cost_for", id))
-			var affordable: bool = bool(_unlocks.call(&"can_afford_unlock", id))
+			var locked: bool = not _unlocks.is_unlocked(id)
+			var cost: int = _unlocks.unlock_cost_for(id)
+			var affordable: bool = _unlocks.can_afford_unlock(id)
 			section.set_entry_state(id, locked, cost, affordable)
 
 
-func _unlocks_node() -> Node:
+func _unlocks_node() -> UnlockState:
 	if _unlocks == null or not is_instance_valid(_unlocks):
-		_unlocks = get_tree().get_first_node_in_group(UNLOCKS_GROUP)
-		if _unlocks != null and _unlocks.has_signal(&"unlock_changed") \
-				and not _unlocks.is_connected(&"unlock_changed", _on_unlock_changed):
-			_unlocks.connect(&"unlock_changed", _on_unlock_changed)
+		_unlocks = get_tree().get_first_node_in_group(UnlockState.GROUP) as UnlockState
+		if _unlocks != null and not _unlocks.unlock_changed.is_connected(_on_unlock_changed):
+			_unlocks.unlock_changed.connect(_on_unlock_changed)
 	return _unlocks
 
 

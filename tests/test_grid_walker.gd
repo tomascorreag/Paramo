@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # ===========================================================================
 # GridWalker — path consumption, step timing, facing
 # ===========================================================================
@@ -31,7 +33,7 @@ class ArrivalSpy extends GridWalker:
 func before_each() -> void:
 	pf = Pathfinder.new()
 	pf._grid = TileGrid.new()
-	_inject_rect(Vector2i(0, 0), Vector2i(6, 6))
+	Grids.put_rect(pf._grid, Vector2i(0, 0), Vector2i(6, 6))
 
 	walker = ArrivalSpy.new()
 	sprite = Sprite2D.new()
@@ -44,13 +46,6 @@ func before_each() -> void:
 func after_each() -> void:
 	walker.free()
 	pf.free()
-
-
-func _inject_rect(origin: Vector2i, size: Vector2i) -> void:
-	for x in range(origin.x, origin.x + size.x):
-		for y in range(origin.y, origin.y + size.y):
-			pf._grid._test_put(Vector2i(x, y),
-					CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, 0, 0))
 
 
 ## Advance `seconds` in 60 Hz slices, the way _process would.
@@ -123,6 +118,75 @@ func test_step_into_an_unwalkable_cell_drops_the_whole_path() -> void:
 	_run(0.1)
 	assert_eq(walker.current_cell, Vector2i(5, 2))
 	assert_false(walker.is_moving(), "the rest of the path is dropped, not queued")
+
+
+# ---------------------------------------------------------------------------
+# Tick rate: walking speed must not depend on it
+# ---------------------------------------------------------------------------
+#
+# The game ticks at the frame rate and the balance simulator at 4 Hz. Time left
+# over when a step or a pause ends belongs to whatever comes next; dropped, it
+# made a walk take 23% longer at 4 Hz than at 60.
+
+const TICK_RATES: Array[float] = [60.0, 15.0, 4.0]
+
+
+## Ten steps round the 6x6 grid from (2, 2).
+func _long_path() -> Array[Vector2i]:
+	return [Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(5, 3),
+			Vector2i(4, 3), Vector2i(3, 3), Vector2i(2, 3), Vector2i(1, 3),
+			Vector2i(1, 2), Vector2i(1, 1)] as Array[Vector2i]
+
+
+## Seconds of ticks at `hz` until the walker has no path left.
+func _seconds_to_walk(hz: float) -> float:
+	var ticks: int = 0
+	while walker.is_moving() and ticks < 10000:
+		walker.tick_movement(1.0 / hz)
+		ticks += 1
+	return float(ticks) / hz
+
+
+func test_a_route_takes_its_authored_time_at_any_tick_rate() -> void:
+	walker.step_duration = 0.99  # a visitor's pace, and no multiple of any tick
+	for hz: float in TICK_RATES:
+		walker.place_at(Vector2i(2, 2))
+		walker.follow_path(_long_path())
+		# At most the tick it ends in, and never early.
+		assert_between(_seconds_to_walk(hz), 9.9 - 0.001, 9.9 + 1.0 / hz + 0.001,
+				"ten 0.99 s steps at %d Hz" % hz)
+
+
+func test_a_pause_takes_its_own_time_at_any_tick_rate() -> void:
+	walker.step_duration = 0.99
+	for hz: float in TICK_RATES:
+		walker.place_at(Vector2i(2, 2))
+		walker.follow_path(_long_path())
+		walker.pause_movement(0.33)
+		assert_between(_seconds_to_walk(hz), 10.23 - 0.001, 10.23 + 1.0 / hz + 0.001,
+				"0.33 s pause then ten steps at %d Hz" % hz)
+
+
+func test_a_tick_longer_than_a_step_still_steps_on_every_cell() -> void:
+	# Trampling and footsteps hang off _on_step_started: a cell skipped by a slow
+	# frame would be a cell nobody walked on.
+	walker.step_duration = 0.2
+	walker.follow_path(_long_path())
+	walker.tick_movement(1.1)
+	assert_eq((walker as ArrivalSpy).steps, _long_path().slice(0, 6) as Array[Vector2i],
+			"1.1 s is five 0.2 s steps and half of a sixth")
+	assert_true(walker.is_moving())
+
+
+func test_the_walk_cycle_plays_at_one_speed_at_any_tick_rate() -> void:
+	walker.step_duration = 0.99
+	for hz: float in TICK_RATES:
+		walker.place_at(Vector2i(2, 2))
+		walker.follow_path(_long_path())
+		for _i in roundi(5.0 * hz):
+			walker.tick_movement(1.0 / hz)
+		# 5 s at 8 fps, give or take the frame float rounding lands on.
+		assert_almost_eq(float(walker.anim_frame()), 40.0, 1.0, "at %d Hz" % hz)
 
 
 # ---------------------------------------------------------------------------

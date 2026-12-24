@@ -1,6 +1,6 @@
 # Visitors
 
-`...` = `"../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" --path .`
+`...` = `$G --path .` (`$G`: [README](README.md))
 
 ## Sheets and recolour
 
@@ -99,15 +99,17 @@ trample the same cell in one frame.
 
 The trap is not the base class — it is that `Visitor` is the only worked example
 of an autonomous walker, so copying it wholesale inherits parties and opening
-hours for an animal. Extract the middle layer when the **second** one exists;
-there is no fauna or threat entity in the repo and no spec for one.
+hours for an animal. Extract the middle layer when the **second** one exists.
+The first animal (`Animal`, dev-notes/fauna.md) took `GridWalker` directly via
+`MotionSheetWalker` and needed none of the middle layer: it wanders within a
+few cells of home, so it has no goal set, route noise or party.
 
 Single inheritance does block one thing: an entity wanting the
 altitude/shadow/y-sort rig **without** grid stepping (a bird, drifting smoke) has
 to take path-following too. Cheap to split — the rig is contained in
 `_apply_visual_lift`, `_write_sprite_frame`, `_set_facing`, `_advance_anim`.
 
-`GridWalker` is `scripts/player.gd`'s movement core with the player-specific parts
+`GridWalker` is `scripts/entities/player/player.gd`'s movement core with the player-specific parts
 (camera, opening pan, lantern, shadow cutoff, footsteps) left behind. **Player is
 not built on it yet, so the step math exists in both files** — a fix to the
 interpolation belongs in both until Player is migrated.
@@ -144,6 +146,8 @@ interpolation belongs in both until Player is migrated.
 
 ## Entry, goals, routing
 
+- A fence built on the entry moves it, by the same rule, to the next open cell
+  (`VisitorSpawner._move_entry`); a plant there does not.
 - There is **no trailhead concept** and the playable area is a **disc**, so the
   entry point is derived: the southernmost cell of the landmass connected to the
   player's start, tie-broken toward the bounds' x-centre. Taking it from the
@@ -239,6 +243,14 @@ interpolation belongs in both until Player is migrated.
   the player's speed **by hand**, and mirrors the *shipped* one —
   `scenes/entities/player.tscn`'s 0.6 override, **not** `player.gd`'s 0.45 default.
   Move it when the override moves.
+- **Speed does not depend on the tick rate** (fixed 2026-12-23). `tick_movement`
+  spends its delta as a budget: what is left when a step or a pause ends goes to
+  the next one. It used to be dropped, along with the whole tick that began each
+  step, so 20 steps of 0.99 s took 20.3 s at 60 Hz, 21.3 at 15 and 25.0 at the
+  balance sim's 4 Hz. Now 19.8, 19.9 and 20.0. A subclass whose steps end on
+  something other than the timer overrides `_step_time_left` with `_step_done`
+  (`MotionSheetWalker`: animation frames). Arrival still fires on the tick after
+  the last step, because it rewinds the cycle the player counts footfalls off.
 - Being slower is not enough: the walk cycle ticks at a fixed `WALK_FPS` whatever
   a step costs, so a slow walker **glides**. `GridWalker.frame_hold_chance` rolls
   per animation tick whether to repeat the current frame, which is why the cycle
@@ -293,6 +305,13 @@ code re-pathed it toward the entry mid-linger, starting the walk home early on
 any unrelated change.
 
 **Anything hanging off `graph_changed` must stay O(1) per frame, not per signal.**
+
+**A new `TileGrid` is not a new world.** The spawner used to compare grid instance
+ids and send the whole crowd home on a mismatch, but a bridge rebuilds the grid
+too, so building one emptied the mountain (8 of 8 visitors). `FireManager` had the
+same bug and put out every fire. A regeneration is announced by
+`ProceduralWorld.grid_generated`; the spawner notes it and acts on the rebuild that
+follows, because the old grid stays live while the new terrain paints.
 
 ## Balance results (paired seeds)
 

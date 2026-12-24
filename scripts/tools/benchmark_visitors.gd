@@ -32,7 +32,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless (the map paints tiles).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_visitors.gd
 ##
 ## Args:
@@ -45,8 +45,6 @@ extends SceneTree
 
 const DEFAULT_SCENE := "res://scenes/maps/level1.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 
 ## Mirrors the bound in Visitor. Kept as a literal so the old and new
 ## implementations here stay independent of an edit to that constant.
@@ -62,8 +60,7 @@ var _spawner: Node = null
 var _pathfinder: Pathfinder = null
 var _frames: int = 0
 var _walk_until: int = -1
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 
 
 func _initialize() -> void:
@@ -71,15 +68,10 @@ func _initialize() -> void:
 
 
 func _parse_args() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--scene": _scene_path = argv[i + 1]; i += 1
-			"--count": _count = int(argv[i + 1]); i += 1
-			"--frames": _walk_frames = int(argv[i + 1]); i += 1
-			"--rounds": _rounds = int(argv[i + 1]); i += 1
-		i += 1
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_count = ToolArgs.value("--count", _count)
+	_walk_frames = ToolArgs.value("--frames", _walk_frames)
+	_rounds = ToolArgs.value("--rounds", _rounds)
 
 
 func _process(_delta: float) -> bool:
@@ -95,7 +87,8 @@ func _process(_delta: float) -> bool:
 		# The map generates and PAINTS across many frames, rebuilding the
 		# pathfinder graph as it goes; measuring before it settles measures the
 		# generator.
-		if not _grid_settled():
+		_pathfinder = ToolStage.pathfinder(self)
+		if not _watch.settled(_pathfinder):
 			if _frames > 3000:
 				push_error("benchmark_visitors: the grid never settled.")
 				quit(1)
@@ -109,7 +102,7 @@ func _process(_delta: float) -> bool:
 	if _frames < _walk_until:
 		return false
 
-	var crowd := _live_visitors()
+	var crowd := ToolStage.live_visitors(_map)
 	print("\n=== benchmark_visitors: %s ===" % _scene_path)
 	if crowd.is_empty():
 		push_error("benchmark_visitors: nobody spawned; nothing to measure.")
@@ -201,7 +194,7 @@ func _phase_routing_strategies() -> void:
 			% [descent_us, descent_ok, pairs.size()])
 
 	# What a party actually costs to route, which is the number that decides it.
-	var waypoints: int = _spawner.get(&"wander_waypoints_max") + 1
+	var waypoints: int = _spawner.get_indexed(^"profile:wander_waypoints_max") + 1
 	print("  a party of M, %d legs each:" % waypoints)
 	for m in [1, 3, 5]:
 		var now: float = float(m * waypoints) * astar_us
@@ -279,7 +272,7 @@ const _DIRS: Array[Vector2i] = [
 
 ## How many legs a party's route is cut into (waypoints + the final hop).
 func crowd_legs() -> int:
-	return maxi(int(_spawner.get(&"wander_waypoints_max")), 0) + 1
+	return maxi(int(_spawner.get_indexed(^"profile:wander_waypoints_max")), 0) + 1
 
 
 ## Cells between consecutive waypoints on a real route: the entry-to-goal span
@@ -288,7 +281,7 @@ func crowd_legs() -> int:
 func _real_leg_cells(legs: int) -> int:
 	var entry: Vector2i = _spawner.call(&"entry_cell")
 	var spans: Array[float] = []
-	for v in _live_visitors():
+	for v in ToolStage.live_visitors(_map):
 		spans.append(sqrt(float(Visitor.dist2(v.get(&"goal_cell"), entry))))
 	if spans.is_empty():
 		return maxi(int(_spawner.get(&"min_goal_distance")), 1)
@@ -464,21 +457,6 @@ func _reach() -> Dictionary:
 	return _pathfinder.compute_reachable_set(_spawner.call(&"entry_cell"))
 
 
-func _grid_settled() -> bool:
-	_pathfinder = root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
-	if _pathfinder == null:
-		return false
-	var grid: Object = _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES
-
-
 ## Same gates preview_visitor_palettes.gd forces, and for the same reason: a
 ## paused clock or a planning phase is real gameplay behaviour that would leave
 ## this tool measuring an empty map. Reached through the tree rather than by
@@ -501,13 +479,3 @@ func _start_crowd() -> bool:
 	_spawner.set(&"max_concurrent", maxi(int(_spawner.get(&"max_concurrent")), _count))
 	_spawner.call(&"request_visitors", _count)
 	return true
-
-
-## Visitors are deliberately NOT in a group (ObjectPainter's regenerate sweep
-## frees group members under World), so they are found by type.
-func _live_visitors() -> Array:
-	var out: Array = []
-	for n in _map.find_children("*", "Node2D", true, false):
-		if n is Visitor:
-			out.append(n)
-	return out

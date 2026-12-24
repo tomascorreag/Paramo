@@ -158,7 +158,7 @@ Existing `Pathfinder.altitude_center(cell)` already returns half-steps; same uni
 
 ### Laguna
 
-`LagunaState` flood-fills the connected water body once at `_ready`: BFS from the highest-altitude WATER cell with `water_flow == ZERO and river_width == 0`, restricted to same-predicate neighbors. Identifies the laguna without requiring a tagged tile (procgen doesn't currently emit one). Trade-off accepted: if a future map has two equal-altitude lakes, this picks one — revisit with a tag when it bites.
+`LagunaState` flood-fills the connected water body once at `_ready`: BFS from the highest-altitude WATER cell with `water_flow == ZERO`, restricted to same-predicate neighbors. Identifies the laguna without requiring a tagged tile (procgen doesn't currently emit one). Trade-off accepted: if a future map has two equal-altitude lakes, this picks one — revisit with a tag when it bites.
 
 On `season_ended`: count mature frailejones via `pathfinder.grid().occupants_of_kind(&"frailejon")` (already O(N), not O(W*H)). If `< profile.min_mature_frailejones_for_no_drain`, drain `purity` by `profile.laguna_drain_per_season`. Emit `laguna_purity_changed`. If `<= 0`, `SeasonManager.end_run(&"laguna_dead")`.
 
@@ -205,15 +205,15 @@ Each milestone is runnable and verifiable on its own. Ordered to surface integra
 **Existing — to read/modify:**
 - `scripts/tools/frailejon.gd` — add SEASONAL mode, season_ended handler, climate check, wilt state
 - `scripts/systems/actions/action_plant_frailejon.gd` — water gate + spend + planted emission
-- `scripts/systems/object_painter.gd` — set STOCHASTIC mode on procgen scatter
+- `scripts/systems/world/object_painter.gd` — set STOCHASTIC mode on procgen scatter
 - `scripts/data/plant_object_data.gd` — add new fields
-- `scripts/systems/tile_grid.gd` — `occupants_of_kind` query (verify exists; if not, add)
-- `scripts/systems/pathfinder.gd` — `altitude_center(cell)` (verify exists; same units as ClimateState)
+- `scripts/systems/world/tile_grid.gd` — `occupants_of_kind` query (verify exists; if not, add)
+- `scripts/systems/world/pathfinder.gd` — `altitude_center(cell)` (verify exists; same units as ClimateState)
 - `scenes/templates/gameplay_base.tscn` — add new layers and system nodes
 - `resources/objects/frailejon.tres` — set new field values
 
 **New — to create:**
-- Autoloads (registered in Project Settings): `scripts/systems/season_manager.gd`, `resource_ledger.gd`, `run_recorder.gd`, `ecosystem_events.gd`, `threat_events.gd`
+- Autoloads (registered in Project Settings): `scripts/systems/run/season_manager.gd`, `resource_ledger.gd`, `run_recorder.gd`, `ecosystem_events.gd`, `threat_events.gd`
 - Resources: `scripts/data/season_profile.gd`, `climate_state.gd`; `.tres` files in `resources/seasons/dry.tres`, `wet.tres`, `resources/climate/default.tres`
 - Scenes: `scenes/entities/fire.tscn` (+ `scripts/entities/fire.gd`), `scenes/systems/fire_spawner.tscn` (+ script), `scenes/ui/hud.tscn`, `planning_phase_screen.tscn`, `end_screen.tscn`
 - Map: add `Marker2D` named `ResearchStation` to `scenes/maps/level1.tscn` and any new inherited maps

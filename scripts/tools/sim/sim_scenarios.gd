@@ -13,6 +13,18 @@ extends RefCounted
 ## Add a scenario per balance question: "what if regrowth were faster",
 ## "what if the climate ramp were steep", etc. Sweeps compare scenarios'
 ## summary blocks side by side.
+##
+## Any scenario runs on either MAP ("map" key, balance_sim's --map). It is a
+## separate axis because every scenario is worth asking on both, and a scenario
+## can only be named one thing.
+
+## The mountain the game ships (ShippingMap). The default.
+const MAP_LEVEL1 := "level1"
+## TerrainGenerationParams' defaults with the ecosystem drawn from the seed: what
+## every sim run used until 2026-12-22, kept to reproduce those numbers and to
+## stress fire. Lower ground, so far more of it: 2182 ignitions a run against 49.
+const MAP_LEGACY := "legacy"
+const MAPS: Array[String] = [MAP_LEVEL1, MAP_LEGACY]
 
 const SCENARIOS: Dictionary = {
 	"defaults": {},
@@ -50,6 +62,14 @@ const SCENARIOS: Dictionary = {
 	"no_colonise": {
 		"balance": {"RegrowthManager": {"dirt_colonise_factor": 0.0}},
 	},
+	# No fire and no player: weather, tourism and trampling alone. The grass
+	# trajectory here is the crowd's wear against regrowth with nothing else
+	# moving it, which is what design/paramo_sim.xmile calibrates its
+	# steps-per-visitor constant against.
+	"no_fire": {
+		"bot": {"enabled": false},
+		"balance": {"FireManager": {"profile:first_ignition_day": 999}},
+	},
 	# The crowd wears the ground but the player does not — isolates the bot's
 	# own tracks, which are concentrated (it walks to fires, repeatedly, from
 	# wherever it happens to be) rather than spread like tourist routes.
@@ -69,7 +89,7 @@ const SCENARIOS: Dictionary = {
 	# delta against "defaults" is the number to weigh it against. It also removes
 	# the waypoint stops, hence every regroup barrier.
 	"no_wander": {
-		"balance": {"VisitorSpawner": {"wander_chance": 0.0}},
+		"balance": {"VisitorSpawner": {"profile:wander_chance": 0.0}},
 	},
 	# Parties still detour, but members no longer wait for each other at the
 	# waypoints. Isolates the regrouping barrier from the noise it rides on.
@@ -87,6 +107,19 @@ const SCENARIOS: Dictionary = {
 		},
 	},
 }
+
+
+static func terrain(map: String, run_seed: int) -> TerrainGenerationParams:
+	if map != MAP_LEGACY:
+		return ShippingMap.params(run_seed)
+	var params := TerrainGenerationParams.new()
+	params.seed = run_seed
+	return params
+
+
+## Null means "draw it from the seed".
+static func ecosystem(map: String) -> EcosystemProfile:
+	return null if map == MAP_LEGACY else ShippingMap.ecosystem()
 
 
 static func get_scenario(scenario_name: String) -> Dictionary:

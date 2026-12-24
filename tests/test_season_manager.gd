@@ -7,9 +7,13 @@ extends GutTest
 
 const SEASONS: int = 3
 const DAYS: int = 2
+const SeasonSnapshot = preload("res://tests/fixtures/season_snapshot.gd")
+
+var _season: SeasonSnapshot
 
 
 func before_each() -> void:
+	_season = SeasonSnapshot.new()
 	SeasonManager.phase = SeasonManager.Phase.IDLE
 	# Force a known 2-season cycle: days_per_season is derived as
 	# days_per_year / cycle.size(), and the year boundary lands every cycle.size()
@@ -25,9 +29,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	# Leave the singleton stopped so a stray real-clock day can't fire handlers.
-	SeasonManager.phase = SeasonManager.Phase.IDLE
-	TimeManager.paused = true
+	_season.restore()
 
 
 func _start() -> void:

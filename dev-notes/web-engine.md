@@ -2,9 +2,12 @@
 
 The "Web" and "Web Profile" presets do not use Godot's stock web template. They
 point `custom_template/release` at `res://engine/templates/web_nothreads_release.zip`,
-a Godot 4.6.1-stable build with every subsystem the game never reaches compiled
+a Godot build with every subsystem the game never reaches compiled
 out. The zip is committed; `engine/.gdignore` keeps the editor from scanning it and
 `engine/*` is in both presets' `exclude_filter`.
+
+The committed zip is a Godot 4.8 build (2026-12-22). It has to match the editor:
+`deploy.yml` stops if the version inside the wasm is not the editor's.
 
 ## Why
 
@@ -45,9 +48,9 @@ modules kept below.
   call only fails on web, as a script parse error at load. The first build hit
   `Image.create()` in four shipped scripts (now `Image.create_empty()`).
   `engine/find_deprecated_uses.py <godot src> .` lists every shipped use of the
-  188 deprecated bindings; run it after a Godot upgrade.
+  283 deprecated bindings; run it after a Godot upgrade.
 - `modules_enabled_by_default=no`, then back on: `gdscript`, `text_server_fb`,
-  `noise` (`FastNoiseLite`), `webp` (every Lossless texture is stored as lossless
+  `tilemap` (`TileMapLayer`, `TileSet`), `noise` (`FastNoiseLite`), `webp` (every Lossless texture is stored as lossless
   WebP, plus the lossy bitácora photographs). Gone: FreeType, the advanced text
   server (ICU/HarfBuzz), svg, every image decoder except png/webp,
   ogg/vorbis/mp3/theora (all audio is QOA-compressed WAV, which is core), regex
@@ -66,10 +69,32 @@ controls are the `CheckButton`s in the debug overlay, which lose their toggle gl
 on web. Without FreeType, outlines on text cannot be drawn: `profile_web.gd`'s
 overlay loses its outline.
 
+## Photographs
+
+Each one is a download. Trap pictures ship 384 wide and polaroid ones 192x192, as lossy WebP at
+quality 0.6; `test_the_photographs_ship_small` fails on a larger one. MEASURED, all 24, against
+the full-size bakes at 0.75: 498 to 246 KB (a trap picture 42 to 21 KB with its mipmaps, a plant's
+12 to 6), and the web pck 1549 to 1296 KB gzipped, 2950 to 2698 KB raw.
+
+| trap picture | KB for 7, no mipmaps | SSIM against the uncompressed 462, at 1024 px |
+|---|---|---|
+| 462, 0.75, method 2 (before) | 194 | 0.96 |
+| 462, 0.6 | 148 | 0.95 |
+| 416, 0.6 | 111 | 0.92 |
+| **384, 0.6** | 97 | 0.90 |
+| 352, 0.5 | 73 | 0.87, foliage smears on the monitor |
+
+- `webp_compression/compression_method=6` (default 2) in `project.godot`: the slowest search for
+  the same quality, 7% off a photograph, costs only import time. It applies to what is imported
+  after the change, so a local cache keeps its old files; CI imports from nothing.
+- The mipmaps are about 30% of a trap picture. They stay: the cards show it at a fraction
+  of its size (what they look like without was not tried). Making them at load instead is the next lever.
+
 ## Fonts: bitmap bakes
 
 `assets/fonts/bitmap/tiny5_8.res` and `fantastic_boogaloo_16.res` are what the theme
-and the journal use. `scripts/tools/bake_bitmap_fonts.gd` writes them from the TTFs:
+and the journal use; `workbench_16.res` sets the bitácora's species names, and
+`tiny5_8_tight.tres` is a `FontVariation` over the Tiny5 bake (-1 row of spacing). `scripts/tools/bake_bitmap_fonts.gd` writes them from the TTFs:
 every glyph the face has, rasterised once at the face's em, fixed-size with
 integer-only scaling. Fixed-size fonts skip the display's oversampling, so the text
 server never asks for a size that was not baked. The TTFs stay in the repo as the
@@ -102,19 +127,33 @@ subsystem the web build fails at load with "Cannot get class" or a script parse
 error, while desktop runs fine.
 
 ```bash
-# toolchain, once: emscripten pinned to Godot 4.6's CI (.github/workflows/web_builds.yml)
-git clone --depth 1 --branch 4.6.1-stable https://github.com/godotengine/godot.git ../godot-4.6.1-src
+# toolchain, once: emscripten pinned to Godot 4.8's CI (.github/workflows/web_builds.yml)
+git clone --depth 1 --branch 4.8-stable https://github.com/godotengine/godot.git ../godot-4.8-src
 git clone --depth 1 https://github.com/emscripten-core/emsdk.git ../emsdk
-../emsdk/emsdk install 4.0.11 && ../emsdk/emsdk activate 4.0.11   # needs Python >= 3.10
+../emsdk/emsdk install 6.0.12 && ../emsdk/emsdk activate 6.0.12   # needs Python >= 3.10
 source ../emsdk/emsdk_env.sh && pip install scons
 
-engine/build_web_template.sh ../godot-4.6.1-src    # ~4 min on an M1, writes engine/templates/
-python3 engine/find_deprecated_uses.py ../godot-4.6.1-src .
+engine/build_web_template.sh ../godot-4.8-src    # ~3 min on 24 threads, writes engine/templates/
+python3 engine/find_deprecated_uses.py ../godot-4.8-src .
 ```
 
 The web platform's `get_flags()` overrides `target` and `optimize` from a profile
-file, so the script passes `platform`/`target` on the command line. Builds are on
-macOS with emscripten 4.0.11 from 4.6.1-stable `14d19694e`.
+file, so the script passes `platform`/`target` on the command line. The committed
+build was made on Windows (Git Bash) with emscripten 6.0.12 from 4.8-stable
+`6b1d9928d`, with SCons from uv:
+`uv run --no-project --with scons bash engine/build_web_template.sh ../godot-4.8-src`.
+
+**A Godot upgrade can move a core class into a module, and this profile turns every
+module off.** `TileMapLayer` and `TileSet` were core in 4.6 and are the `tilemap` module
+in 4.8. The first 4.8 build compiled and exported without a warning, and the game never
+started. On an upgrade, compare the `modules/` folders of the two versions.
+
+MEASURED 2026-12-22, 4.6.1 build to 4.8 build, `gzip -6`: wasm 4.40 to 4.28 MB (19.2 to
+15.1 MB unpacked). In Chrome the shipped preset starts a run with no errors, and walking,
+the journal's run spread and the pause menu work. The upgrade path below was rerun with
+the 4.6.1 build as the installed one: it is served whole until its worker is replaced,
+then 4.8 starts, with no failed load. The profiler gives the same shares as before
+(ground layers 41% of the frame, their y-sort 15%). The bitácora was not opened.
 
 Verify a rebuild in a browser, not just by exporting: the export succeeds with a
 missing class. Serve the export, open the console, and expect no
@@ -129,8 +168,36 @@ missing class. Serve the export, open the console, and expect no
   `tests/test_export_exclusions.gd` fails if shipped code reaches an excluded file
   through the resource graph from `main.tscn`, a path string, or a tool class_name.
 - The music engine (255 KB) is no longer in the HTML head; `paramo-music.js` loads
-  it on the first interaction, when the music starts anyway. The drum samples are
-  lossless FLAC (`docs/music/samples/README.md`).
+  it, see "Music" below. The drum samples are lossless FLAC
+  (`docs/music/samples/README.md`).
+
+## Music: downloaded after the game, run on the first click
+
+Browsers allow no sound before a click or a key, but downloading needs neither.
+`title_intro.gd` calls `ParamoMusic.preload()` in its `_ready`: a script running means the
+game is downloaded, and the map takes about 3 s more. The page then fetches the song, the
+engine, the soundfonts and the drums into the browser's cache, one at a time at low priority,
+and runs nothing. A click during the loading bar waits for that call.
+
+MEASURED 2026-12-24 (local export at Pages' caching, headless Chrome, whole connection
+throttled, click 1.5 s after the language screen; "all layers" is the arrangement sped up so
+that every layer enters):
+
+| | before | after |
+|---|---|---|
+| click to first note, 1.6 Mbit/s | 2.08 s | 0.12 s |
+| click to first note, 12 Mbit/s | 0.63 s | 0.10 s |
+| notes dropped while a sound loaded, all layers | 3 | 0 |
+| game files complete, 1.6 Mbit/s | 30.3 s | 29.5 s |
+
+A first visit is 5.73 MB, then 1.10 MB of music. Before, the same 1.10 MB came as the layers
+entered, over about 3 minutes; now a visitor who leaves early has paid for it too.
+
+What to fetch is the `// files:` line `sync_music.gd` writes into the published song, read off
+its `sound("...").n(k)` calls and the engine's own soundfont table; it fails on a sound it
+cannot place. The run above asked for the same 13 files with and without the list. Rejected:
+running the engine early (840 KB of script while the map generates, for an audio context that
+may not sound).
 
 ## Returning players: one build, never two
 
@@ -149,7 +216,11 @@ Two fixes, both needed:
 - **`scripts/tools/patch_service_worker.gd`**, run by CI on every deploy. Install
   caches every file (`addAll` is all-or-nothing, so a worker version holds one
   complete build), the completeness check runs for every request, only OK
-  responses are cached, and the offline page only answers navigations. Every
+  responses are cached, and the offline page only answers navigations. That install
+  asks with `cache: 'no-cache'`: without it, a player who came back within Pages'
+  `max-age=600` of a deploy had the old files copied from the HTTP cache into the
+  new version's cache and kept them until the deploy after. REPRODUCED and fixed
+  2026-12-24 against a server that sends the same header. Every
   replacement must match exactly once or the deploy fails, so a Godot upgrade that
   changes the generated file cannot ship an unpatched worker. Local exports to
   `docs/` are not patched.
@@ -164,10 +235,15 @@ MEASURED with a logging server that sends Pages' `max-age=600`:
 
 | case | result |
 |---|---|
-| first visit, patched worker | each file downloaded once; install reuses the page's HTTP-cached copies |
+| first visit, patched worker | each file downloaded once; install revalidates the page's copies (measured before `no-cache`, when it reused them unasked) |
 | second visit, HTTP cache cleared | js / wasm / pck all from the worker cache, 0 bytes from the server |
 | old stock worker, deploy, revisit | one failed start, guard reload, game starts; extra cost one `index.js` (≈72 KB gzip) and two 304s |
 | patched worker, deploy of a different engine, revisit | old build served whole and starts, new build downloaded once in the background; next visit runs the new build from cache |
+
+**A lost graphics context** (driver reset, a sleeping laptop, too many tabs) cannot be
+recovered: the engine shows an English alert and leaves a blank canvas. A listener in
+both presets' `head_include` takes the event first and covers the page with a button,
+in both languages, that reloads it. The run is lost either way.
 
 Rejected: `skipWaiting()` in the new worker. It would take over mid-load, after the
 page has its `index.js` and before the wasm arrives, which is this bug again.

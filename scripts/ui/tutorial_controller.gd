@@ -21,10 +21,8 @@ extends CanvasLayer
 ## player follows the screen-edge aura to, then the douse. See the "the fire
 ## arc" constant block, and dev-notes/ftue.md.
 ##
-## Built in code (the layout is data-driven off `_STEPS`, so it belongs in the
-## code-built UI family alongside radial_menu.gd, not in a .tscn): a panel at
-## bottom-center holding one wrapped line of copy, with a HOLD-TO-SKIP button
-## in its own row below it, clear of the panel. Never pauses the game — the world
+## This is the script: the steps, what completes each, and what each allows. The
+## panel is TutorialStrip and the fire is TutorialFire. Never pauses the game — the world
 ## keeps running underneath, which is the whole point of an FTUE that is supposed
 ## to feel smooth. It does gate the game's verbs (see TutorialGate): a verb the
 ## strip has not introduced yet does nothing, so the player cannot get ahead of
@@ -35,7 +33,7 @@ extends CanvasLayer
 ## cell); it was removed as noise — the lines are short enough to be unambiguous,
 ## and a rectangle chasing the cursor competes with the world it is pointing into.
 ## What stayed is a MOUSE glyph leading the two steps that ask for a click, left
-## or right button cut out of it (`_CLICK_ICONS`): left/right is the one thing in
+## or right button cut out of it (TutorialStrip): left/right is the one thing in
 ## this FTUE that a player can get wrong while having read the line correctly,
 ## and it is the part a glyph carries better than a word in a second language.
 ##
@@ -60,41 +58,6 @@ extends CanvasLayer
 
 const GROUP: StringName = &"tutorial"
 
-const _FRAME_STYLEBOX: StyleBox = preload("res://resources/ui/styleboxes/frame_border.tres")
-
-## Which mouse button a step's line asks for, by the step's `click` tag. The two
-## glyphs are the same 16px mouse with a different button cut out of it, so left
-## and right are told apart by SHAPE and not by a label — which is the point: the
-## copy already says "click" or "right click" in words, in a language the player
-## may be reading at speed, and the glyph is the part that survives skimming.
-const _CLICK_ICONS: Dictionary = {
-	&"left": preload("res://assets/sprites/UX/icons/click.tres"),
-	&"right": preload("res://assets/sprites/UX/icons/rightclick.tres"),
-}
-
-## Air between the glyph and the copy it belongs to.
-const _CLICK_GAP: int = 5
-
-## Strip geometry, in logical pixels (the viewport is window/N — see
-## DisplayManager — so 200 is a fixed fraction of nothing; it is simply a
-## readable measure at 8px Tiny5). Height comes from the content, not from here:
-## Spanish runs ~25% longer and the copy wraps, so a pinned height would clip it.
-const _STRIP_WIDTH: float = 200.0
-const _STRIP_MARGIN_BOTTOM: float = 8.0
-## Clear air between the strip and the skip button under it.
-const _SKIP_GAP: float = 5.0
-## Clear air between the strip and the page it docks beside while the book is
-## open. Centred, the strip covered the shop row: at 360x202 (1440x810 windowed)
-## the flora row ends at y 176 and the strip starts at 141, and the 26 px below
-## the row cannot hold the strip and the skip button — so down was measured out,
-## and sideways is the free axis. Which side follows the SPREAD: on the bitácora
-## the strip clears the LEFT page (the species the player is reading), on the
-## resources spread the RIGHT page (the shop).
-const _DOCK_GAP: float = 2.0
-## How fast the strip slides to a new dock, as an exponential rate per second.
-## ~0.6 s to arrive: slow enough to read as the panel stepping aside.
-const _DOCK_SPEED: float = 5.0
-
 ## Clear air between a caption (a plant being named) and the top of the strip.
 const _CAPTION_GAP: float = 3.0
 
@@ -104,7 +67,6 @@ const _CAPTION_GAP: float = 3.0
 const _PULSE_MAX: float = 0.35
 const _PULSE_PERIOD: float = 2.2
 
-const _FADE: float = 0.25
 ## Beat between "you did it" and the next line appearing. Long enough to read as
 ## a response to the action rather than as a jump cut.
 const _ADVANCE_DELAY: float = 0.45
@@ -129,14 +91,6 @@ const _DWELL_FLOOR: float = 2.4
 const _DWELL_PER_CHAR: float = 0.05
 const _DWELL_CEILING: float = 8.0
 
-## How long the skip button has to be held down. Long enough that a stray click
-## on a button parked in the middle of the screen cannot end the FTUE, short
-## enough that a player who means it doesn't wonder whether it's broken.
-const _SKIP_HOLD: float = 1.1
-## Release drains the bar this many times faster than holding fills it: fast
-## enough to read as "let go and it's off", slow enough to be seen happening.
-const _SKIP_DECAY: float = 4.0
-
 # --- The fire arc -----------------------------------------------------------
 #
 # After the build step the FTUE goes quiet, the player walks the mountain for a
@@ -150,42 +104,6 @@ const _SKIP_DECAY: float = 4.0
 ## player has to have LOOKED AWAY from the bottom of the screen for the aura to
 ## be the thing that gets their attention back.
 const _ROAM_SECONDS: float = 12.0
-
-## Fuel the scripted fire is given, against FireDynamics' default of 1.0 (~10 s
-## of burn). The player has to notice the glow, read the line, cross most of a
-## screen and right-click — 10 s is not that, and a fire that burns out on the
-## way teaches nothing. 30 is ~4 minutes at full intensity: not a timer the
-## player can feel, which is the point.
-const _FIRE_FUEL: float = 30.0
-
-## Where the fire may be lit, as a signed distance BEYOND the edge of the screen
-## in screen-heights (the same metric FireAuraOverlay shapes its glow with, so
-## these are directly comparable to its EDGE_HOLD/REACH). _MIN is the floor for
-## "genuinely off screen"; _MAX keeps it inside the aura (REACH 0.9, past which a
-## fire contributes nothing and the player has no indicator to follow). Inside
-## the band the pick is by WALK, not by screen distance — see _rank_fire_cells.
-const _FIRE_MIN_OFFSCREEN: float = 0.10
-const _FIRE_MAX_OFFSCREEN: float = 0.60
-
-## The longest walk the fire may be, in path cost (1 per flat step). The search
-## never expands past it, so nothing across the map is even considered.
-const _FIRE_MAX_WALK: float = 30.0
-## A candidate's walk may be at most this many times its straight-line
-## (Chebyshev) distance. This is the river rule: a cell ten steps away across
-## water, reachable only by a bridge thirty steps upstream, is off screen and
-## reachable and still the wrong fire — it is a detour, not a walk.
-const _FIRE_MAX_DETOUR: float = 2.0
-
-## However the camera is framed, never light a fire within this many cells of
-## the player. The screen metric above is the real test; this is the guard
-## against a camera state that makes a neighbouring cell read as off-screen.
-const _FIRE_MIN_CELLS: int = 4
-
-## How far INSIDE the frame the fire has to come before the follow step counts
-## as done. Not zero: a fire whose flame is half off the edge has been found in
-## the sense that matters, and holding the line until it is dead centre asks the
-## player to keep walking past the thing they were sent to.
-const _FIRE_ONSCREEN_INSET: float = 0.12
 
 # Ordered. `key` is a TRANSLATION KEY — it is assigned to Label.text verbatim so
 # the line re-translates itself if the locale changes mid-step (see CLAUDE.md:
@@ -246,7 +164,7 @@ const _STEPS: Array[Dictionary] = [
 	# again, Esc, a click on the scrim) are all invisible. Its own step.
 	{"id": &"close_journal", "key": "TUTORIAL_CLOSE_JOURNAL"},
 	# `key` is the fallback; the real line is picked per bought type by
-	# _step_key (see _BUILD_KEYS).
+	# _step_key (see build_key_for).
 	{
 		"id": &"build", "key": "TUTORIAL_BUILD",
 		"grants": TutorialGate.Action.BUILD, "click": &"right",
@@ -298,31 +216,6 @@ const _STEPS: Array[Dictionary] = [
 	{"id": &"closing", "key": "NARRATIVE_CLOSING", "narrative": true},
 ]
 
-## Build-step copy per unlocked type. A ladder and a fence are told apart by
-## nothing the player has seen yet, and "right click a tile" teaches neither —
-## so the line names what the thing is FOR and where it goes. Types absent here
-## fall back to the step's own generic `key`.
-const _BUILD_KEYS: Dictionary = {
-	&"ladder": "TUTORIAL_BUILD_LADDER",
-	&"bridge": "TUTORIAL_BUILD_BRIDGE",
-	&"fence": "TUTORIAL_BUILD_FENCE",
-	&"frailejon": "TUTORIAL_BUILD_FRAILEJON",
-	&"espeletia_barclayana": "TUTORIAL_BUILD_ESPELETIA_BARCLAYANA",
-	&"espeletia_hartwegiana": "TUTORIAL_BUILD_ESPELETIA_HARTWEGIANA",
-	&"hypericum": "TUTORIAL_BUILD_HYPERICUM",
-	&"arcytophyllum": "TUTORIAL_BUILD_ARCYTOPHYLLUM",
-}
-
-## Second-click copy per type, on the same fallback rule as _BUILD_KEYS. Each
-## says what the x marks MEAN for that structure, which is the part the marks
-## themselves can't: the ladder's are landings on top of the ledge, the bridge's
-## are the far bank, the fence's are the end of the run.
-const _ENDPOINT_KEYS: Dictionary = {
-	&"ladder": "TUTORIAL_ENDPOINT_LADDER",
-	&"bridge": "TUTORIAL_ENDPOINT_BRIDGE",
-	&"fence": "TUTORIAL_ENDPOINT_FENCE",
-}
-
 ## Turn the whole FTUE off for a build (or a test scene) without deleting the node.
 @export var enabled: bool = true
 
@@ -336,39 +229,32 @@ var _advancing: bool = false
 var _step_elapsed: float = 0.0
 ## How many times the current step's completion has fired, against its "repeat".
 var _step_progress: int = 0
+## Reading time of the narrative line that is up, in _step_elapsed's seconds.
+var _dwell: float = 0.0
+## The gate was shut ahead of the first line; see _process.
+var _gate_shut: bool = false
 ## Completed, but held back by _MIN_ON_SCREEN. The step's signal is already
 ## disconnected at this point; only the hand-off is waiting.
 var _completion_pending: bool = false
 
-## The full-screen margin container the column hangs in; its right margin is
-## what docks the strip beside an open book.
-var _anchor: MarginContainer
-var _strip: Control
-var _label: Label
-## The mouse glyph leading the copy, shown only on steps that ask for a click.
-var _click_glyph: TextureRect
-var _skip_button: Button
-## The sweep that fills the skip button while it is held.
-var _skip_fill: NinePatchRect
-var _skip_held: bool = false
-var _skip_hold: float = 0.0
+var _strip: TutorialStrip
 
 ## What the shop step bought, so the build step can name it. Empty until then.
 var _bought_type: StringName = &""
 
-## The cell the scripted fire was lit on, or NO_CELL for "there isn't one" —
+## The scripted fire. Its cell is NO_CELL for "there isn't one" —
 ## which is both the state before the roam step ends AND the state after a
 ## failed search, and is what makes the two fire steps skip themselves.
-var _fire_cell: Vector2i = Pathfinder.NO_CELL
+var _fire := TutorialFire.new()
 
 # Scene peers, resolved by group once the run is live.
-var _click_to_move: Node
-var _codex: Node
-var _journal: Node
-var _unlocks: Node
-var _traversal: Node
-var _pathfinder: Node
-var _player: Node
+var _click_to_move: ClickToMoveController
+var _codex: SpeciesCodex
+var _journal: FieldJournal
+var _unlocks: UnlockState
+var _traversal: TraversalPlacementController
+var _pathfinder: Pathfinder
+var _player: Player
 
 
 func _ready() -> void:
@@ -378,9 +264,9 @@ func _ready() -> void:
 	if not enabled:
 		set_process(false)
 		return
-	_build_ui()
-	_strip.modulate.a = 0.0
-	_skip_button.modulate.a = 0.0
+	_strip = TutorialStrip.new()
+	_strip.skip_held_out.connect(skip)
+	add_child(_strip)
 	visible = false
 
 
@@ -395,69 +281,45 @@ func _process(delta: float) -> void:
 	if _finished:
 		return
 	if not _running:
+		if SeasonManager.phase != SeasonManager.Phase.ACTIVE:
+			return
+		# From the start of the run, not from the first line: the seconds between
+		# were enough to buy the shop step's plant before it could see the purchase,
+		# and it then waited for it for good.
+		if not _gate_shut:
+			_gate_shut = true
+			TutorialGate.restrict_to(0)
+			TutorialGate.restrict_purchases([] as Array[StringName])
 		if get_tree().get_nodes_in_group(&"title_intro").is_empty() \
-				and not _opening_pan_active() \
-				and SeasonManager.phase == SeasonManager.Phase.ACTIVE:
+				and not _opening_pan_active():
 			_begin()
 		return
-	if not _advancing:
+	# Under the pause menu no line is being read.
+	if not _advancing and not PauseMenu.is_blocking():
 		_step_elapsed += delta
 		if _completion_pending and _step_elapsed >= _MIN_ON_SCREEN:
 			_completion_pending = false
 			_advance()
+		elif _is_narrative() and _step_elapsed >= _dwell:
+			_complete_step()
 		_tick_fire_follow()
-	_update_dock(delta)
+	_strip.dock_at(_dock_target(), delta)
 	_update_cues()
 	_update_pulse()
-	_tick_skip_hold(delta)
+	_strip.tick_skip_hold(delta)
 
 
 # --- Staying out of the way, and pointing ------------------------------------
 
-## The strip's centre x as it slides, or -1 before the first frame.
-var _dock_x: float = -1.0
-
-
-## Slide the column beside the open book (which side by spread, see _DOCK_GAP),
-## back to centre when it closes. Read per frame off the live page rects: they
-## move with a window resize, and an unchanged theme constant is not re-set.
-func _update_dock(delta: float) -> void:
-	if _anchor == null:
-		return
+## Where the strip belongs: beside the open book (which side by spread, see
+## TutorialStrip.dock_center), centred otherwise. Read per frame off the live page
+## rects, which move with a window resize.
+func _dock_target() -> float:
 	var view_w: float = get_viewport().get_visible_rect().size.x
-	var target: float = view_w * 0.5
-	if _journal != null and is_instance_valid(_journal) and bool(_journal.call(&"is_open")):
-		target = _dock_center(view_w, _journal.call(&"spread") == &"bitacora",
-				_journal.call(&"page_left_rect"), _journal.call(&"page_right_rect"))
-	if _dock_x < 0.0:
-		_dock_x = target
-	_dock_x = lerpf(_dock_x, target, 1.0 - exp(-_DOCK_SPEED * delta))
-	if absf(_dock_x - target) < 0.5:
-		_dock_x = target
-	# Whole pixels: the column is centred between the two margins, so a centre
-	# at c needs one margin of |2c - w| on the side it moves away from.
-	var c: float = roundf(_dock_x)
-	var left: int = int(maxf(0.0, 2.0 * c - view_w))
-	var right: int = int(maxf(0.0, view_w - 2.0 * c))
-	if _anchor.get_theme_constant(&"margin_left") != left:
-		_anchor.add_theme_constant_override(&"margin_left", left)
-	if _anchor.get_theme_constant(&"margin_right") != right:
-		_anchor.add_theme_constant_override(&"margin_right", right)
-
-
-## The strip's centre x beside an open book: clear of the left page on the
-## bitácora, clear of the right page on the resources spread. A page with no
-## rect (no journal scene) keeps it centred; the result never puts the strip
-## off either edge of the screen.
-static func _dock_center(view_w: float, on_bitacora: bool, left_page: Rect2,
-		right_page: Rect2) -> float:
-	var half: float = _STRIP_WIDTH * 0.5
-	var page: Rect2 = left_page if on_bitacora else right_page
-	if page.size.x <= 0.0:
-		return view_w * 0.5
-	var c: float = page.end.x + _DOCK_GAP + half if on_bitacora \
-			else page.position.x - _DOCK_GAP - half
-	return clampf(c, half, maxf(view_w - half, half))
+	if _journal != null and is_instance_valid(_journal) and _journal.is_open():
+		return TutorialStrip.dock_center(view_w, _journal.spread() == &"bitacora",
+				_journal.page_left_rect(), _journal.page_right_rect())
+	return view_w * 0.5
 
 
 ## What the open book should point at for the current step. Nothing during a
@@ -466,9 +328,9 @@ func _update_cues() -> void:
 	if _journal == null or not is_instance_valid(_journal):
 		return
 	var kind: StringName = &"" if (_advancing or _completion_pending) else _kind()
-	var cue := _cue_for(kind, _journal.call(&"spread"),
+	var cue := _cue_for(kind, _journal.spread(),
 			_expand_sells(_STEPS[_step]) if _step >= 0 and _step < _STEPS.size() else ([] as Array[StringName]))
-	_journal.call(&"set_cue", cue["tab"], cue["entries"])
+	_journal.set_cue(cue["tab"], cue["entries"])
 
 
 ## `{tab, entries}` for a step kind on a spread. The bitácora step points at the
@@ -490,7 +352,7 @@ static func _cue_for(kind: StringName, spread: StringName, sells: Array[StringNa
 
 
 ## The frailejón the discover step's line is about, pulsing while it is up.
-var _pulse_plant: Node2D = null
+var _pulse_plant: Frailejon = null
 ## Searched once per showing of the step, so a map with no frailejón in reach
 ## doesn't walk the occupant registry every frame.
 var _pulse_looked: bool = false
@@ -509,37 +371,37 @@ func _update_pulse() -> void:
 			return
 	# From 0, so it fades in with the line rather than popping on.
 	var wave: float = 0.5 - 0.5 * cos(_step_elapsed / _PULSE_PERIOD * TAU)
-	_pulse_plant.call(&"set_highlight", _PULSE_MAX * wave)
+	_pulse_plant.set_highlight(_PULSE_MAX * wave)
 
 
 func _release_pulse() -> void:
 	if _pulse_plant != null and is_instance_valid(_pulse_plant):
-		_pulse_plant.call(&"set_highlight", 0.0)
+		_pulse_plant.set_highlight(0.0)
 	_pulse_plant = null
 
 
 ## The Espeletia occupant nearest the player (Chebyshev), or null. Chosen once,
 ## when the line appears, and kept: re-picking as the player walks would hop
 ## the pulse between plants.
-func _closest_frailejon() -> Node2D:
+func _closest_frailejon() -> Frailejon:
 	if _pathfinder == null or not is_instance_valid(_pathfinder) \
 			or _player == null or not is_instance_valid(_player):
 		return null
-	var grid: Object = _pathfinder.call(&"grid")
+	var grid := _pathfinder.grid()
 	if grid == null:
 		return null
-	var anchor: Vector2i = _player.get(&"current_cell")
-	var best: Node2D = null
+	var anchor: Vector2i = _player.current_cell
+	var best: Frailejon = null
 	var best_d: int = 0x7FFFFFFF
-	for kind: StringName in ObjectPainter.kinds():
-		if not ObjectPainter.is_espeletia(kind):
+	for kind: StringName in ObjectRegistry.kinds():
+		if not ObjectRegistry.is_espeletia(kind):
 			continue
-		var occupants: Dictionary = grid.call(&"occupants_of_kind", kind)
+		var occupants: Dictionary = grid.occupants_of_kind(kind)
 		for cell: Vector2i in occupants:
-			var node: Node2D = occupants[cell]
-			if node == null or not is_instance_valid(node) or not node.has_method(&"set_highlight"):
+			var node := occupants[cell] as Frailejon
+			if node == null:
 				continue
-			var d: int = maxi(absi(cell.x - anchor.x), absi(cell.y - anchor.y))
+			var d: int = TileGrid.chebyshev(cell, anchor)
 			if d < best_d:
 				best_d = d
 				best = node
@@ -555,12 +417,12 @@ func caption_floor() -> float:
 	if not _running or _strip == null or _is_quiet():
 		return 0.0
 	return get_viewport().get_visible_rect().size.y \
-			- _strip.get_global_rect().position.y + _CAPTION_GAP
+			- _strip.panel_top() + _CAPTION_GAP
 
 
 func _clear_cues() -> void:
 	if _journal != null and is_instance_valid(_journal):
-		_journal.call(&"set_cue", false, [] as Array[StringName])
+		_journal.set_cue(false, [] as Array[StringName])
 	_release_pulse()
 
 
@@ -575,13 +437,13 @@ func _clear_cues() -> void:
 ## player somehow landed early): the arc is dropped rather than left asking the
 ## player to walk to a fire that isn't burning.
 func _tick_fire_follow() -> void:
-	if _current_id() != &"fire_follow" or _fire_cell == Pathfinder.NO_CELL:
+	if _current_id() != &"fire_follow" or not _fire.is_lit():
 		return
-	if not FireManager.is_burning(_fire_cell):
-		_fire_cell = Pathfinder.NO_CELL
+	if not FireManager.is_burning(_fire.cell):
+		_fire.cell = Pathfinder.NO_CELL
 		_complete_step()
 		return
-	if _fire_is_on_screen():
+	if _fire.is_on_screen():
 		_complete_step()
 
 
@@ -589,16 +451,15 @@ func _tick_fire_follow() -> void:
 
 ## No player (tests, tool scenes) counts as landed, so the gate never wedges.
 func _opening_pan_active() -> bool:
-	var player: Node = get_tree().get_first_node_in_group(&"player")
-	return player != null and player.has_method(&"is_opening_pan_active") \
-			and player.call(&"is_opening_pan_active")
+	var player := get_tree().get_first_node_in_group(&"player") as Player
+	return player != null and player.camera.is_panning()
 
 
 func _begin() -> void:
 	_running = true
 	visible = true
 	_resolve_peers()
-	_fade_skip_in()
+	_strip.fade_skip_in()
 	_show_step(0)
 
 
@@ -624,17 +485,18 @@ func _show_step(index: int) -> void:
 	_pulse_looked = false
 	TutorialGate.restrict_to(_granted_mask())
 	TutorialGate.restrict_purchases(_granted_purchases())
-	_label.text = _step_key()
-	_apply_click_glyph()
+	_strip.show_line(_step_key(), click_tag())
 	_connect_step_signal()
 	# A quiet step fades the strip AWAY and leaves it away — it has no copy, and
 	# an empty panel sitting at the bottom of the screen is worse than no panel.
 	# The skip button stays: the FTUE is still running, gate and all.
-	_fade_strip_to(0.0 if _is_quiet() else 1.0)
+	_strip.fade_to(0.0 if _is_quiet() else 1.0)
 	if _is_narrative():
-		_start_dwell()
+		_dwell = _reading_time(tr(_step_key()))
+		# The narrative is the coordinator talking: voice it (CoordinatorVoice).
+		get_tree().call_group(CoordinatorVoice.GROUP, &"say", tr(_step_key()))
 	elif _is_quiet():
-		_arm_step_timer(_ROAM_SECONDS)
+		_arm_roam_timer()
 
 
 ## The mouse button the current step asks for, or `&""` for the steps that ask
@@ -643,20 +505,6 @@ func click_tag() -> StringName:
 	if _step < 0 or _step >= _STEPS.size():
 		return &""
 	return _STEPS[_step].get("click", &"")
-
-
-func _apply_click_glyph() -> void:
-	if _click_glyph == null:
-		return
-	var tag := click_tag()
-	_click_glyph.visible = _CLICK_ICONS.has(tag)
-	if _click_glyph.visible:
-		var tex: Texture2D = _CLICK_ICONS[tag]
-		_click_glyph.texture = tex
-		# make_icon_sized pinned the minimum to the texture it was BUILT with, and
-		# this node outlives that texture — a glyph authored at another size would
-		# otherwise be squeezed into the first one's box.
-		_click_glyph.custom_minimum_size = tex.get_size()
 
 
 ## Everything granted by the current step and every step before it. Recomputed
@@ -692,8 +540,8 @@ static func _expand_sells(step: Dictionary) -> Array[StringName]:
 		return ids
 	var sells: StringName = step["sells"]
 	if sells == _FRAILEJON:
-		for kind: StringName in ObjectPainter.kinds():
-			if ObjectPainter.is_espeletia(kind):
+		for kind: StringName in ObjectRegistry.kinds():
+			if ObjectRegistry.is_espeletia(kind):
 				ids.append(kind)
 	else:
 		ids.append(sells)
@@ -732,23 +580,36 @@ func _step_applies() -> bool:
 	if _is_disabled(step):
 		return false
 	if bool(step.get("placement_only", false)):
-		return _traversal != null and bool(_traversal.call(&"is_placing"))
+		return _traversal != null and _traversal.is_placing()
 	if bool(step.get("fire_only", false)):
-		return _fire_cell != Pathfinder.NO_CELL
+		return _fire.is_lit()
 	match _kind():
 		&"discover":
 			if _codex == null or not is_instance_valid(_codex):
 				return true
-			var known: PackedStringArray = _codex.call(&"known_ids")
+			var known: PackedStringArray = _codex.known_ids()
 			if step.get("finds", &"") == _FRAILEJON:
 				for id: String in known:
-					if ObjectPainter.is_espeletia(StringName(id)):
+					if ObjectRegistry.is_espeletia(StringName(id)):
 						return false
 				return true
-			# "Another" species: the frailejón is one, so two means done.
-			return known.size() < 2
+			# "Another" species: the frailejón is one, so two means done. Plants
+			# only: the line asks for one, and an animal sells nothing.
+			var plants: int = 0
+			for id: String in known:
+				if ObjectRegistry.plant_for(StringName(id)) != null:
+					plants += 1
+			return plants < 2
+		# A find raises the book on its page by itself, so both are normally done
+		# before they come up; they show when the player shut it at once.
+		&"journal":
+			return not _book_is_up()
+		# Shut during the hand-off from the shop: `closed` has been and gone.
+		&"close_journal":
+			return _journal == null or _book_is_up()
 		&"bitacora":
-			return _journal == null or _journal.call(&"spread") != &"bitacora"
+			return _journal == null \
+					or not (_journal.is_up() or _journal.spread() == &"bitacora")
 	return true
 
 
@@ -771,27 +632,21 @@ func _current_id() -> StringName:
 
 
 ## A narrative line has no action to wait on, so it waits on the clock instead —
-## reading time for the TRANSLATED line, so the longer Spanish gets longer. The
-## timer is bound to the step that started it: it outlives that step if the
-## player clicks through early, and would otherwise complete whatever step is up
-## when it lands.
-func _start_dwell() -> void:
-	var line: String = tr(_label.text)
-	_arm_step_timer(clampf(
-			_DWELL_FLOOR + line.length() * _DWELL_PER_CHAR,
-			_DWELL_FLOOR, _DWELL_CEILING))
+## reading time for the TRANSLATED line, so the longer Spanish gets longer.
+static func _reading_time(line: String) -> float:
+	return clampf(_DWELL_FLOOR + line.length() * _DWELL_PER_CHAR,
+			_DWELL_FLOOR, _DWELL_CEILING)
 
 
-## Complete the step that is up in `seconds`, unless something else completes it
-## first. Bound to the step INDEX, so a timer that outlives its step (the player
-## clicked a narrative line through) can't complete whatever is up when it lands.
-## Shared by the narrative's reading dwell and the roam step's fixed hold.
-func _arm_step_timer(seconds: float) -> void:
-	var timer := get_tree().create_timer(seconds, true)
-	timer.timeout.connect(_on_dwell_elapsed.bind(_step))
+## Complete the quiet step in _ROAM_SECONDS of PLAY: the book is up on the last find
+## when it begins. Bound to the step INDEX, so a timer that outlives its step can't
+## complete whatever is up when it lands.
+func _arm_roam_timer() -> void:
+	var timer := get_tree().create_timer(_ROAM_SECONDS, false)
+	timer.timeout.connect(_on_roam_elapsed.bind(_step))
 
 
-func _on_dwell_elapsed(index: int) -> void:
+func _on_roam_elapsed(index: int) -> void:
 	if _step == index:
 		_complete_step()
 
@@ -815,10 +670,32 @@ func _unhandled_input(event: InputEvent) -> void:
 	# live: two steps are read inside it.
 	if PauseMenu.is_blocking():
 		return
+	if event.is_action(&"pause"):
+		return
+	# The wheel is a mouse button too, and is no answer to a line.
+	var click := event as InputEventMouseButton
 	var pressed: bool = (event is InputEventKey and event.is_pressed() and not event.is_echo()) \
-			or (event is InputEventMouseButton and event.is_pressed())
+			or (click != null and click.pressed
+			and click.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT])
 	if pressed:
 		_complete_step()
+
+
+## The build step's line for one type, or "" for a type with none of its own. A ladder
+## and a fence are told apart by nothing the player has seen yet, and "right click a
+## tile" teaches neither, so each line names what the thing is FOR and where it goes.
+static func build_key_for(type: StringName) -> String:
+	var item := ItemRegistry.item_for(type)
+	return String(item.build_hint_key) if item != null else ""
+
+
+## The second-click line for one type, or "" for a type placed with a single click. Each
+## says what the x marks MEAN for that structure, which the marks themselves can't: the
+## ladder's are landings on top of the ledge, the bridge's are the far bank, the fence's
+## are the end of the run.
+static func endpoint_key_for(type: StringName) -> String:
+	var structure := ItemRegistry.structure_for(type)
+	return String(structure.endpoint_hint_key) if structure != null else ""
 
 
 ## The translation key for the current step. Only the build steps vary: they
@@ -826,11 +703,24 @@ func _unhandled_input(event: InputEvent) -> void:
 ## line if the player somehow reached one having bought something unlisted.
 func _step_key() -> String:
 	var step: Dictionary = _STEPS[_step]
-	if _kind() == &"build" and _BUILD_KEYS.has(_bought_type):
-		return String(_BUILD_KEYS[_bought_type])
-	if _kind() == &"build_endpoint" and _ENDPOINT_KEYS.has(_bought_type):
-		return String(_ENDPOINT_KEYS[_bought_type])
+	# The shop is in the book: with it shut, the line says how to open it.
+	if _kind() == &"shop" and _journal != null and not _book_is_up():
+		return "TUTORIAL_JOURNAL"
+	if _kind() == &"build" and not build_key_for(_bought_type).is_empty():
+		return build_key_for(_bought_type)
+	if _kind() == &"build_endpoint" and not endpoint_key_for(_bought_type).is_empty():
+		return endpoint_key_for(_bought_type)
 	return String(step["key"])
+
+
+func _book_is_up() -> bool:
+	return _journal != null and is_instance_valid(_journal) and _journal.is_up()
+
+
+## The shop step's line depends on whether the book is open (_step_key).
+func _on_book_moved() -> void:
+	if _running and not _advancing and _kind() == &"shop":
+		_strip.show_line(_step_key(), click_tag())
 
 
 ## Called from the step's completion signal (or its dwell timer). Two things can
@@ -854,18 +744,18 @@ func _complete_step() -> void:
 ## The hand-off: fade this line out, and bring the next one up after a beat.
 func _advance() -> void:
 	_advancing = true
-	_fade_strip_to(0.0)
+	_strip.fade_to(0.0)
 	# Light the fire on the way OUT of the roam step rather than on the way into
 	# the step that talks about it: the aura then comes up during the hand-off
 	# beat, so the glow is already on the edge of the screen when the line
 	# explaining it appears. The other order has the player reading about a fire
 	# that starts a moment later, which reads as the tutorial causing it.
 	if _current_id() == &"roam":
-		_light_the_fire()
+		_fire.light(_pathfinder, _player)
 	var next: int = _step + 1
 	# process_always so the beat still elapses when the step that just completed
 	# left the tree paused (opening the journal does exactly that).
-	var timer := get_tree().create_timer(_ADVANCE_DELAY + _FADE, true)
+	var timer := get_tree().create_timer(_ADVANCE_DELAY + TutorialStrip.FADE, true)
 	timer.timeout.connect(_show_step.bind(next))
 
 
@@ -907,46 +797,46 @@ func _connect_step_signal() -> void:
 	match _kind():
 		&"move":
 			if _click_to_move != null:
-				_click_to_move.connect(&"path_dispatched", _on_moved)
+				_click_to_move.path_dispatched.connect(_on_moved)
 		&"discover":
 			if _codex != null:
-				_codex.connect(&"discovered", _on_discovered)
+				_codex.discovered.connect(_on_discovered)
 		&"bitacora":
 			if _journal != null:
-				_journal.connect(&"spread_changed", _on_spread_changed)
+				_journal.spread_changed.connect(_on_spread_changed)
 		&"journal":
 			if _journal != null:
-				_journal.connect(&"opened", _complete_step)
+				_journal.opened.connect(_complete_step)
 		&"shop":
 			if _unlocks != null:
-				_unlocks.connect(&"unlock_changed", _on_unlocked)
+				_unlocks.unlock_changed.connect(_on_unlocked)
 		&"close_journal":
 			if _journal != null:
-				_journal.connect(&"closed", _complete_step)
+				_journal.closed.connect(_complete_step)
 		&"build":
 			# Two exits, whichever comes first. A traversal leaves this step by
 			# OPENING its second click (nothing is paid for yet); a frailejon
 			# never opens one and leaves by being paid for. _complete_step
 			# disconnects both, so the loser can't fire into the next step.
 			if _unlocks != null:
-				_unlocks.connect(&"placement_paid", _on_placed)
+				_unlocks.placement_paid.connect(_on_placed)
 			if _traversal != null:
-				_traversal.connect(&"placement_began", _on_placement_began)
+				_traversal.placement_began.connect(_on_placement_began)
 		&"build_endpoint":
 			if _unlocks != null:
-				_unlocks.connect(&"placement_paid", _on_placed)
+				_unlocks.placement_paid.connect(_on_placed)
 			# Escape or a right-click drops the placement without building. The
 			# line asking for the second click has to come down with it, so the
 			# step rewinds to the one that opens the ring rather than waiting on
 			# a click the player can no longer make.
 			if _traversal != null:
-				_traversal.connect(&"placement_ended", _on_placement_ended)
+				_traversal.placement_ended.connect(_on_placement_ended)
 		&"fire_douse":
 			# Two exits again, and only one of them is the lesson. `extinguished`
 			# is the player's bucket (and rain, which is the same outcome from the
 			# player's side: the fire is out and the line must come down).
 			# `tile_burned` is the fire finishing its tile — it cannot happen
-			# inside four minutes at _FIRE_FUEL, but a step whose only exit is an
+			# inside four minutes at TutorialFire.FUEL, but a step whose only exit is an
 			# action on an object that can cease to exist is a strip that hangs.
 			FireManager.tile_extinguished.connect(_on_fire_gone)
 			FireManager.tile_burned.connect(_on_fire_burned)
@@ -956,7 +846,7 @@ func _connect_step_signal() -> void:
 			# before it completes (and so _MIN_ON_SCREEN still applies), and
 			# harmless outside a live run, where _complete_step returns on
 			# `_running`.
-			if not FireManager.is_burning(_fire_cell):
+			if not FireManager.is_burning(_fire.cell):
 				call_deferred(&"_complete_step")
 
 
@@ -965,36 +855,33 @@ func _disconnect_step_signal() -> void:
 		return
 	match _kind():
 		&"move":
-			if _click_to_move != null and _click_to_move.is_connected(
-					&"path_dispatched", _on_moved):
-				_click_to_move.disconnect(&"path_dispatched", _on_moved)
+			if _click_to_move != null and _click_to_move.path_dispatched.is_connected(_on_moved):
+				_click_to_move.path_dispatched.disconnect(_on_moved)
 		&"discover":
-			if _codex != null and _codex.is_connected(&"discovered", _on_discovered):
-				_codex.disconnect(&"discovered", _on_discovered)
+			if _codex != null and _codex.discovered.is_connected(_on_discovered):
+				_codex.discovered.disconnect(_on_discovered)
 		&"bitacora":
-			if _journal != null and _journal.is_connected(&"spread_changed", _on_spread_changed):
-				_journal.disconnect(&"spread_changed", _on_spread_changed)
+			if _journal != null and _journal.spread_changed.is_connected(_on_spread_changed):
+				_journal.spread_changed.disconnect(_on_spread_changed)
 		&"journal":
-			if _journal != null and _journal.is_connected(&"opened", _complete_step):
-				_journal.disconnect(&"opened", _complete_step)
+			if _journal != null and _journal.opened.is_connected(_complete_step):
+				_journal.opened.disconnect(_complete_step)
 		&"shop":
-			if _unlocks != null and _unlocks.is_connected(&"unlock_changed", _on_unlocked):
-				_unlocks.disconnect(&"unlock_changed", _on_unlocked)
+			if _unlocks != null and _unlocks.unlock_changed.is_connected(_on_unlocked):
+				_unlocks.unlock_changed.disconnect(_on_unlocked)
 		&"close_journal":
-			if _journal != null and _journal.is_connected(&"closed", _complete_step):
-				_journal.disconnect(&"closed", _complete_step)
+			if _journal != null and _journal.closed.is_connected(_complete_step):
+				_journal.closed.disconnect(_complete_step)
 		&"build":
-			if _unlocks != null and _unlocks.is_connected(&"placement_paid", _on_placed):
-				_unlocks.disconnect(&"placement_paid", _on_placed)
-			if _traversal != null and _traversal.is_connected(
-					&"placement_began", _on_placement_began):
-				_traversal.disconnect(&"placement_began", _on_placement_began)
+			if _unlocks != null and _unlocks.placement_paid.is_connected(_on_placed):
+				_unlocks.placement_paid.disconnect(_on_placed)
+			if _traversal != null and _traversal.placement_began.is_connected(_on_placement_began):
+				_traversal.placement_began.disconnect(_on_placement_began)
 		&"build_endpoint":
-			if _unlocks != null and _unlocks.is_connected(&"placement_paid", _on_placed):
-				_unlocks.disconnect(&"placement_paid", _on_placed)
-			if _traversal != null and _traversal.is_connected(
-					&"placement_ended", _on_placement_ended):
-				_traversal.disconnect(&"placement_ended", _on_placement_ended)
+			if _unlocks != null and _unlocks.placement_paid.is_connected(_on_placed):
+				_unlocks.placement_paid.disconnect(_on_placed)
+			if _traversal != null and _traversal.placement_ended.is_connected(_on_placement_ended):
+				_traversal.placement_ended.disconnect(_on_placement_ended)
 		&"fire_douse":
 			if FireManager.tile_extinguished.is_connected(_on_fire_gone):
 				FireManager.tile_extinguished.disconnect(_on_fire_gone)
@@ -1034,7 +921,9 @@ func _on_unlocked(type: StringName) -> void:
 ## re-inspection, so on the open-ended step any emission is a new species.
 func _on_discovered(species: StringName) -> void:
 	if _STEPS[_step].get("finds", &"") == _FRAILEJON \
-			and not ObjectPainter.is_espeletia(species):
+			and not ObjectRegistry.is_espeletia(species):
+		return
+	if ObjectRegistry.plant_for(species) == null:
 		return
 	_complete_step()
 
@@ -1044,7 +933,12 @@ func _on_spread_changed(spread: StringName) -> void:
 		_complete_step()
 
 
-func _on_placed(_type: StringName, _count: int) -> void:
+## Only what the shop step sold counts: a type owned from the start
+## (StructureData.starts_unlocked) is in the same ring, and placing one is not the
+## lesson.
+func _on_placed(type: StringName, _count: int) -> void:
+	if _bought_type != &"" and type != _bought_type:
+		return
 	_complete_step()
 
 
@@ -1058,303 +952,25 @@ func _on_fire_gone(_cell: Vector2i) -> void:
 func _on_fire_burned(cell: Vector2i, _coord: Vector2i, _layer: TileMapLayer) -> void:
 	# Only the scripted fire finishing counts: any OTHER tile burning out is a
 	# fire the player hasn't been asked about.
-	if cell == _fire_cell:
+	if cell == _fire.cell:
 		_complete_step()
-
-
-# --- The fire arc -----------------------------------------------------------
-
-## Start the scripted fire, or leave `_fire_cell` at NO_CELL and let both fire
-## steps skip themselves. Contained (it never spreads) and over-fuelled (it
-## outlasts the walk) — see FireManager.ignite for why those two concessions
-## exist and why nothing else can reach them.
-func _light_the_fire() -> void:
-	_fire_cell = _pick_fire_cell()
-	if _fire_cell == Pathfinder.NO_CELL:
-		return
-	if not FireManager.ignite(_fire_cell, true, _FIRE_FUEL):
-		# can_ignite passed during the search and the ignition still didn't take
-		# (no grass source on the tileset, a null CellData). Treat it as no fire.
-		_fire_cell = Pathfinder.NO_CELL
-
-
-## Where to light it: a cell that will BURN, off the edge of the screen but
-## inside the aura's reach, and the SHORTEST WALK from the player that is — the
-## lesson is "look at the glow, go there", not a trek.
-##
-## Walk costs come from Pathfinder.walk_costs_from, bounded at _FIRE_MAX_WALK,
-## so nothing past that walk is a candidate at all; burnability from
-## FireManager.can_ignite, so never water, rock or dirt. Ranking and the detour
-## rule are in _rank_fire_cells, which is pure so it can be tested without a
-## viewport.
-func _pick_fire_cell() -> Vector2i:
-	if _pathfinder == null or not is_instance_valid(_pathfinder) \
-			or _player == null or not is_instance_valid(_player):
-		return Pathfinder.NO_CELL
-	var anchor: Vector2i = _player.get(&"current_cell")
-	var costs: Dictionary = _pathfinder.call(&"walk_costs_from", anchor, _FIRE_MAX_WALK)
-	var candidates: Array[Dictionary] = []
-	for cell: Vector2i in costs:
-		var cheb: int = maxi(absi(cell.x - anchor.x), absi(cell.y - anchor.y))
-		if cheb < _FIRE_MIN_CELLS or not FireManager.can_ignite(cell):
-			continue
-		candidates.append({
-			"cell": cell, "cost": float(costs[cell]), "cheb": cheb,
-			"sd": _cell_offscreen_distance(cell),
-		})
-	return _rank_fire_cells(candidates)
-
-
-## The pick, over candidates `{cell, cost, cheb, sd}` (walk cost, Chebyshev
-## distance, off-screen distance). Detours (`cost > _FIRE_MAX_DETOUR * cheb`)
-## are dropped first. Then the cheapest walk inside the off-screen band wins,
-## ties to the cell nearer the edge.
-##
-## If the band is empty (a wide window, a player boxed in by water) the cheapest
-## non-detour walk at all is taken, on screen or not — a fire the player can see
-## a few steps away still teaches the douse; one across the map, which is what
-## the old farthest-cell fallback lit, teaches a hike. No candidates at all
-## returns NO_CELL and the arc is skipped whole.
-static func _rank_fire_cells(candidates: Array[Dictionary]) -> Vector2i:
-	var best: Vector2i = Pathfinder.NO_CELL
-	var best_key := Vector2(INF, INF)
-	var fallback: Vector2i = Pathfinder.NO_CELL
-	var fallback_cost: float = INF
-	for c: Dictionary in candidates:
-		var cost: float = c["cost"]
-		if cost > _FIRE_MAX_DETOUR * float(c["cheb"]):
-			continue
-		if cost < fallback_cost:
-			fallback_cost = cost
-			fallback = c["cell"]
-		var sd: float = c["sd"]
-		if sd < _FIRE_MIN_OFFSCREEN or sd > _FIRE_MAX_OFFSCREEN:
-			continue
-		var key := Vector2(cost, sd)
-		if key < best_key:
-			best_key = key
-			best = c["cell"]
-	return best if best != Pathfinder.NO_CELL else fallback
-
-
-## Is the fire far enough inside the frame to count as found?
-func _fire_is_on_screen() -> bool:
-	if _fire_cell == Pathfinder.NO_CELL:
-		return false
-	var uv: Vector2 = _cell_screen_uv(_fire_cell)
-	return uv.x > _FIRE_ONSCREEN_INSET and uv.x < 1.0 - _FIRE_ONSCREEN_INSET \
-			and uv.y > _FIRE_ONSCREEN_INSET and uv.y < 1.0 - _FIRE_ONSCREEN_INSET
-
-
-## How far `cell` sits BEYOND the edge of the screen, in screen-heights:
-## positive outside (euclidean, so corners are handled), negative inside
-## (distance to the nearest edge). The same signed distance FireAuraOverlay
-## shapes its glow with, computed the same way, so a cell scored here at 0.35
-## is a cell the aura will light at 0.35 of its falloff.
-func _cell_offscreen_distance(cell: Vector2i) -> float:
-	var uv: Vector2 = _cell_screen_uv(cell)
-	var dx: float = maxf(maxf(-uv.x, uv.x - 1.0), 0.0)
-	var dy: float = maxf(maxf(-uv.y, uv.y - 1.0), 0.0)
-	var outside: float = sqrt(dx * dx + dy * dy)
-	if outside > 0.0:
-		return outside
-	return -minf(minf(uv.x, 1.0 - uv.x), minf(uv.y, 1.0 - uv.y))
-
-
-## A cell's position in normalized screen space: 0..1 on screen, outside it off.
-## Built from the viewport's canvas transform rather than from a camera node, so
-## it is correct whichever camera is current (the free-camera debug mode swaps
-## it). The altitude lift is the same one UXOverlay.cell_visual_center applies —
-## without it a fire on a high ledge is scored against the ground under it,
-## which on this projection is up to half a screen away.
-func _cell_screen_uv(cell: Vector2i) -> Vector2:
-	var world: Vector2 = _pathfinder.call(&"cell_to_world", cell)
-	world.y -= float(_pathfinder.call(&"altitude_center", cell)) * Pathfinder.HALF_STEP_PX
-	var vp := get_viewport()
-	var size: Vector2 = vp.get_visible_rect().size
-	if size.x <= 0.0 or size.y <= 0.0:
-		return Vector2(0.5, 0.5)
-	return (vp.get_canvas_transform() * world) / size
-
-
-# --- UI construction --------------------------------------------------------
-
-func _build_ui() -> void:
-	# Layout is containers all the way down, deliberately: the strip's HEIGHT is
-	# whatever the wrapped copy needs, and that changes with the locale (Spanish
-	# runs ~25% longer and wraps to a second line). Pinning the rect and
-	# computing the height by hand is the documented way this project has
-	# clipped copy before; a PanelContainer sized by its content cannot.
-	var screen := MarginContainer.new()
-	screen.name = "StripAnchor"
-	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	# IGNORE on every wrapper — these cover the whole screen, and a STOP here
-	# would swallow the click-to-move input across the entire window.
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_theme_constant_override(&"margin_bottom", int(_STRIP_MARGIN_BOTTOM))
-	add_child(screen)
-	_anchor = screen
-
-	var column := VBoxContainer.new()
-	column.name = "Column"
-	column.alignment = BoxContainer.ALIGNMENT_END
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# The gap between the strip and the skip button below it. They are separate
-	# objects — one is the tutorial talking, the other is a control that ends it —
-	# and touching edges would read as one widget.
-	column.add_theme_constant_override(&"separation", int(_SKIP_GAP))
-	screen.add_child(column)
-
-	_strip = PanelContainer.new()
-	_strip.name = "Strip"
-	_strip.custom_minimum_size = Vector2(_STRIP_WIDTH, 0)
-	_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	column.add_child(_strip)
-
-	# The two-node fill + frame pattern: PanelContainer's own `panel` stylebox
-	# from the global theme is the solid fill, and this see-through outline
-	# overlays it. PanelContainer stretches every child to the content rect, so
-	# the frame tracks the strip's size for free.
-	var frame := Panel.new()
-	frame.name = "Frame"
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override(&"panel", _FRAME_STYLEBOX)
-	_strip.add_child(frame)
-
-	var content := MarginContainer.new()
-	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: String in ["left", "right"]:
-		content.add_theme_constant_override(StringName("margin_" + side), 6)
-	for side: String in ["top", "bottom"]:
-		content.add_theme_constant_override(StringName("margin_" + side), 5)
-	_strip.add_child(content)
-
-	# A row, not a bare Label, so the mouse glyph sits BESIDE the copy and the copy
-	# still wraps in what is left. Leading the line rather than trailing it: the
-	# glyph is what the instruction is about, and it has to be seen before the
-	# sentence is read, not after.
-	var row := HBoxContainer.new()
-	row.name = "Row"
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", _CLICK_GAP)
-	content.add_child(row)
-
-	# One node reused across steps, its texture swapped per step — a strip that
-	# rebuilt its children per line would relayout the panel mid-fade.
-	_click_glyph = PixelUI.make_icon_sized(_CLICK_ICONS[&"left"])
-	_click_glyph.name = "ClickGlyph"
-	_click_glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_click_glyph.visible = false
-	row.add_child(_click_glyph)
-
-	_label = Label.new()
-	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# The label takes the row's slack, so the copy wraps against the strip's width
-	# minus the glyph rather than pushing the glyph off the panel.
-	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_label)
-	# The glyphs are white masks (the UX atlas convention), so they take the
-	# copy's own colour from the theme — one font_color edit moves both.
-	_click_glyph.self_modulate = _label.get_theme_color(&"font_color", &"Label")
-
-	# The skip button is the column's second row, under the strip and clear of
-	# it. Inside the PANEL it drove the panel's width and added a row of height
-	# to every step; as a sibling BELOW the panel it does neither — the strip
-	# keeps its 200px minimum and shrinks to centre, so a button wider or
-	# narrower than the copy cannot resize it.
-	_skip_button = Button.new()
-	_skip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_skip_button.name = "Skip"
-	_skip_button.text = "UI_SKIP_TUTORIAL"
-	_skip_button.focus_mode = Control.FOCUS_NONE
-	# Held, not pressed: `pressed` is not wired at all, so there is no single
-	# click anywhere in this UI that can end the FTUE. button_down starts the
-	# fill, and anything that ends the press — releasing, or dragging off the
-	# button — drains it.
-	_skip_button.button_down.connect(_on_skip_down)
-	_skip_button.button_up.connect(_on_skip_up)
-	_skip_button.mouse_exited.connect(_on_skip_up)
-	column.add_child(_skip_button)
-
-	# The fill is a CHILD of the button, so it draws after the button's own
-	# background AND after its text — hence the alpha, which lets the label stay
-	# readable under the sweep. Sized per frame in _update_skip_fill.
-	_skip_fill = PixelUI.make_solid_ninepatch(Palette.with_alpha(Palette.ACCENT, 0.45))
-	_skip_fill.name = "SkipFill"
-	_skip_fill.visible = false
-	_skip_button.add_child(_skip_fill)
-
-
-## TWEEN_PAUSE_PROCESS keeps the fade running while the journal holds the tree
-## paused — the journal step ends inside that pause.
-func _fade_strip_to(target: float) -> void:
-	var t := create_tween()
-	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	t.set_parallel(true)
-	t.tween_property(_strip, "modulate:a", target, _FADE)
-
-
-## The skip button is the strip's SIBLING, not its child, so the strip's fades
-## never reach it: it comes up once with the FTUE and stays for all of it —
-## hand-off beats and the quiet step included.
-func _fade_skip_in() -> void:
-	var t := create_tween()
-	t.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	t.tween_property(_skip_button, "modulate:a", 1.0, _FADE)
-
-
-# --- Hold to skip -----------------------------------------------------------
-
-func _on_skip_down() -> void:
-	_skip_held = true
-
-
-func _on_skip_up() -> void:
-	_skip_held = false
-
-
-## Fills while held, drains when not, fires at full. Driven from _process rather
-## than from a tween so that letting go mid-hold resumes from where the bar
-## actually is instead of restarting an animation.
-func _tick_skip_hold(delta: float) -> void:
-	if _skip_button == null:
-		return
-	if _skip_held:
-		_skip_hold = minf(_skip_hold + delta, _SKIP_HOLD)
-	elif _skip_hold > 0.0:
-		_skip_hold = maxf(_skip_hold - delta * _SKIP_DECAY, 0.0)
-	_update_skip_fill()
-	if _skip_held and _skip_hold >= _SKIP_HOLD:
-		skip()
-
-
-func _update_skip_fill() -> void:
-	if _skip_fill == null:
-		return
-	var ratio: float = _skip_hold / _SKIP_HOLD
-	_skip_fill.visible = ratio > 0.0
-	if not _skip_fill.visible:
-		return
-	# round(), not a fractional width: the fill is a 9-sliced pixel sprite and a
-	# half-texel edge on it resamples into a blurred column. The bar therefore
-	# advances in whole pixels, which at this size is ~60 steps.
-	_skip_fill.size = Vector2(roundf(_skip_button.size.x * ratio), _skip_button.size.y)
 
 
 # --- Peers ------------------------------------------------------------------
 
 func _resolve_peers() -> void:
 	var tree := get_tree()
-	_click_to_move = tree.get_first_node_in_group(ClickToMoveController.GROUP_NAME)
-	_codex = tree.get_first_node_in_group(FloraCodex.GROUP)
-	_journal = tree.get_first_node_in_group(&"journal")
-	_unlocks = tree.get_first_node_in_group(UnlockState.GROUP)
-	_traversal = tree.get_first_node_in_group(TraversalPlacementController.GROUP_NAME)
+	_click_to_move = tree.get_first_node_in_group(ClickToMoveController.GROUP_NAME) as ClickToMoveController
+	_codex = tree.get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
+	_journal = tree.get_first_node_in_group(&"journal") as FieldJournal
+	if _journal != null:
+		_journal.opened.connect(_on_book_moved)
+		_journal.closed.connect(_on_book_moved)
+	_unlocks = tree.get_first_node_in_group(UnlockState.GROUP) as UnlockState
+	_traversal = tree.get_first_node_in_group(TraversalPlacementController.GROUP_NAME) as TraversalPlacementController
 	# The fire arc's two: where the player is standing, and what a cell's world
 	# position and altitude are. Resolved here with the rest even though they are
 	# not needed until the roam step ends — one lookup point is easier to keep
 	# honest than two, and both nodes exist for the whole run.
-	_pathfinder = tree.get_first_node_in_group(Pathfinder.GROUP_NAME)
-	_player = tree.get_first_node_in_group(&"player")
+	_pathfinder = tree.get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
+	_player = tree.get_first_node_in_group(&"player") as Player

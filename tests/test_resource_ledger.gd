@@ -2,7 +2,7 @@ extends GutTest
 
 # ResourceLedger has no class_name (autoload restriction). Load the script
 # directly and test fresh instances — it has no autoload dependencies.
-const ResourceLedgerScript: GDScript = preload("res://scripts/systems/resource_ledger.gd")
+const ResourceLedgerScript: GDScript = preload("res://scripts/systems/economy/resource_ledger.gd")
 
 const WATER: StringName = &"water"
 

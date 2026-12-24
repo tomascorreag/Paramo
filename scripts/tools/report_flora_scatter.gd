@@ -38,32 +38,16 @@ const TARGET_PLANTS_MAX: int = 450
 
 
 func _init() -> void:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var seeds: int = DEFAULT_SEEDS
-	var scenario: String = DEFAULT_SCENARIO
-	var only: StringName = &""
-	var verbose: bool = false
-	var i: int = 0
-	while i < args.size():
-		match args[i]:
-			"--seeds":
-				i += 1
-				seeds = int(args[i])
-			"--scenario":
-				i += 1
-				scenario = args[i]
-			"--ecosystem":
-				i += 1
-				only = StringName(args[i])
-			"--verbose", "-v":
-				verbose = true
-		i += 1
+	var seeds: int = ToolArgs.value("--seeds", DEFAULT_SEEDS)
+	var scenario: String = ToolArgs.value("--scenario", DEFAULT_SCENARIO)
+	var only: StringName = ToolArgs.value("--ecosystem", &"")
+	var verbose: bool = ToolArgs.has("--verbose") or ToolArgs.has("-v")
 
-	var overrides: Dictionary = {}
+	var scen_def: Dictionary = {}
 	var found: bool = false
 	for scen in _HARNESS.SCENARIOS:
 		if scen["name"] == scenario:
-			overrides = scen["overrides"]
+			scen_def = scen
 			found = true
 			break
 	if not found:
@@ -83,7 +67,7 @@ func _init() -> void:
 	var any_fail: bool = false
 	print("report_flora_scatter — scenario %s, %d seeds" % [scenario, seeds])
 	for profile in profiles:
-		var stats: Dictionary = _gather(profile, overrides, seeds, verbose)
+		var stats: Dictionary = _gather(profile, scen_def, seeds, verbose)
 		_print_table(profile, stats, seeds)
 		if not _check(profile, stats):
 			any_fail = true
@@ -93,12 +77,11 @@ func _init() -> void:
 # kind → {count, alt_sum, alt_sq, wd_sum, wd_n, nb_same, nb_total}; plus
 # "_eligible", "_plants" (Array per seed).
 func _gather(
-	profile: EcosystemProfile, overrides: Dictionary, seeds: int, verbose: bool
+	profile: EcosystemProfile, scen_def: Dictionary, seeds: int, verbose: bool
 ) -> Dictionary:
 	var stats: Dictionary = {"_eligible": 0, "_plants": []}
 	for s in seeds:
-		var params := _HARNESS._make_params(overrides)
-		params.seed = s
+		var params := _HARNESS._make_params(scen_def, s)
 		var grid: TerrainGrid = TerrainGenerator.generate(params)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = s ^ ObjectPainter.OBJECT_SEED_XOR
@@ -108,9 +91,7 @@ func _gather(
 		for y in grid.height:
 			for x in grid.width:
 				var c: TerrainCell = grid.at(x, y)
-				if c.kind == TerrainCell.Kind.GROUND and (
-						c.ground_shape == TerrainCell.GroundShape.FULL_CUBE
-						or c.ground_shape == TerrainCell.GroundShape.FLAT):
+				if c.is_level_ground():
 					stats["_eligible"] += 1
 					# Ground itself, so a band can be read against what exists.
 					if not stats.has("_ground"):
@@ -121,7 +102,7 @@ func _gather(
 					g["wd"][gd] = g["wd"].get(gd, 0) + 1
 				if c.object_kind == &"":
 					continue
-				var data: WorldObjectData = ObjectPainter.data_for(c.object_kind)
+				var data: WorldObjectData = ObjectRegistry.data_for(c.object_kind)
 				if not (data is PlantObjectData):
 					continue
 				plants += 1
@@ -172,7 +153,7 @@ func _print_table(profile: EcosystemProfile, stats: Dictionary, seeds: int) -> v
 	for k in stats:
 		if String(k).begins_with("_"):
 			continue
-		var kd: WorldObjectData = ObjectPainter.data_for(k)
+		var kd: WorldObjectData = ObjectRegistry.data_for(k)
 		if kd == null:
 			continue
 		var per: float = 0.5 * float(kd.individuals_per_cell.x + kd.individuals_per_cell.y)
@@ -289,7 +270,7 @@ func _report(label: String, passed: bool) -> bool:
 # Trailing "per" column: the individuals_per_cell range, blank for the one
 # plant / one cell kinds so the table stays readable.
 func _per_cell_col(kind: StringName) -> String:
-	var d: WorldObjectData = ObjectPainter.data_for(kind)
+	var d: WorldObjectData = ObjectRegistry.data_for(kind)
 	if d == null or d.individuals_per_cell == Vector2i(1, 1):
 		return ""
 	return "  %d-%d" % [d.individuals_per_cell.x, d.individuals_per_cell.y]

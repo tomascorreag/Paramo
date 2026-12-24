@@ -27,11 +27,11 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (draw calls read 0 under
 ## the headless driver, which makes every number here meaningless).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_wind_plant.gd \
 ##       -- --plants 95 --frames 240
 
-const PLANT_SCENE := "res://scenes/tools/frailejon.tscn"
+const PLANT_SCENE := "res://scenes/objects/frailejon.tscn"
 # Species used by the SCENE arm (the draw-call / batching measurement). Kept as
 # a fixed list so that arm's cost is comparable across runs.
 const SPECIES := [
@@ -49,6 +49,8 @@ const FILL_SIZE := Vector2i(1920, 1080)
 ## (no 32-iteration alpha probe, noise per vertex not per fragment) is a
 ## measured number rather than a claim about the source.
 const TILE_WIND_MATERIAL := "res://resources/materials/wind_light.tres"
+## One species' sway: they differ only in strengths, not in cost.
+const PLANT_WIND_MATERIAL := "res://resources/materials/wind_chusquea.tres"
 
 var _plants: int = DEFAULT_PLANTS
 var _timed: int = DEFAULT_TIMED
@@ -63,24 +65,11 @@ var _host: Node2D
 
 
 func _init() -> void:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		match args[i]:
-			"--plants":
-				i += 1
-				_plants = int(args[i])
-			"--frames":
-				i += 1
-				_timed = int(args[i])
-			"--fill":
-				_fill = true
-			"--passes":
-				i += 1
-				_passes = int(args[i])
-			"--verify":
-				_verify = true
-		i += 1
+	_plants = ToolArgs.value("--plants", _plants)
+	_timed = ToolArgs.value("--frames", _timed)
+	_fill = ToolArgs.has("--fill")
+	_passes = ToolArgs.value("--passes", _passes)
+	_verify = ToolArgs.has("--verify")
 	_run.call_deferred()
 
 
@@ -179,7 +168,7 @@ wind_plant fill benchmark  (%d passes x %dx%d = %.1f Mpx)"
 	var tex: Texture2D = load("res://assets/sprites/objects/ISO_Plants.png")
 	var arms: Array = [
 		["plain (no material)", null],
-		["wind_plant", load("res://resources/materials/wind_plant.tres")],
+		["wind_plant", load(PLANT_WIND_MATERIAL)],
 		["wind.gdshader (tile)", load(TILE_WIND_MATERIAL)],
 	]
 	var out: Array = []
@@ -233,8 +222,8 @@ wind_plant motion check")
 	# wind_material are the ones that have to move, so adding or removing one
 	# cannot silently escape this check.
 	var swaying: Array[String] = []
-	for kind in ObjectPainter.kinds():
-		var d := ObjectPainter.data_for(kind) as PlantObjectData
+	for kind in ObjectRegistry.kinds():
+		var d := ObjectRegistry.plant_for(kind)
 		if d != null and d.wind_material != null:
 			swaying.append(d.resource_path)
 	if swaying.is_empty():

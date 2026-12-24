@@ -59,12 +59,6 @@ static func allows_purchase(id: StringName) -> bool:
 	return _purchasable == null or (_purchasable as Array).has(id)
 
 
-## The current mask. Exposed for tests and for a debug readout, not to be
-## written through — use `restrict_to` / `release`.
-static func allowed_mask() -> int:
-	return _allowed
-
-
 ## Narrow to exactly `mask`. The tutorial recomputes the whole mask per step
 ## rather than adding bits, so a step re-shown (or a step list reordered) can't
 ## leave a verb granted by a step that is no longer on screen.

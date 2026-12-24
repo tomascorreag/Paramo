@@ -103,65 +103,8 @@ const _RETURN_LEG_INDEX_BASE: int = 1000
 ## self-driving by default.
 var driven_externally: bool = false
 
-## Seconds spent standing at the goal before heading back.
-@export var linger_seconds: float = 6.0
-
-## Fade in on arrival and out on departure. Visitors appear at a fixed cell, so
-## without this they pop in and out at the same spot every time. The recolour
-## shader multiplies by the node's modulate for exactly this.
-@export var fade_seconds: float = 0.6
-
-@export_group("Wandering")
-## Chance that a leg is routed through detour waypoints at all. At 0 every
-## visitor walks the pathfinder's optimal line, and a group sharing an entry and
-## a goal walks it single-file — the shortest path is unique, so identical
-## endpoints give identical routes.
-@export_range(0.0, 1.0, 0.05) var wander_chance: float = 0.75
-## Upper bound on detour waypoints per leg. Each one is a separate find_path, so
-## this is also the per-leg pathfinding cost multiplier.
-@export var wander_waypoints_max: int = 2
-## How far off the straight line a waypoint may sit, in cells. Too large and the
-## visitor visibly doubles back; too small and the detour is invisible.
-## (Was 5, which at a 5-cell scatter routed people around whole hillsides and
-## read as them not knowing where they were going.)
-##
-## This is the PARTY-scale radius — it separates one group's trail from the next
-## group's. Within a group see member_wander_radius_cells.
-@export var wander_radius_cells: int = 2
-
-## How far a single member strays from its PARTY's shared waypoint, in cells.
-## Deliberately much smaller than wander_radius_cells: at 0 the whole party walks
-## one line, and at wander_radius_cells the group draw stops meaning anything
-## because members scatter as far as parties do. 1 gives a couple of cells of
-## width to a trail that is still recognisably one trail.
-@export var member_wander_radius_cells: int = 1
-
-## Seconds a visitor stands on each waypoint it reaches. Always — this is not a
-## roll (that is rest_chance_per_step, below). See the header on why the stop is
-## also what keeps a party's members from stacking.
-@export var waypoint_pause_min: float = 1.5
-@export var waypoint_pause_max: float = 4.0
-
-## Longest a member will hold a waypoint waiting for the rest of its party
-## (VisitorParty). This is the guarantee that a regroup can never deadlock: it
-## applies whatever the party thinks, so a drop-out route nobody anticipated
-## still resolves. Generous, because expiring it early defeats the regroup — it
-## is a safety net, not a tuning knob for how long people wait.
-@export var regroup_timeout_seconds: float = 20.0
-
-## After a party regroups, each member waits a further 0..this before setting
-## off. Without it the whole party leaves on one frame at near-identical pace
-## along near-identical routes, which is exactly the stack the regroup was
-## supposed to look better than.
-@export var regroup_release_spread: float = 1.2
-
-@export_group("Breathers")
-## Chance, rolled when each step BEGINS, that the visitor stands still once that
-## step lands. Per step rather than on a timer so a slow walker (fewer steps per
-## minute) does not also stop more often than a fast one.
-@export_range(0.0, 1.0, 0.01) var rest_chance_per_step: float = 0.04
-@export var rest_seconds_min: float = 1.2
-@export var rest_seconds_max: float = 3.5
+## How this person behaves. Shared by every visitor that uses it, so never written to.
+var profile: VisitorProfile = preload("res://resources/characters/visitor_profile.tres")
 
 var entry_cell: Vector2i = Vector2i.ZERO
 var goal_cell: Vector2i = Vector2i.ZERO
@@ -281,7 +224,7 @@ func tick(delta: float) -> void:
 	# Fade tracks the direction of travel through the lifecycle, so an early
 	# despawn (regenerate, cut-off) still fades rather than blinking out.
 	var target: float = 0.0 if _state == State.LEAVING else 1.0
-	var faded := move_toward(_fade, target, delta / maxf(fade_seconds, 0.001))
+	var faded := move_toward(_fade, target, delta / maxf(profile.fade_seconds, 0.001))
 	# Assigning modulate dirties the canvas item, so skip it once the fade has
 	# settled — which is all but the first and last second of a visitor's life.
 	# The balance simulator walks a crowd for ~23k ticks a run and paid for every
@@ -350,7 +293,7 @@ func _on_arrived() -> void:
 
 func _begin_linger() -> void:
 	_state = State.LINGER
-	_linger_left = linger_seconds
+	_linger_left = profile.linger_seconds
 
 
 ## The graph changed under a walk — the player built a fence, or a bridge
@@ -499,7 +442,7 @@ func _walk_to(cell: Vector2i) -> bool:
 ## A reserved standing cell near `anchor`, falling back to the anchor itself
 ## when the neighbourhood is full — overlapping beats not walking.
 func _reserve_near(anchor: Vector2i) -> Vector2i:
-	var cell := VisitorStanding.reserve_near(anchor, member_wander_radius_cells,
+	var cell := VisitorStanding.reserve_near(anchor, profile.member_wander_radius_cells,
 			_pathfinder, _rng(), self)
 	return anchor if cell == Pathfinder.NO_CELL else cell
 
@@ -532,7 +475,7 @@ func _tick_regroup(delta: float) -> void:
 		# Leave one at a time. Without this the party departs on a single frame
 		# at near-identical pace along near-identical routes, which is the stack
 		# the regroup was supposed to look better than.
-		pause_movement(_rng().randf_range(0.0, maxf(regroup_release_spread, 0.0)))
+		pause_movement(_rng().randf_range(0.0, maxf(profile.regroup_release_spread, 0.0)))
 		return
 	# Top up rather than set: whatever remains of the visible dwell is longer
 	# early on, and pause_movement keeps the longer of the two.
@@ -588,8 +531,8 @@ func _anchors_for(target: Vector2i, dest: Vector2i) -> Array[Vector2i]:
 			var back := route_anchors.duplicate()
 			back.reverse()
 			return back
-	return draw_route_anchors(current_cell, dest, wander_chance,
-			wander_waypoints_max, wander_radius_cells, _pathfinder, _rng())
+	return draw_route_anchors(current_cell, dest, profile.wander_chance,
+			profile.wander_waypoints_max, profile.wander_radius_cells, _pathfinder, _rng())
 
 
 # The party's waypoints, each nudged a cell or so for THIS member, then re-joined
@@ -623,7 +566,7 @@ func _wandering_path(target: Vector2i, dest: Vector2i) -> Array[Vector2i]:
 		# anchor rather than dropping the stop — the anchor is walkable by
 		# construction, and dropping it would put this member on a shorter route
 		# than the rest of the party. Overlapping is the lesser fault.
-		var cell := VisitorStanding.reserve_near(anchor, member_wander_radius_cells,
+		var cell := VisitorStanding.reserve_near(anchor, profile.member_wander_radius_cells,
 				_pathfinder, _rng(), self)
 		stops.append(anchor if cell == Pathfinder.NO_CELL else cell)
 	stops.append(dest)
@@ -705,7 +648,7 @@ func _on_step_started(cell: Vector2i, _kind: int) -> void:
 	if _waypoints.has(cell):
 		var index: int = _waypoints[cell]
 		_waypoints.erase(cell)
-		pause_movement(_rng().randf_range(waypoint_pause_min, waypoint_pause_max))
+		pause_movement(_rng().randf_range(profile.waypoint_pause_min, profile.waypoint_pause_max))
 		# The pause above is the visible dwell; the barrier below may extend it.
 		# pause_movement takes the LONGER wait, so the two compose without either
 		# needing to know about the other.
@@ -719,14 +662,14 @@ func _on_step_started(cell: Vector2i, _kind: int) -> void:
 			_party.arrive(index)
 			if not _party.is_released(index):
 				_regroup_index = index
-				_regroup_left = regroup_timeout_seconds
+				_regroup_left = profile.regroup_timeout_seconds
 		return
 	# No LEAVING guard is needed: begin_leaving() clears the path, so a departing
 	# visitor takes no further steps to roll against.
-	if rest_chance_per_step <= 0.0:
+	if profile.rest_chance_per_step <= 0.0:
 		return
-	if _rng().randf() < rest_chance_per_step:
-		pause_movement(_rng().randf_range(rest_seconds_min, rest_seconds_max))
+	if _rng().randf() < profile.rest_chance_per_step:
+		pause_movement(_rng().randf_range(profile.rest_seconds_min, profile.rest_seconds_max))
 
 
 # Feet wear the grass down. Reported per STEP rather than integrated over time,

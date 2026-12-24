@@ -13,7 +13,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_fire_blobs.gd
 ##
 ## Args:
@@ -53,21 +53,13 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	var debug_mode := 0
-	var wind_lean := 0.0
-	var wind_gust := 0.0
-	for i in argv.size() - 1:
-		match argv[i]:
-			"--out": _out_dir = argv[i + 1]
-			"--frames": _want_frames = int(argv[i + 1])
-			"--interval": _interval = int(argv[i + 1])
-			"--ceiling": _ceiling = float(argv[i + 1])
-			"--wind": wind_lean = float(argv[i + 1])
-			"--gust": wind_gust = float(argv[i + 1])
-			"--debug": debug_mode = int(argv[i + 1])
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
+	var debug_mode: int = ToolArgs.value("--debug", 0)
+	var wind_lean: float = ToolArgs.value("--wind", 0.0)
+	var wind_gust: float = ToolArgs.value("--gust", 0.0)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_want_frames = ToolArgs.value("--frames", _want_frames)
+	_interval = ToolArgs.value("--interval", _interval)
+	_ceiling = ToolArgs.value("--ceiling", _ceiling)
 	RenderingServer.global_shader_parameter_set(&"shader_debug", debug_mode)
 	RenderingServer.global_shader_parameter_set(&"wind_lean", wind_lean)
 	RenderingServer.global_shader_parameter_set(&"wind_gust", wind_gust)

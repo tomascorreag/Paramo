@@ -1,22 +1,51 @@
-[gd_resource type="Resource" script_class="PlantObjectData" format=3]
+[gd_resource type="Resource" script_class="PlantObjectData" format=3 uid="uid://bk2wiuenawkut"]
 
 [ext_resource type="Script" uid="uid://rpdc15ywvr5x" path="res://scripts/data/plant_object_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_0.tres" id="3"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/espeletia_barclayana_3.tres" id="6"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/espeletia_barclayana_palette.png" id="photo"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/espeletia_barclayana_live_palette.png" id="photo_live"]
+[ext_resource type="Texture2D" uid="uid://b1riowt8ikwua" path="res://assets/sprites/UX/icons/espeletia_barclayana.tres" id="icon"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="species_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="photo_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="credit_script"]
+
+[sub_resource type="Resource" id="credit_sheet"]
+script = ExtResource("credit_script")
+author = "Smithsonian NMNH"
+licence = "CC0 1.0"
+source = "GBIF"
+source_url = "https://www.gbif.org/occurrence/1319586021"
+
+[sub_resource type="Resource" id="sheet"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/espeletia_barclayana.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/espeletia_barclayana_live.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("species_script")
+scientific_name = "Espeletia barclayana"
+family = "asteraceae"
+fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_1", "NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_2", "NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_3")
+name_key = &"FLORA_ESPELETIA_BARCLAYANA"
+sheet = SubResource("sheet")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1")
+species = SubResource("species")
 growth_chance = 0.012
 water_affinity = -0.05
-casts_shadow = true
 trample_resistance = 3.0
+icon = ExtResource("icon")
+build_hint_key = &"TUTORIAL_BUILD_ESPELETIA_BARCLAYANA"
+height_m = 2.0
 id = &"espeletia_barclayana"
-name_key = &"FLORA_ESPELETIA_BARCLAYANA"
-name_gender = 0
 density_by_biome = {
 0: 0.57,
 1: 0.285,
@@ -27,12 +56,5 @@ altitude_band = Vector2i(4, 20)
 patch_frequency = 0.07
 patch_cut = 0.22
 patch_edge = 0.08
-displaceable = false
 walk_penalty = 0.4
 variants = Array[Texture2D]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])
-scientific_name = "Espeletia barclayana"
-family = "asteraceae"
-height_m = 2.0
-fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_1", "NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_2", "NARRATIVE_FLORA_FACT_ESPELETIA_BARCLAYANA_3")
-photo = ExtResource("photo")
-photo_live = ExtResource("photo_live")
