@@ -24,3 +24,6 @@ enum Kind {
 ## OPEN_JOURNAL: species id whose bitácora page to show (empty = run spread).
 ## SNAPSHOT: optional suffix for the file name.
 @export var species: StringName = &""
+## WALK_TO in CinematicShot.animal_beats: bolt at the species' flee speed
+## (AnimalData.flee_fps_scale) instead of its ordinary one.
+@export var flee: bool = false

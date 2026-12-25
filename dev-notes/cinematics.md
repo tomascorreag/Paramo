@@ -12,8 +12,8 @@ ffmpeg. Nothing here ships: `scripts/cinematics/*`, `scenes/cinematics/*`,
 |---|---|
 | `scenes/cinematics/cinematic.tscn` | Inherits `procedural_base` (not level1). TitleIntro `play_intro=false`, Tutorial `enabled=false`, RunController dev keys off, plus a `CinematicDirector` |
 | `CinematicSet` (`resources/cinematics/sets/`) | Generation params + seed + ecosystem, terrain overrides (`ground_cells`: cell → altitude, forced flat ground), then dressing: `clear_rects`, `placements` (cell → kind, spawned mature), `mature_rects` |
-| `CinematicShot` (`resources/cinematics/shots/`) | Set, locale, `pixel_scale` (all shots 8: a 240×135 close-up at 1080p), frozen `time_of_day`, season look, rain, `wind`, visitors, `ladders` (foot → top, standing from frame 0), start cell/facing, beats, `clear_walk_route`, crossfade length, `rng_seed` |
-| `CinematicBeat` | `WALK_TO cell`, `WAIT seconds`, `FACE facing`, `INSPECT cell`, `OPEN_JOURNAL species`, `CLOSE_JOURNAL`, `SNAPSHOT`; `seconds` on any non-WAIT beat is a hold after it |
+| `CinematicShot` (`resources/cinematics/shots/`) | Set, locale, `pixel_scale` (all shots 8: a 240×135 close-up at 1080p), frozen `time_of_day`, season look, rain, `wind`, visitors, `ladders` (foot → top, standing from frame 0), start cell/facing, beats, `clear_walk_route`, one scripted `animal` with its own `animal_beats`, crossfade length, `rng_seed` |
+| `CinematicBeat` | `WALK_TO cell`, `WAIT seconds`, `FACE facing`, `INSPECT cell`, `OPEN_JOURNAL species`, `CLOSE_JOURNAL`, `SNAPSHOT`; `seconds` on any non-WAIT beat is a hold after it. `flee` on an animal's WALK_TO = its flee speed |
 | `CinematicDirector` | Configures ProceduralWorld/VisitorSpawner/locale/scale in `_enter_tree` (before any sibling `_ready`), stages the world after `generation_finished`, runs beats, prints frame marks |
 | `scripts/tools/render_cinematic.py` | Movie Maker render → trim → loop crossfade → MP4 |
 
@@ -56,10 +56,24 @@ Morning (`time_of_day 0.34`: shadow length ≈ −19 px at opacity ≈ 0.44, aga
 Grass shot (`grass_midday`): from the a6 riverside terrace, climb the ladder
 (22,25) → (21,25) to a10, walk the edge by the waterfall to (22,21), come back
 down and home. `time_of_day 0.48`. (Was `night_walk` at 0.92; swapped with the lake.)
+Rabbit variant (`grass_midday_rabbit`, 18.9 s): the same player timeline with a
+scripted conejo on the a10 terrace. It waits at (19,29) on the ledge above the
+start, follows the player as far as (21,26), and bolts back when they turn round.
+Its brain is off: at midday a wild one would be in its burrow. From (22,28) and
+from (22,21) the view only shares the terrace's edge cells, so it stays on those.
+The portfolio's grass clip is this file started at frame 377.
 Lake shot (`lake_night`, set `summit_lake.tres`): the player stays on the a26
 rim the whole shot. From (12,15), which is the top of a ladder from (12,16)
 below (standing, never climbed), walk 7 steps along the rim to (15,11), turn
 NW to the lake for 2 s, walk back. `time_of_day 0.92` (lantern), `wind = 1.6`.
+`lake_night_portrait` is the same shot at `pixel_scale = 4` for the phone notice
+(`docs/phone/`): 180×270 of world, 0 frames off the map. To rebuild its loop:
+
+```bash
+uv run scripts/tools/render_cinematic.py lake_night_portrait --resolution 720x1080 --fps 20
+ffmpeg -i cinematics_out/lake_night_portrait.mp4 -an -c:v libx264 -preset veryslow -crf 28 -pix_fmt yuv420p -movflags +faststart docs/phone/lake.mp4
+ffmpeg -i docs/phone/lake.mp4 -frames:v 1 -q:v 5 docs/phone/lake.jpg
+```
 
 The rim was not walkable as generated: its a26 cells touch only diagonally
 (movement is 4-connected), so every rim stretch was an island of 1–2 cells.

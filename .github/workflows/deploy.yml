@@ -121,6 +121,14 @@ jobs:
           test -f "${EXPORT_DIR}/music/samples/uzu-drumkit.json"
           test -f "${EXPORT_DIR}/music/soundfonts/0750_FluidR3_GM_sf2_file.js"
 
+      # The page a touch-only device is redirected to by the export's head_include.
+      # Without it a phone gets a 404 instead of the notice.
+      - name: Bundle phone notice
+        run: |
+          mkdir -p "${EXPORT_DIR}/phone"
+          cp docs/phone/* "${EXPORT_DIR}/phone/"
+          test -f "${EXPORT_DIR}/phone/index.html"
+
       # --- deploy: main -> gh-pages root ------------------------------------------
       # keep_files: true so refreshing the root build does NOT delete the staging/
       # subdir. Tradeoff: a file removed from the export set would linger as a stale
