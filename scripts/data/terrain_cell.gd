@@ -98,19 +98,6 @@ var drop_height: int = 2
 var fall_rise_dir_b: Vector2i = Vector2i.ZERO
 var drop_height_b: int = 0
 
-# Only meaningful when kind == WATERFALL. When true, the painter renders the
-# falling-water column but skips the basin pool (water + dirt floor + back
-# walls) at the bottom of the drop. Used for south-cliff exit waterfalls,
-# where the water cascades into the painted rock skirt rather than landing
-# in a real basin: no TerrainCell exists below the cliff lip to host a basin,
-# and a synthetic basin tile would float in front of the cliff face.
-var void_basin: bool = false
-
-# Width of the river segment passing through this cell, in cells. 0 means
-# "not a river cell" (lake interior or any non-river water). The river
-# starts at width 2 leaving the lake and may shrink at branches.
-var river_width: int = 0
-
 # Procedurally-assigned object kind to spawn at this cell during scene build.
 # &"" = no object. Filled by TerrainGenerator's _assign_objects pass and read
 # by ObjectPainter. ObjectPainter looks up the kind in WorldObjectData
@@ -118,6 +105,23 @@ var river_width: int = 0
 # tile painter: objects are Node2D instances with their own sprites/shadows,
 # not tiles painted into Ground/Structures layers.
 var object_kind: StringName = &""
+
+
+## Whether this is land a person can stand on or a plant can root in: ground
+## with a flat top. A slope is ground but not level.
+func is_level_ground() -> bool:
+	return kind == Kind.GROUND and (
+			ground_shape == GroundShape.FULL_CUBE or ground_shape == GroundShape.FLAT)
+
+
+func is_water() -> bool:
+	return kind == Kind.WATER or kind == Kind.WATERFALL
+
+
+## The surface the water here rests at. A fall is stored at its lip, so this is
+## its basin. Only meaningful when is_water().
+func water_level() -> int:
+	return altitude - drop_height if kind == Kind.WATERFALL else altitude
 
 
 static func make_empty() -> TerrainCell:

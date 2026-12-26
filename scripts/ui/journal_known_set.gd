@@ -1,6 +1,6 @@
 @tool
 class_name JournalKnownSet
-extends Control
+extends JournalSection
 
 ## One titled reference section on the journal's right page — "known buildings" or
 ## "known flora" — showing the REAL in-world art for each thing the player can put
@@ -47,7 +47,7 @@ extends Control
 ## — locked, cost, affordable — because the swatch's own fade is driven off it.
 ##
 ## DISCOVERY, when `require_discovery` is on. Contents are authored in the scene
-## as before, but a section with that flag asks the run's FloraCodex which of them
+## as before, but a section with that flag asks the run's SpeciesCodex which of them
 ## the player has actually identified in the world and draws only those — so the
 ## flora page fills in as the mountain is walked. Everything index-based below
 ## (cell sizes, hit rects, ink runs) is in DRAWN order, which is what makes
@@ -59,24 +59,6 @@ extends Control
 ## @tool so both sections render in the editor. Unlike RunCalendar's preview mode
 ## there is nothing to fake here: the tileset scan is pure resource work and needs
 ## no autoloads, so the editor shows the real swatches.
-
-## Which spread of the book this section belongs to. FieldJournal.show_spread
-## flips every section's visibility by this tag; "run" is the spread the book
-## opens on.
-@export var spread: StringName = &"run"
-
-## Section heading — a TRANSLATION KEY, resolved in _draw. Lowercase in every
-## locale, per the project's UI copy convention.
-##
-## The Spanish here was chosen ACCENT-FREE for Eggmode, the title face until
-## 2026-09-11 (FantasticBoogaloo, the face now, has the full set), which
-## ships 107 glyphs and has no á é í ó ú ü ñ ¿ … — a heading with one would render
-## tofu. tests/test_journal_pages.gd asserts the coverage; see the CSV for the
-## accent-free wording actually used.
-@export var title: String = "JOURNAL_KNOWN_BUILDINGS":
-	set(value):
-		title = value
-		queue_redraw()
 
 @export_group("Contents")
 ## TileSlots names to cut out of `tileset` — the tile-painted structures. Resolved
@@ -105,6 +87,15 @@ extends Control
 		# they look.
 		_invalidate()
 		queue_redraw()
+
+## Fill `textures` and `entry_ids` from the species the player can sow
+## (ObjectRegistry.sowable), each at its mature stage, instead of from the scene.
+@export var lists_sowable_flora: bool = false:
+	set(value):
+		lists_sowable_flora = value
+		if value:
+			_list_flora()
+		notify_property_list_changed()
 
 ## The TileSet `tile_kinds` are cut out of. The journal's is base_tileset.tres,
 ## the same one StructureLayerManager paints structures into.
@@ -154,9 +145,6 @@ extends Control
 		cell_sizes = value
 		_rebuild()
 
-## The page's warp quantisation. The title row rounds up to a multiple of this, so
-## changing the title face or size cannot knock the swatch row off phase. Keep it
-## equal to the page's `row_block_px`; tests/test_journal_pages.gd guards that.
 ## Stand every swatch's INK on the cell's bottom row instead of centring it.
 ## For a set whose entries differ a lot in height (the flora: a 24-row
 ## frailejón beside a 10-row shrub) centring puts each ink top at a different
@@ -171,53 +159,15 @@ extends Control
 		align_ink_bottom = value
 		_rebuild()
 
-## Draw only the entries the run's FloraCodex has recorded. Off for the buildings
+## Draw only the entries the run's SpeciesCodex has recorded. Off for the buildings
 ## section, which is a list of what the player CAN build and is complete from the
 ## first page turn; on for the flora, which is a list of what they have FOUND.
 ##
-## Inert without a FloraCodex in the tree — see the header.
+## Inert without a SpeciesCodex in the tree — see the header.
 @export var require_discovery: bool = false:
 	set(value):
 		require_discovery = value
 		_rebuild()
-
-@export var block_px: int = 18:
-	set(value):
-		block_px = value
-		_rebuild()
-
-## Air between the heading and the swatch row, in texels. Negative pulls the row
-## UP into the heading — which is where the visible hole is: the rule sits
-## `header_underline_offset_px` rows into its block and the rest of that block is
-## blank paper the swatches used to start after.
-##
-## A REQUEST, NOT THE ANSWER. Any value is legal to type. `header_row_px()` resolves
-## it to the nearest row top that keeps every swatch's INK off a seam it does not
-## have to cross (JournalBlocks), never going above the heading's own rule, and
-## ties resolve upward because a negative gap is a request to tighten. The
-## Inspector reports the correction; audit_page_blocks.gd prints the full list of
-## legal tops and the slack behind them.
-##
-## So the freedom here is real but uneven, and it is set by the ART: a 30-texel
-## fence in a 36-texel window can start at 7 of the 18 phases, a 21-texel ladder at
-## 16 of them, and the section gets the intersection. Asking for more than the ink
-## allows is not an error — it just resolves to the nearest thing that renders.
-@export_range(-36, 36) var header_gap_px: int = 0:
-	set(value):
-		header_gap_px = value
-		_rebuild()
-		update_configuration_warnings()
-
-## Whether the heading's rule gets a block of its own or shares the swatch row's
-## first block — i.e. whether a `header_gap_px` of 0 means two blocks of heading or
-## one. SHARE_ROW is worth a whole block wherever the swatch ink can clear the rule
-## and still land clean; the snap says whether it can, and audit_page_blocks.gd
-## prints the answer without having to author it first.
-@export var header_underline_mode: JournalTitle.Underline = JournalTitle.Underline.OWN_BLOCK:
-	set(value):
-		header_underline_mode = value
-		_rebuild()
-		update_configuration_warnings()
 
 ## Extra texels around a swatch that still count as pointing at it. On top of
 ## `entry_rect`'s own rule that the whole DRAWN swatch is hittable, which is the
@@ -229,37 +179,6 @@ extends Control
 @export_range(0, 8) var hit_padding_px: int = 2:
 	set(value):
 		hit_padding_px = value
-		queue_redraw()
-
-@export_group("Type")
-## Title face. Leave null to fall back to the theme's Label font. The journal sets
-## the title face — a section heading is something you WROTE at the top of the list.
-@export var header_font: Font = null:
-	set(value):
-		header_font = value
-		_rebuild()
-
-## Must be a multiple of the face's native em (16 for Eggmode; FantasticBoogaloo
-## is an outline face, legal at any size) or the rasteriser
-## duplicates roughly one pixel row per em at a different place in every glyph and
-## the line visibly staggers. See tests/test_journal_pages.gd.
-@export var header_font_size: int = 16:
-	set(value):
-		header_font_size = value
-		_rebuild()
-
-## Rows below the title's block that its underline sits at. Must stay clear of both
-## seams of the block it lands in.
-@export_range(0, 17) var header_underline_offset_px: int = 2:
-	set(value):
-		header_underline_offset_px = value
-		# _rebuild, not queue_redraw: this feeds header_row_px()'s floor, so it can
-		# move the swatch row as well as the rule.
-		_rebuild()
-
-@export var text_color: Color = Palette.P06:
-	set(value):
-		text_color = value
 		queue_redraw()
 
 @export_group("Ink")
@@ -275,12 +194,6 @@ extends Control
 ## Swatches are laid out from this node's left edge with this much lead-in, on the
 ## 4-texel column grid the page's `col_block_px` snaps to.
 const _LEFT_INSET_PX: int = 8
-
-## Wobble amplitude of the heading's rule. Named rather than left to
-## JournalTitle.draw's default because `header_row_px`'s floor is computed from it:
-## the rule inks `2 * this` rows more than its thickness, and a floor that misses
-## them lets a tightened swatch row print through the top of its own rule.
-const _RULE_WOBBLE_PX: int = 1
 
 ## How far a hovered swatch lifts off the paper, in texels.
 ##
@@ -321,9 +234,9 @@ static var _indices: Dictionary[String, TileKindIndex] = {}
 ## Fade applied to a locked entry's swatch, via the ink shader's `dim` uniform.
 const LOCKED_ALPHA: float = 0.4
 
-# The run's FloraCodex, bound in _ready when `require_discovery` is on. Null =
+# The run's SpeciesCodex, bound in _ready when `require_discovery` is on. Null =
 # no discovery system = draw everything.
-var _codex: Node = null
+var _codex: SpeciesCodex = null
 # Which entry ids the codex has recorded, or {} while nothing is bound. Guarded
 # by `_codex`, not by emptiness: an empty codex is a legitimate state (the run
 # has just started and the player has identified nothing), and it must hide every
@@ -360,7 +273,7 @@ func _ready() -> void:
 	# gui_disable_input anyway — IGNORE keeps this out of the picking pass.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if require_discovery and not Engine.is_editor_hint():
-		# Deferred: FloraCodex joins its group in its own _ready, and this node
+		# Deferred: SpeciesCodex joins its group in its own _ready, and this node
 		# sits inside the journal's SubViewport several scenes down — order
 		# unknown, exactly as JournalShopInput finds UnlockState.
 		_bind_codex.call_deferred()
@@ -373,11 +286,11 @@ func _ready() -> void:
 func _bind_codex() -> void:
 	if not is_inside_tree():
 		return
-	var codex: Node = get_tree().get_first_node_in_group(FloraCodex.GROUP)
+	var codex := get_tree().get_first_node_in_group(SpeciesCodex.GROUP) as SpeciesCodex
 	if codex == null:
 		return
 	_codex = codex
-	codex.connect(&"discovered", _on_discovered)
+	codex.discovered.connect(_on_discovered)
 	_refresh_known()
 
 
@@ -388,49 +301,9 @@ func _on_discovered(_species: StringName) -> void:
 func _refresh_known() -> void:
 	_known = {}
 	if _codex != null and is_instance_valid(_codex):
-		for id: String in _codex.call(&"known_ids"):
+		for id: String in _codex.known_ids():
 			_known[StringName(id)] = true
 	_rebuild()
-
-
-## Where the swatch row starts. The heading's cost plus `header_gap_px`, RESOLVED:
-## the request is snapped to the nearest row top that keeps every swatch's ink off
-## an avoidable seam and clears the heading's own rule. See `header_gap_px`.
-##
-## Not cached. It reads the swatch textures to get their ink, and those change with
-## `tile_kinds`, `textures`, `cell_sizes` and the tileset — a cache here would be a
-## fifth thing to invalidate. The ink rects behind it are cached statically, so the
-## cost is arithmetic over a handful of entries.
-func header_row_px() -> int:
-	return JournalBlocks.snap_top(requested_header_row_px(), content_ink_runs(),
-			block_px, JournalTitle.rule_floor(underline_y(), _RULE_WOBBLE_PX))
-
-
-## What `header_gap_px` would give if the page had no warp — the number the author
-## typed, before the snap. Reported in the Inspector beside the resolved one, and
-## the difference is what the block grid cost this section.
-##
-## The floor is NOT applied here: a gap negative enough to reach into the rule's
-## block is a legitimate request (that block is mostly blank paper), and it is the
-## snap that stops it short of the rule's own ink.
-func requested_header_row_px() -> int:
-	var underlined: bool = header_underline_mode == JournalTitle.Underline.OWN_BLOCK
-	return JournalTitle.row_px(active_header_font(), header_font_size, block_px,
-			underlined) + header_gap_px
-
-
-## Height of the title's own block(s), before any rule. Derived from the face, so a
-## two-block title face cannot end up with its rule drawn through its own descenders
-## — which `maxi(1, block_px)` used to allow.
-func title_block_px() -> int:
-	return JournalTitle.row_px(active_header_font(), header_font_size, block_px, false)
-
-
-## The row the heading's rule is drawn at. In SHARE_ROW this lands in the swatch
-## row's own first block; in OWN_BLOCK, in the block kept for it. Same expression
-## either way — what the mode changes is what the section charges itself for it.
-func underline_y() -> int:
-	return title_block_px() + header_underline_offset_px
 
 
 ## Each swatch's ink as a JournalBlocks run, relative to the swatch row's top.
@@ -463,48 +336,9 @@ func _ink_top_in_cell(cell: Vector2i, ink: Rect2) -> float:
 	return (float(cell.y) - ink.size.y) * 0.5
 
 
-## Every run of ink this section draws, in its own local space, labelled. The
-## surface tests/test_journal_pages.gd and audit_page_blocks.gd check the warp
-## contract against — the drawn pixels, not the nodes holding them.
-func ink_runs() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var t := JournalTitle.ink_run(active_header_font(), header_font_size)
-	out.append({"name": "title", "top": t.x, "height": t.y})
-	var r := JournalTitle.rule_ink(underline_y(), _RULE_WOBBLE_PX)
-	out.append({"name": "rule", "top": r.x, "height": r.y})
-	var top: int = header_row_px()
-	var index: int = -1
-	for tex: Texture2D in swatch_textures():
-		index += 1
-		var run := swatch_ink_run(index, tex)
-		var id: StringName = entry_id_at(index)
-		out.append({
-			"name": "swatch %s" % (id if id != &"" else str(index)),
-			"top": top + run.x,
-			"height": run.y,
-		})
-	return out
-
-
-func _get_configuration_warnings() -> PackedStringArray:
-	var out := PackedStringArray()
-	var resolved: int = header_row_px()
-	var asked: int = requested_header_row_px()
-	if resolved != asked:
-		out.append(("header_gap_px %d puts the swatch row at %d, which straddles a "
-			+ "warp seam. Drawing at %d (gap %d). Run audit_page_blocks.gd for the "
-			+ "legal tops.") % [header_gap_px, asked, resolved,
-				resolved - (asked - header_gap_px)])
-	for run: Dictionary in ink_runs():
-		if not JournalBlocks.is_clean(run["top"], run["height"], block_px):
-			out.append("%s inks %d rows at %d and crosses an avoidable seam"
-				% [run["name"], run["height"], run["top"]])
-	return out
-
-
-## The title face actually used: the export if set, else the theme's Label font.
-func active_header_font() -> Font:
-	return header_font if header_font != null else get_theme_font(&"font", &"Label")
+func _content_name(index: int) -> String:
+	var id: StringName = entry_id_at(index)
+	return "swatch %s" % (id if id != &"" else str(index))
 
 
 ## Every swatch texture this section shows, tiles first then plain textures, in the
@@ -567,17 +401,24 @@ func _is_shown(authored: int) -> bool:
 	return id != &"" and _known.has(id)
 
 
+func _list_flora() -> void:
+	var art: Array[Texture2D] = []
+	var ids := PackedStringArray()
+	for plant: PlantObjectData in ObjectRegistry.sowable():
+		art.append(plant.variants.back())
+		ids.append(String(plant.id))
+	textures = art
+	entry_ids = ids
+
+
+# Contents that come from the registry must not be saved into the scene as well.
+func _validate_property(property: Dictionary) -> void:
+	if lists_sowable_flora and property["name"] in [&"textures", &"entry_ids"]:
+		property["usage"] = PROPERTY_USAGE_NONE
+
+
 func _invalidate() -> void:
 	_entries_dirty = true
-
-
-## Replaces the authored contents at runtime. Kept for a caller that wants to
-## swap the whole list; DISCOVERY does not go through here — it filters the
-## authored contents instead (see `require_discovery`), so the section keeps the
-## per-entry cell sizes and ids the scene authored.
-func set_known(kinds: PackedStringArray, texs: Array[Texture2D]) -> void:
-	tile_kinds = kinds
-	textures = texs
 
 
 # --- Shop state (JournalShopInput drives these) ------------------------------
@@ -680,7 +521,8 @@ func _state_for(index: int) -> Dictionary:
 # --- Pointer feedback (JournalShopInput drives these too) --------------------
 
 ## The FTUE's "buy this": the entries named bob vertically by the offset given,
-## set per frame by FieldJournal from its cue clock. ONE texel of travel (see
+## set per frame by FieldJournal from its cue clock, and one still for sale shows in
+## full ink at the top of the bob. ONE texel of travel (see
 ## WIGGLE_PX), the same budget the hover lift already spends, so the ink never
 ## crosses a warp block it did not already cross.
 func set_wiggle(ids: Array[StringName], px: int) -> void:
@@ -775,8 +617,10 @@ func _apply_states() -> void:
 		var hovered: bool = i == _hovered and reacts_to_hover(i)
 		var m := r.material as ShaderMaterial
 		if m != null:
-			m.set_shader_parameter(&"dim",
-				(HOVER_ALPHA if hovered else LOCKED_ALPHA) if locked else 1.0)
+			var ink: float = 1.0
+			if locked and _wiggle_offset(i) >= 0:
+				ink = HOVER_ALPHA if hovered else LOCKED_ALPHA
+			m.set_shader_parameter(&"dim", ink)
 		if i < _rest_positions.size():
 			r.position = _rest_positions[i] + Vector2(
 				_deny_offset(i), (-HOVER_LIFT_PX if hovered else 0) + _wiggle_offset(i))
@@ -846,6 +690,10 @@ static func _index_for(ts: TileSet, src_id: int) -> TileKindIndex:
 # ink material applies to THEM alone: a CanvasItem's material covers everything
 # that item draws, so hanging it on this node would push the title text through the
 # ramp too.
+func _relayout() -> void:
+	_rebuild()
+
+
 func _rebuild() -> void:
 	# Before the tree check: a setter poked while the node is still loading must
 	# still drop the cached entries, or the first in-tree rebuild draws the list
@@ -904,10 +752,3 @@ func _rebuild() -> void:
 		_swatches.append(r)
 
 	_apply_states()
-
-
-func _draw() -> void:
-	# The rule's row is the same in both underline modes — what SHARE_ROW changes is
-	# whether the section charges itself a block for it, not where it is drawn.
-	JournalTitle.draw(self, active_header_font(), header_font_size, title,
-		int(size.x), text_color, underline_y(), _RULE_WOBBLE_PX)

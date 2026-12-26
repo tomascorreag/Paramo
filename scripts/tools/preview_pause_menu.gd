@@ -1,5 +1,5 @@
 extends SceneTree
-## Renders the pause modal's three views in both locales.
+## Renders the pause modal's four views in both locales.
 ##
 ## The modal is pixel-pinned: Panel.custom_minimum_size IS the content box (the
 ## MarginContainer is anchored to the panel rect, not sized by it), so a view
@@ -9,9 +9,12 @@ extends SceneTree
 ##
 ##   0_main_en / 1_main_es      settings + info sections
 ##   2_about_en / 3_about_es    credits + the licence links, under the back arrow
-##   4_confirm_en / 5_confirm_es the quit guard
+##   4_confirm_en / 5_confirm_es the restart guard
 ##   6_lang_en / 7_lang_es      the language dropdown, open
 ##   8_check_en                 the fullscreen checkbox ticked
+##   9_credits_en / 9_credits_es  the photographs seen and who took them, a page of about
+##   10_foot_en / 10_foot_es    the same, turned by the mouse wheel to its foot
+##   11_none_en / 11_none_es    the same before any has been seen
 ##
 ## What to look for, i.e. the failures it exists to catch:
 ##   - Every row's glyphs inside its frame, in BOTH languages. Spanish runs ~25%
@@ -22,11 +25,11 @@ extends SceneTree
 ##     the theme face (Tiny5, full Spanish set) — Eggmode would drop both.
 ##   - The open dropdown must sit UNDER its row and over the rows below it, and
 ##     its frame must not run past the panel's own frame.
-##   - The back chevron only appears on the submenu states (2..5), never on main.
+##   - The back chevron only appears on the submenu states (2..5, 9), never on main.
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_pause_menu.gd -- --out preview_out/pause
 ##
 ## Args:
@@ -53,6 +56,12 @@ const STATES: Array[Array] = [
 	["6_lang_en", "en_GB", 0, true, false],
 	["7_lang_es", "es_CO", 0, true, false],
 	["8_check_en", "en_GB", 0, false, true],
+	["9_credits_en", "en_GB", 3, false, false],
+	["9_credits_es", "es_CO", 3, false, false],
+	["10_foot_en", "en_GB", 3, false, false],
+	["10_foot_es", "es_CO", 3, false, false],
+	["11_none_en", "en_GB", 3, false, false],
+	["11_none_es", "es_CO", 3, false, false],
 ]
 
 ## Two frames of settle (the containers lay out on the frame after the view
@@ -62,6 +71,7 @@ const FRAMES_PER_STATE: int = 4
 var _out_dir: String = "user://"
 var _vp: SubViewport
 var _pause: CanvasLayer
+var _codex: Node
 var _frames: int = 0
 
 
@@ -71,13 +81,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		if argv[i] == "--out" and i + 1 < argv.size():
-			_out_dir = argv[i + 1]
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -113,6 +117,9 @@ func _process(_delta: float) -> bool:
 	match t % FRAMES_PER_STATE:
 		0:
 			_build(STATES[index])
+		FRAMES_PER_STATE - 2:
+			if "_foot_" in String(STATES[index][0]):
+				_wheel_to_the_foot()
 		FRAMES_PER_STATE - 1:
 			_capture(String(STATES[index][0]))
 	return false
@@ -129,6 +136,7 @@ func _build(state: Array) -> void:
 	# which this tool bypasses. Ask for it by hand.
 	_pause.call(&"_refresh_language_row")
 	# The view swap closes the dropdown, so open it after, not before.
+	_see_photos(not "_none_" in String(state[0]))
 	_pause.call(&"_set_view", int(state[2]))
 	if bool(state[3]):
 		_pause.call(&"_toggle_language_popup")
@@ -138,13 +146,47 @@ func _build(state: Array) -> void:
 	(_pause.get_node("%CheckFill") as Control).visible = bool(state[4])
 
 
+# A run that has shown every photograph the game has, or none.
+func _see_photos(all: bool) -> void:
+	if _codex == null:
+		_codex = (load("res://scripts/systems/ecology/species_codex.gd") as GDScript).new()
+		root.add_child(_codex)
+	_codex._shown.clear()
+	if not all:
+		return
+	var registry: GDScript = load("res://scripts/data/animal_registry.gd")
+	for object: Resource in ObjectRegistry.ALL:
+		if object is PlantObjectData:
+			_codex.photo_shown(object.species.sheet)
+			_codex.photo_shown(object.species.field)
+	for animal: Resource in registry.ALL:
+		for photo: PhotoData in animal.trap_photos:
+			_codex.photo_shown(photo)
+
+
+# The wheel turned over a link: a button must hand it on to the list.
+func _wheel_to_the_foot() -> void:
+	var scroll := _pause.get_node("%CreditList") as ScrollContainer
+	var links := scroll.find_children("*", "LinkButton", true, false)
+	for i in 200:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		e.pressed = true
+		e.position = (links[0] as LinkButton).get_global_rect().get_center() if i == 0 \
+				else scroll.get_global_rect().get_center()
+		e.global_position = e.position
+		_vp.push_input(e, true)
+		if i == 0 and scroll.scroll_vertical == 0:
+			push_error("preview_pause_menu: the wheel over a link does not scroll the credits.")
+	var bar := scroll.get_v_scroll_bar()
+	if scroll.scroll_vertical < bar.max_value - bar.page:
+		push_error("preview_pause_menu: the wheel does not reach the end of the credits.")
+
+
 func _capture(name_: String) -> void:
 	var img := _vp.get_texture().get_image()
 	img.save_png("%spause_%s_full.png" % [_out_dir, name_])
 	var crop := img.get_region(CROP)
 	crop.save_png("%spause_%s.png" % [_out_dir, name_])
-	# NEAREST upscale: at 1:1 the 8px rows are unreadable in a still.
-	crop.resize(CROP.size.x * PIXEL_SCALE, CROP.size.y * PIXEL_SCALE,
-		Image.INTERPOLATE_NEAREST)
-	crop.save_png("%spause_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
+	ToolShot.upscaled(crop, PIXEL_SCALE).save_png("%spause_%s_%dx.png" % [_out_dir, name_, PIXEL_SCALE])
 	print("saved pause_%s" % name_)

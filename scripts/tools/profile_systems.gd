@@ -21,21 +21,19 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (the map paints tiles and
 ## the fire VFX are real nodes).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_systems.gd
 ##
 ## Args:
 ##   --scene <res>   map (default: level1)
 ##   --fires <n>     fires alight before measuring (default 80, the shipped
-##                   FireManager.MAX_CONCURRENT_BURNING)
+##                   FireProfile.max_concurrent_burning)
 ##   --visitors <n>  crowd (default 8, the shipped max_concurrent)
 ##   --damage <n>    cells worn before measuring, for the regrowth ledger
 ##                   (default 300)
 
 const DEFAULT_SCENE := "res://scenes/maps/level1.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 const DT: float = 1.0 / 60.0
 
 var _scene_path: String = DEFAULT_SCENE
@@ -48,8 +46,7 @@ var _pathfinder: Pathfinder = null
 var _spawner: Node = null
 var _frames: int = 0
 var _walk_until: int = -1
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 ## Set by ProceduralWorld.generation_finished. Grid-identity stability is NOT a
 ## substitute and this tool proved it: the pathfinder's graph settles while the
 ## painter is still laying tiles across frames, so a sample taken then finds
@@ -61,15 +58,10 @@ var _rows: Array = []
 
 
 func _initialize() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--scene": _scene_path = argv[i + 1]; i += 1
-			"--fires": _fires = int(argv[i + 1]); i += 1
-			"--visitors": _visitors = int(argv[i + 1]); i += 1
-			"--damage": _damage = int(argv[i + 1]); i += 1
-		i += 1
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_fires = ToolArgs.value("--fires", _fires)
+	_visitors = ToolArgs.value("--visitors", _visitors)
+	_damage = ToolArgs.value("--damage", _damage)
 
 
 func _process(_delta: float) -> bool:
@@ -408,7 +400,7 @@ func _print_rows() -> void:
 
 
 func _settled() -> bool:
-	_pathfinder = root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
+	_pathfinder = ToolStage.pathfinder(self)
 	if _pathfinder == null:
 		return false
 	var pw := root.get_tree().get_first_node_in_group(&"procedural_world")
@@ -417,15 +409,7 @@ func _settled() -> bool:
 			if not pw.is_connected(&"generation_finished", _on_painted):
 				pw.connect(&"generation_finished", _on_painted)
 			return false
-	var grid: Object = _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES
+	return _watch.settled(_pathfinder)
 
 
 func _on_painted() -> void:

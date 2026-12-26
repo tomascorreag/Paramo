@@ -61,11 +61,10 @@ var biodiversity: float = 0.0
 # Multi-cell occupants (bridges) register the same node reference at every
 # cell they cover. One occupant per cell — set_occupant rejects double-claim
 # with a warning. Cleared when the occupant is freed (occupant calls
-# clear_occupant in its _exit_tree). Pathfinder reads occupant.blocks_movement()
-# in is_walkable and occupant.walk_penalty() in step cost. Lifetime is tied
+# clear_occupant in its _exit_tree). Lifetime is tied
 # to the scene tree, not the grid: a fresh build() leaves this null and
-# occupants re-register from a graph_changed handler.
-var occupant: Node2D = null
+# WorldOccupant re-claims its cells on Pathfinder.grid_rebuilt.
+var occupant: WorldOccupant = null
 
 
 static func make_walkable(

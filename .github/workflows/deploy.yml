@@ -27,9 +27,9 @@ jobs:
     container:
       # Tag must match the Godot version in CLAUDE.md / project.godot; the digest
       # pins WHICH build of that tag, since a tag can be repointed at any time.
-      image: barichello/godot-ci:4.6.1@sha256:f7593b4b88a572d976979b699052c67512e91fb4b99bfb43e8f4969a9312e069
+      image: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
     env:
-      GODOT_VERSION: "4.6.1"
+      GODOT_VERSION: "4.8"
       EXPORT_DIR: build/web
     steps:
       - name: Checkout
@@ -45,6 +45,18 @@ jobs:
           mkdir -v -p ~/.local/share/godot/export_templates/
           mv "/root/.local/share/godot/export_templates/${GODOT_VERSION}.stable" "${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
 
+      # The web presets export with our own stripped engine, which has to be built
+      # from the same Godot version as the editor. An export with an old one succeeds,
+      # so the version string inside the wasm is checked here. Rebuild it with
+      # engine/build_web_template.sh. See dev-notes/web-engine.md.
+      - name: Check the web engine's version
+        run: |
+          unzip -p engine/templates/web_nothreads_release.zip godot.wasm > /tmp/godot.wasm
+          if ! grep -aqF "${GODOT_VERSION}.stable.custom_build" /tmp/godot.wasm; then
+            echo "::error::the committed web engine is not a Godot ${GODOT_VERSION} build; rebuild it with engine/build_web_template.sh"
+            exit 1
+          fi
+
       # Fresh checkout has no .godot/ import cache (it's gitignored). Import first so
       # the export step finds all imported resources. First import can emit errors
       # for transient missing caches; tolerate them and let the export be the gate.
@@ -53,10 +65,9 @@ jobs:
 
       # Gate the deploy on the suite. tests.yml runs the same command on every
       # branch and PR, but nothing stopped a red main from publishing to the
-      # live site until this step existed. .gutconfig.json sets should_exit, so
-      # a failing run quits non-zero and the job stops here.
+      # live site until this step existed. Fails on a failed test or a script error.
       - name: Run GUT
-        run: godot --headless --path . -s addons/gut/gut_cmdln.gd
+        run: bash tests/run_gut.sh
 
       # Regenerate the runtime song copies under docs/music/ from their sources
       # (music/*.strudel.js) so the assets served via the export head_include are
@@ -70,6 +81,13 @@ jobs:
           godot --headless --verbose --export-release "Web" "${EXPORT_DIR}/index.html"
           test -f "${EXPORT_DIR}/index.html" # fail the job if the export produced nothing
 
+      # The generated service worker can serve one build's index.js with another
+      # build's index.wasm to a returning player ("missing Wasm export"). The patch
+      # makes each worker cache one complete build; it fails the job if the
+      # generated file no longer matches what it expects. See dev-notes/web-engine.md.
+      - name: Patch service worker
+        run: godot --headless --path . --script res://scripts/tools/patch_service_worker.gd -- "${EXPORT_DIR}/index.service.worker.js"
+
       # --- staging only -----------------------------------------------------------
       # The generated service worker derives its cache key from the project name
       # ("Paramo-sw-cache-"). Cache Storage is per-ORIGIN, shared across scopes, and
@@ -82,8 +100,8 @@ jobs:
         run: sed -i "s/Paramo-sw-cache-/Paramo-staging-sw-cache-/g" "${EXPORT_DIR}/index.service.worker.js"
 
       # The export's head_include references music/* static assets that Godot does
-      # NOT bundle (the engine bundle + paramo-music.js, which in turn fetches the
-      # song file, the soundfonts and the drum samples). Copy them from docs/music/
+      # NOT bundle (paramo-music.js, which once the game has loaded fetches the
+      # engine bundle, the song file, the soundfonts and the drum samples). Copy them from docs/music/
       # into the export output so the deployed build can load them; drop the
       # dev-only preview page.
       - name: Bundle music assets
@@ -102,6 +120,14 @@ jobs:
           test -d "${EXPORT_DIR}/music/samples/uzu-drumkit"
           test -f "${EXPORT_DIR}/music/samples/uzu-drumkit.json"
           test -f "${EXPORT_DIR}/music/soundfonts/0750_FluidR3_GM_sf2_file.js"
+
+      # The page a touch-only device is redirected to by the export's head_include.
+      # Without it a phone gets a 404 instead of the notice.
+      - name: Bundle phone notice
+        run: |
+          mkdir -p "${EXPORT_DIR}/phone"
+          cp docs/phone/* "${EXPORT_DIR}/phone/"
+          test -f "${EXPORT_DIR}/phone/index.html"
 
       # --- deploy: main -> gh-pages root ------------------------------------------
       # keep_files: true so refreshing the root build does NOT delete the staging/

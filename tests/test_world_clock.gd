@@ -1,12 +1,12 @@
 extends GutTest
 
 # Guards the "pause freezes the world, visually too" contract:
-# WorldClock (scripts/systems/world_clock.gd) drives the `world_time` global
+# WorldClock (scripts/systems/run/world_clock.gd) drives the `world_time` global
 # shader uniform and is pausable, and every world shader animates off that
 # uniform instead of the TIME built-in — TIME keeps running under
 # get_tree().paused, which is exactly the bug this replaced.
 
-const WorldClockScript: GDScript = preload("res://scripts/systems/world_clock.gd")
+const WorldClockScript: GDScript = preload("res://scripts/systems/run/world_clock.gd")
 
 # The shaders that draw the world. A world shader that animates must read
 # `world_time`; UI/post shaders are out of scope (none use TIME today, but a

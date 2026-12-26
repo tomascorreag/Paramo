@@ -12,8 +12,10 @@ extends SceneTree
 ##     white the moment it is whole, and the white fades off; the last still is
 ##     the plain plant. During the arrival every drawn texel is the sprite's own
 ##     colour — anything else is a bug.
-##   - PLANT DISCOVERED: the plant fades to gold, holds, fades back. Smooth,
-##     no dither: this one is a plain alpha-style fade by design.
+##   - PLANT DISCOVERED: a camera flash. Still 0 is the delay (untouched), then
+##     everything around the plant is lit and dark again within ~0.5 s; the
+##     plant stays flat white past that, then fades back.
+##   - PLANT KNOWN: the same at a third of the light.
 ##   - FENCE BUILT: the run grows post by post from the near end at its real
 ##     colours (the overlays own the picture; the cells are erased under
 ##     them), turns flat white once whole, and fades back. If the bright still
@@ -23,18 +25,21 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_spawn_flash.gd -- --out preview_out/flash
 ##
 ## Args:
 ##   --out <dir>       output directory (default: user://)
-##   --scene <res>     map to build on (default: the handcrafted tileset test map)
+##   --scene <res>     map to build on (default: the handcrafted tileset test map; on
+##                     level1 the discovered plant is a grown wild one, and
+##                     the plant_placed row is still under the loading cover)
 ##   --species <id>    plant kind to plant (default: frailejon)
+##   --night           tint the world like midnight; light must not dim with it
 
 const DEFAULT_SCENE := "res://scenes/tools/tileset_test.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
 ## Crop kept around the camera, before the upscale: a plant and its cell.
-const CROP := Vector2i(64, 64)
+const CROP := Vector2i(104, 88)
 const PIXEL_SCALE := 4
 const SETTLE_FRAMES: int = 20
 
@@ -42,17 +47,21 @@ const SETTLE_FRAMES: int = 20
 const PLACED_TIMES: Array[float] = [0.0, 0.1, 0.2, 0.3, 0.42, 0.5, 0.8, 1.1, 1.6]
 ## A 3-cell run reveals over REVEAL_BASE + 2 * REVEAL_PER_CELL.
 const FENCE_TIMES: Array[float] = [0.0, 0.12, 0.24, 0.36, 0.48, 0.58, 0.7, 1.0, 1.3, 1.8]
-const DISCOVERED_TIMES: Array[float] = [0.0, 0.08, 0.16, 0.25, 0.35, 0.5, 0.65, 0.85]
+const DISCOVERED_TIMES: Array[float] = [0.0, 0.21, 0.26, 0.32, 0.42, 0.55, 0.75, 1.0, 1.25, 1.6]
 
 var _out_dir: String = "user://"
 var _scene_path: String = DEFAULT_SCENE
 var _species: StringName = &"frailejon"
+var _night: bool = false
+var _planned: bool = false
 var _frames: int = 0
 var _map: Node
 var _pf: Pathfinder
 var _world: Node
 var _placer: StructurePlacer
 var _plant: Frailejon
+## The one the discovery row flashes: a wild plant where the map has one.
+var _found: Frailejon
 
 ## Rows still to shoot: [name, times, start Callable, camera cell, flash colour].
 var _rows: Array[Array] = []
@@ -72,18 +81,10 @@ func _initialize() -> void:
 		push_error("preview_spawn_flash needs a rendering context. Drop --headless.")
 		quit(1)
 		return
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size(): _out_dir = argv[i + 1]
-			"--scene":
-				if i + 1 < argv.size(): _scene_path = argv[i + 1]
-			"--species":
-				if i + 1 < argv.size(): _species = StringName(argv[i + 1])
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_night = ToolArgs.has("--night")
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_species = ToolArgs.value("--species", _species)
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	if current_scene != null:
 		current_scene.queue_free()
@@ -91,37 +92,20 @@ func _initialize() -> void:
 	root.add_child(_map)
 
 
-# Same reasoning as preview_fence._strip_atmosphere: every tint between the
-# sprite and the framebuffer would make the "no invented colours" check
-# meaningless, so the day/night stack goes.
-func _strip_atmosphere() -> void:
-	for path: String in [
-		"TitleIntro", "RainLayer", "PostProcessLayer", "HUD", "FireAuraLayer",
-		"PauseMenu", "FieldJournal", "BackgroundLayer",
-	]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, false, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-	for path: String in ["Player", "VFXContainer"]:
-		var n := _map.find_child(path, true, false)
-		if n is CanvasItem:
-			(n as CanvasItem).visible = false
-
-
 func _process(delta: float) -> bool:
 	_frames += 1
 	if _frames < SETTLE_FRAMES:
 		return false
-	if _frames == SETTLE_FRAMES:
-		_strip_atmosphere()
+	if not _planned:
+		# A procedural map (--scene res://scenes/maps/level1.tscn) generates
+		# for a while first; a missing grid is reported by _plan.
+		if _generating() and _frames < 4000:
+			return false
+		_planned = true
+		ToolStage.strip_atmosphere(_map)
+		if _night:
+			for n: CanvasModulate in _map.find_children("*", "CanvasModulate", true, false):
+				n.color = Palette.HOVER
 		if not _plan():
 			quit(1)
 			return true
@@ -156,6 +140,31 @@ func _process(delta: float) -> bool:
 # Subjects
 # ----------------------------------------------------------------------------
 
+func _generating() -> bool:
+	var pw := root.get_tree().get_first_node_in_group(&"procedural_world")
+	if pw == null:
+		return false
+	var pf := root.get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
+	return pf == null or pf.grid() == null or pf.grid().occupants_of_kind(_species).is_empty()
+
+
+# The grown plant of the species nearest the player, on a map that has both.
+# What a player actually identifies, where the fresh seedling above is not.
+func _wild_plant() -> Frailejon:
+	var player := root.get_tree().get_first_node_in_group(&"player") as Node2D
+	if player == null:
+		return null
+	var best: Frailejon = null
+	var wild: Dictionary = _pf.grid().occupants_of_kind(_species)
+	for cell: Vector2i in wild:
+		var p := wild[cell] as Frailejon
+		if p != null and p != _plant and (best == null
+				or p.global_position.distance_squared_to(player.global_position)
+				< best.global_position.distance_squared_to(player.global_position)):
+			best = p
+	return best
+
+
 func _plan() -> bool:
 	_pf = root.get_tree().get_first_node_in_group(Pathfinder.GROUP_NAME) as Pathfinder
 	var slm := root.get_tree().get_first_node_in_group(
@@ -183,8 +192,13 @@ func _plan() -> bool:
 	var stand_in: Vector2 = _pf.cell_to_world(plant_cell + Vector2i(1, 1))
 	_rows.append(["plant_placed", PLACED_TIMES, plant.play_placed_flash.bind(stand_in),
 		plant_cell, SpawnFlash.BUILD_COLOR])
-	_rows.append(["plant_discovered", DISCOVERED_TIMES, plant.play_discovery_flash,
-		plant_cell, SpawnFlash.DISCOVER_COLOR])
+	_found = _wild_plant()
+	if _found == null:
+		_found = plant
+	_rows.append(["plant_discovered", DISCOVERED_TIMES, _found.play_photo_flash,
+		_found.cell, SpawnFlash.BUILD_COLOR])
+	_rows.append(["plant_known", DISCOVERED_TIMES,
+		_found.play_photo_flash.bind(true), _found.cell, SpawnFlash.BUILD_COLOR])
 
 	var run := _find_fence_run(grid, plant_cell)
 	if run.is_empty():
@@ -198,11 +212,11 @@ func _plan() -> bool:
 
 # Exactly what TileInteractionController.plant_species does, minus the charge.
 func _spawn_plant(cell: Vector2i) -> Frailejon:
-	var data: WorldObjectData = ObjectPainter.data_for(_species)
+	var data: WorldObjectData = ObjectRegistry.data_for(_species)
 	if not (data is PlantObjectData):
 		push_error("preview_spawn_flash: '%s' is not a plant kind." % _species)
 		return null
-	var plant: Frailejon = load("res://scenes/tools/frailejon.tscn").instantiate()
+	var plant: Frailejon = load("res://scenes/objects/frailejon.tscn").instantiate()
 	plant.cell = cell
 	plant.data = data
 	_world.add_child(plant)
@@ -251,7 +265,7 @@ func _start_row(i: int) -> void:
 	_t = 0.0
 	_shot = 0
 	_stills.clear()
-	_aim_camera(_rows[i][3])
+	ToolStage.aim(_pf, _rows[i][3], 8.0)
 	_baseline = null
 
 
@@ -283,7 +297,10 @@ func _finish_row() -> void:
 	if left > 0:
 		push_error("preview_spawn_flash: %s — %d overlay(s) still alive after the tween." % [name, left])
 		_failed = true
-	if _plant != null and _plant.is_flashing():
+	if _found.get_children().any(func(c: Node) -> bool: return c is FlashGlow):
+		push_error("preview_spawn_flash: %s — the light outlived its tween." % name)
+		_failed = true
+	if _plant.is_flashing() or _found.is_flashing():
 		push_error("preview_spawn_flash: %s — the plant is still flashing after the tween." % name)
 		_failed = true
 
@@ -291,27 +308,6 @@ func _finish_row() -> void:
 # ----------------------------------------------------------------------------
 # Camera / capture
 # ----------------------------------------------------------------------------
-
-func _aim_camera(cell: Vector2i) -> void:
-	var cam := _find_camera(root)
-	if cam == null:
-		push_warning("preview_spawn_flash: no current Camera2D — framing is whatever the map set.")
-		return
-	var tile := _pf.grid().get_tile(cell)
-	var alt: int = tile.altitude_low if tile != null else 0
-	cam.position_smoothing_enabled = false
-	cam.global_position = _pf.cell_to_world(cell) + Vector2(0.0, -alt * Pathfinder.HALF_STEP_PX - 8.0)
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null
-
 
 func _capture() -> void:
 	_stills.append(_crop())
@@ -325,7 +321,7 @@ func _crop() -> Image:
 	var n: int = maxi(1, int(round(float(img.get_width()) / float(root.get_visible_rect().size.x))))
 	var cx: int = img.get_width() / 2
 	var cy: int = img.get_height() / 2
-	var out := Image.create(CROP.x, CROP.y, false, Image.FORMAT_RGBA8)
+	var out := Image.create_empty(CROP.x, CROP.y, false, Image.FORMAT_RGBA8)
 	for y in CROP.y:
 		for x in CROP.x:
 			var px: int = cx + (x - CROP.x / 2) * n
@@ -357,7 +353,7 @@ func _strip(stills: Array[Image]) -> Image:
 	var gap: int = 2
 	var w: int = stills.size() * (CROP.x * PIXEL_SCALE + gap)
 	var h: int = CROP.y * PIXEL_SCALE
-	var big := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var big := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	big.fill(Palette.PANEL_BG)
 	for i in stills.size():
 		var s: Image = stills[i]

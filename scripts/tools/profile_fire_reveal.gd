@@ -25,7 +25,7 @@ extends SceneTree
 ## Needs a rendering context — do NOT pass --headless (there is nothing to
 ## measure without a GPU to compile for).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_fire_reveal.gd
 ##
 ## Args:
@@ -47,8 +47,6 @@ extends SceneTree
 
 const DEFAULT_SCENE := "res://scenes/maps/level1.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 
 # Scripted events, as record-relative frame indices.
 const AT_IGNITE: int = 60
@@ -80,8 +78,7 @@ var _fire: Node = null
 var _cam: Camera2D = null
 
 var _frames: int = 0
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 var _armed_at: int = -1
 var _record_from: int = -1
 
@@ -107,21 +104,16 @@ func _initialize() -> void:
 
 
 func _parse_args() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--scene": _scene_path = argv[i + 1]; i += 1
-			"--fires": _fires = int(argv[i + 1]); i += 1
-			"--record": _record = int(argv[i + 1]); i += 1
-			"--settle": _settle = int(argv[i + 1]); i += 1
-			"--offscreen": _offscreen_px = float(argv[i + 1]); i += 1
-			"--cluster": _cluster_px = float(argv[i + 1]); i += 1
-			"--sprite-flames": _sprite_flames = true
-			"--cold": _cold = true
-			"--no-warmup": _no_warmup = true
-			"--compile-only": _compile_only = true
-		i += 1
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_fires = ToolArgs.value("--fires", _fires)
+	_record = ToolArgs.value("--record", _record)
+	_settle = ToolArgs.value("--settle", _settle)
+	_offscreen_px = ToolArgs.value("--offscreen", _offscreen_px)
+	_cluster_px = ToolArgs.value("--cluster", _cluster_px)
+	_sprite_flames = ToolArgs.has("--sprite-flames")
+	_cold = ToolArgs.has("--cold")
+	_no_warmup = ToolArgs.has("--no-warmup")
+	_compile_only = ToolArgs.has("--compile-only")
 
 
 func _process(_delta: float) -> bool:
@@ -141,7 +133,8 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _armed_at < 0:
-		if not _grid_settled():
+		_pathfinder = ToolStage.pathfinder(self)
+		if not _watch.settled(_pathfinder):
 			if _frames > 3000:
 				push_error("profile_fire_reveal: the grid never settled.")
 				quit(1)
@@ -307,21 +300,6 @@ func _note(idx: int, text: String) -> void:
 # ----------------------------------------------------------------------------
 # Setup
 # ----------------------------------------------------------------------------
-
-func _grid_settled() -> bool:
-	_pathfinder = root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
-	if _pathfinder == null:
-		return false
-	var grid: Object = _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES
-
 
 func _arm() -> bool:
 	_fire = root.get_node_or_null(^"/root/FireManager")

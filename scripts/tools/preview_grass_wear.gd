@@ -35,7 +35,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_grass_wear.gd -- --out /tmp/grass
 ##
 ## Args:
@@ -78,7 +78,6 @@ const WORN_END: float = 0.18
 ## reports "scene has no RegrowthManager". Same rule visitor.gd follows for the
 ## same reason.
 const REGROWTH_GROUP: StringName = &"regrowth"
-const SOURCE_GRASS: int = 0
 const PROCEDURAL_WORLD_GROUP: StringName = &"procedural_world"
 
 var _out_dir: String = "user://"
@@ -102,18 +101,10 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size(): _out_dir = argv[i + 1]
-			"--scene":
-				if i + 1 < argv.size(): _scene_path = argv[i + 1]
-			"--len":
-				if i + 1 < argv.size(): _run_len = maxi(3, int(argv[i + 1]))
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	if ToolArgs.has("--len"):
+		_run_len = maxi(3, int(ToolArgs.value("--len", "")))
 
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	if current_scene != null:
@@ -138,40 +129,6 @@ func _world_ready() -> bool:
 	return false
 
 
-# Same reasoning as preview_fence: gameplay_base ships a night modulate, altitude
-# fog, rain and a post grade, and every one of them shifts the very hue this tool
-# is asking the viewer to compare between adjacent cells.
-func _strip_atmosphere() -> void:
-	for path: String in [
-		"TitleIntro", "RainLayer", "PostProcessLayer", "HUD", "FireAuraLayer",
-		"PauseMenu", "FieldJournal", "BackgroundLayer", "UXOverlay",
-	]:
-		# Recursive: several of these are nested under the map's own subtrees, and
-		# a non-recursive lookup silently finds nothing rather than erroring —
-		# which reads as "the atmosphere was already off".
-		var n := _map.find_child(path, true, false)
-		if n != null:
-			n.set("visible", false)
-	for path: String in ["DayNightController", "AltitudeFogController"]:
-		var n := _map.find_child(path, true, false)
-		if n != null:
-			n.free()
-	for node in _map.find_children("*", "CanvasModulate", true, false):
-		(node as CanvasModulate).color = Color.WHITE
-	for node in _map.find_children("*", "TileMapLayer", true, false):
-		(node as TileMapLayer).modulate = Color.WHITE
-	# The loading overlay is parented to the ROOT, not to the map, and it covers
-	# the whole screen — a capture taken while it is up is a picture of it. It
-	# fades out on its own, but only after overlay_linger, which is longer than
-	# this tool waits.
-	for node in root.find_children("*", "LoadingOverlay", true, false):
-		node.free()
-	for path: String in ["Player", "VFXContainer"]:
-		var n := _map.find_child(path, true, false)
-		if n is CanvasItem:
-			(n as CanvasItem).visible = false
-
-
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if not _ready_to_shoot:
@@ -181,11 +138,11 @@ func _process(_delta: float) -> bool:
 				quit(1)
 				return true
 			return false
-		_strip_atmosphere()
+		ToolStage.strip_atmosphere(_map)
 		if not _find_ramp():
 			quit(1)
 			return true
-		_aim_camera(_run[_run.size() / 2])
+		ToolStage.aim(_pathfinder, _run[_run.size() / 2])
 		_ready_to_shoot = true
 		_frames = 0
 		return false
@@ -236,7 +193,7 @@ func _find_ramp() -> bool:
 		if tile == null or tile.layer == null:
 			continue
 		if _ladder == null:
-			_ladder = GrassLadder.new(tile.layer.tile_set, SOURCE_GRASS)
+			_ladder = GrassLadder.new(tile.layer.tile_set, TileSlots.SOURCE_GRASS)
 		# Both axes: a run along x and one along y read very differently in
 		# isometric, and which one a given map can offer is not predictable.
 		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -277,7 +234,7 @@ func _census(grid: TileGrid) -> void:
 		var tile = grid.get_tile(cell)
 		if tile == null or tile.layer == null:
 			continue
-		if tile.layer.get_cell_source_id(cell) != SOURCE_GRASS:
+		if tile.layer.get_cell_source_id(cell) != TileSlots.SOURCE_GRASS:
 			continue
 		var coord: Vector2i = tile.layer.get_cell_atlas_coords(cell)
 		var tone: int = _ladder.tone_of(coord)
@@ -314,7 +271,7 @@ func _run_from(grid: TileGrid, start: Vector2i, dir: Vector2i) -> Array[Vector2i
 			alt = tile.altitude_low
 		elif tile.altitude_low != alt:
 			break
-		if tile.layer.get_cell_source_id(cell) != SOURCE_GRASS:
+		if tile.layer.get_cell_source_id(cell) != TileSlots.SOURCE_GRASS:
 			break
 		if _ladder.top_rung(tile.layer.get_cell_atlas_coords(cell)) < 1:
 			break
@@ -345,10 +302,10 @@ func _apply_ramp() -> void:
 		var src: int = tile.layer.get_cell_source_id(cell)
 		print("   %-9s %-5d %-4d %-6.2f %-5s %s" % [
 			cell, _ladder.tone_of(born), _ladder.top_rung(born), veg,
-			str(_ladder.top_rung(now)) if src == SOURCE_GRASS else "-",
-			str(now) if src == SOURCE_GRASS else "dirt",
+			str(_ladder.top_rung(now)) if src == TileSlots.SOURCE_GRASS else "-",
+			str(now) if src == TileSlots.SOURCE_GRASS else "dirt",
 		])
-		if src == SOURCE_GRASS and _ladder.tone_of(now) != _ladder.tone_of(born):
+		if src == TileSlots.SOURCE_GRASS and _ladder.tone_of(now) != _ladder.tone_of(born):
 			push_error("preview_grass_wear: %s changed TONE, %d -> %d."
 				% [cell, _ladder.tone_of(born), _ladder.tone_of(now)])
 
@@ -357,42 +314,9 @@ func _apply_ramp() -> void:
 # Capture
 # ----------------------------------------------------------------------------
 
-func _aim_camera(cell: Vector2i) -> void:
-	var cam := _find_camera(root)
-	if cam == null:
-		push_warning("preview_grass_wear: no current Camera2D — framing is the map's.")
-		return
-	var tile = _pathfinder.grid().get_tile(cell)
-	var alt: int = tile.altitude_low if tile != null else 0
-	cam.position_smoothing_enabled = false
-	cam.global_position = _pathfinder.cell_to_world(cell) \
-			+ Vector2(0.0, -alt * Pathfinder.HALF_STEP_PX)
-
-
-func _find_camera(node: Node) -> Camera2D:
-	if node is Camera2D and (node as Camera2D).is_current():
-		return node as Camera2D
-	for child in node.get_children():
-		var found := _find_camera(child)
-		if found != null:
-			return found
-	return null
-
-
 func _save(name: String) -> void:
 	var img := root.get_texture().get_image()
 	img.save_png("%sgrass_%s.png" % [_out_dir, name])
-	var crop := Rect2i(
-		(img.get_width() - CROP_SIZE.x) / 2, (img.get_height() - CROP_SIZE.y) / 2,
-		CROP_SIZE.x, CROP_SIZE.y
-	)
-	var sub := img.get_region(crop)
-	# NEAREST, because the difference between two adjacent rungs is a few texels
-	# of blade height and a smooth upscale averages exactly that away.
-	var big := Image.create(
-		sub.get_width() * PIXEL_SCALE, sub.get_height() * PIXEL_SCALE, false, sub.get_format())
-	for y in big.get_height():
-		for x in big.get_width():
-			big.set_pixel(x, y, sub.get_pixel(x / PIXEL_SCALE, y / PIXEL_SCALE))
+	var big := ToolShot.upscaled(ToolShot.centre(img, CROP_SIZE), PIXEL_SCALE)
 	big.save_png("%sgrass_%s@%dx.png" % [_out_dir, name, PIXEL_SCALE])
 	print("preview_grass_wear: wrote grass_%s.png (+@%dx)" % [name, PIXEL_SCALE])

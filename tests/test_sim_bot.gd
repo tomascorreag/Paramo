@@ -56,7 +56,7 @@ func test_planted_frailejon_lives_and_dies_by_the_games_rules() -> void:
 			"pathfinding penalty flows through the occupant, not a raw number")
 
 	assert_true(FireManager.ignite(cell), "an occupied grass cell still ignites")
-	assert_eq(FireManager.burning_view()[cell]["frailejon"], occ,
+	assert_eq(FireManager.burning_view()[cell].plant, occ,
 			"the fire grabbed the plant through the occupant hook")
 
 	FireManager._complete_burn(cell)

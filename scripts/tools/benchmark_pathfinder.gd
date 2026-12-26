@@ -33,7 +33,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless (the map paints tiles).
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_pathfinder.gd
 ##
 ## Args:
@@ -43,8 +43,6 @@ extends SceneTree
 
 const DEFAULT_SCENE := "res://scenes/maps/level1.tscn"
 const WINDOW_SIZE := Vector2i(960, 540)
-const GRID_STABLE_FRAMES: int = 90
-const MIN_SETTLE_FRAMES: int = 60
 
 const _DIRS: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -59,8 +57,7 @@ var _map: Node = null
 var _pathfinder: Pathfinder = null
 var _grid: TileGrid = null
 var _frames: int = 0
-var _grid_stamp: int = 0
-var _stable_since: int = 0
+var _watch := ToolStage.GridWatch.new()
 
 ## Expansions (heap pops) of the last variant search, so the timings can be read
 ## as "explored N states" rather than as an opaque millisecond count.
@@ -68,14 +65,9 @@ var _pops: int = 0
 
 
 func _initialize() -> void:
-	var argv := OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < argv.size():
-		match argv[i]:
-			"--scene": _scene_path = argv[i + 1]; i += 1
-			"--legs": _legs = int(argv[i + 1]); i += 1
-			"--weight": _weight = float(argv[i + 1]); i += 1
-		i += 1
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_legs = ToolArgs.value("--legs", _legs)
+	_weight = ToolArgs.value("--weight", _weight)
 
 
 func _process(_delta: float) -> bool:
@@ -89,7 +81,8 @@ func _process(_delta: float) -> bool:
 		_map = load(_scene_path).instantiate()
 		root.add_child(_map)
 		return false
-	if not _settled():
+	_pathfinder = ToolStage.pathfinder(self)
+	if not _watch.settled(_pathfinder):
 		if _frames > 3000:
 			push_error("benchmark_pathfinder: the grid never settled.")
 			quit(1)
@@ -348,15 +341,10 @@ func _astar_tabled(from: Vector2i, to: Vector2i, use_dir: bool,
 
 
 func _enter_cost(cell: Vector2i) -> float:
-	# get_cell_penalty too: _cell_penalties is private to Pathfinder, and leaving
-	# it out of this copy would make the copy disagree with the shipped search on
-	# any map that registers one — a tool bug that reads exactly like a
-	# regression.
-	var out: float = float(_grid.ramp_size(cell)) * _RAMP_PENALTY_PER_STEP \
-			+ _pathfinder.get_cell_penalty(cell)
-	var occ: Node2D = _grid.occupant_at(cell)
-	if occ != null and occ.has_method(&"walk_penalty"):
-		out += float(occ.call(&"walk_penalty"))
+	var out: float = float(_grid.ramp_size(cell)) * _RAMP_PENALTY_PER_STEP
+	var occ := _grid.occupant_at(cell)
+	if occ != null:
+		out += occ.walk_penalty()
 	return out
 
 
@@ -420,18 +408,3 @@ static func _pop(heap: Array) -> Array:
 		heap[s] = t
 		i = s
 	return top
-
-
-func _settled() -> bool:
-	_pathfinder = root.get_tree().get_first_node_in_group(&"pathfinder") as Pathfinder
-	if _pathfinder == null:
-		return false
-	var grid: Object = _pathfinder.grid()
-	var stamp: int = grid.get_instance_id() if grid != null else 0
-	if stamp == 0:
-		return false
-	if stamp != _grid_stamp:
-		_grid_stamp = stamp
-		_stable_since = _frames
-		return false
-	return _frames >= MIN_SETTLE_FRAMES and (_frames - _stable_since) >= GRID_STABLE_FRAMES

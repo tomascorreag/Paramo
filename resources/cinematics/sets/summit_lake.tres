@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CinematicSet" format=3 uid="uid://d35wv0nfvroc5"]
+
+[ext_resource type="Script" uid="uid://dkt7wah8xpi0j" path="res://scripts/cinematics/cinematic_set.gd" id="1_set"]
+[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/level1.tres" id="2_params"]
+
+[resource]
+script = ExtResource("1_set")
+ground_cells = Dictionary[Vector2i, int]({
+Vector2i(12, 14): 26,
+Vector2i(12, 16): 20,
+Vector2i(14, 10): 26,
+Vector2i(14, 13): 26
+})
+placements = Dictionary[Vector2i, StringName]({
+Vector2i(17, 9): &"hypericum"
+})
+mature_rects = Array[Rect2i]([Rect2i(6, 6, 14, 14)])

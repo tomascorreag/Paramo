@@ -1,12 +1,12 @@
 extends GutTest
 
 # ===========================================================================
-# Flora discovery: inspect a plant -> FloraCodex -> the journal's known flora
+# Flora discovery: inspect a plant -> SpeciesCodex -> the journal's known flora
 # ===========================================================================
 # Three seams, and the middle one is the whole feature:
 #   ActionInspect      identifies the plant standing on a cell (and nothing else
 #                      — it no longer reads out CellData for any walkable tile)
-#   FloraCodex         records it for the run
+#   SpeciesCodex         records it for the run
 #   JournalKnownSet    draws only what the codex holds, when require_discovery
 #
 # The trap this guards is the third: hiding an entry has to close the row up.
@@ -23,7 +23,7 @@ const _ICON: Texture2D = preload("res://icon.svg")
 # terrain, which this test has no use for.
 class _StubGrid extends TileGrid:
 	var occupants: Dictionary = {}
-	func occupant_at(cell: Vector2i) -> Node2D:
+	func occupant_at(cell: Vector2i) -> WorldOccupant:
 		return occupants.get(cell)
 
 
@@ -35,11 +35,11 @@ class _StubPathfinder extends Pathfinder:
 		return true
 
 
-var _codex: FloraCodex
+var _codex: SpeciesCodex
 
 
 func before_each() -> void:
-	_codex = FloraCodex.new()
+	_codex = SpeciesCodex.new()
 	add_child_autofree(_codex)
 
 
@@ -47,11 +47,11 @@ func before_each() -> void:
 # TimeManager). occupant_kind() reads data.id, which is all inspect asks.
 func _plant(kind: StringName) -> Frailejon:
 	var p := autofree(Frailejon.new()) as Frailejon
-	p.data = ObjectPainter.data_for(kind) as PlantObjectData
+	p.data = ObjectRegistry.plant_for(kind)
 	return p
 
 
-func _ctx(cell: Vector2i, occupants: Dictionary, codex: Node = null) -> ActionContext:
+func _ctx(cell: Vector2i, occupants: Dictionary, codex: SpeciesCodex = null) -> ActionContext:
 	var pf := autofree(_StubPathfinder.new()) as _StubPathfinder
 	for c: Vector2i in occupants:
 		pf.stub_grid.occupants[c] = occupants[c]
@@ -59,11 +59,11 @@ func _ctx(cell: Vector2i, occupants: Dictionary, codex: Node = null) -> ActionCo
 	ctx.cell = cell
 	ctx.player_cell = cell
 	ctx.pathfinder = pf
-	ctx.flora_codex = codex
+	ctx.codex = codex
 	return ctx
 
 
-# --- FloraCodex ---------------------------------------------------------------
+# --- SpeciesCodex ---------------------------------------------------------------
 
 func test_discover_records_once() -> void:
 	assert_false(_codex.is_known(&"chusquea"))
@@ -104,7 +104,7 @@ func test_inspect_ignores_occupants_that_are_not_plants() -> void:
 	var a := ActionInspect.new()
 	var cell := Vector2i(2, 2)
 	var rock := autofree(Rock.new()) as Rock
-	rock.data = ObjectPainter.data_for(&"rock")
+	rock.data = ObjectRegistry.data_for(&"rock")
 	assert_false(a.is_available(_ctx(cell, {cell: rock}, _codex)),
 		"a rock is not a journal entry")
 
@@ -128,6 +128,54 @@ func test_executing_inspect_records_the_species() -> void:
 	var cell := Vector2i(1, 1)
 	a.execute(_ctx(cell, {cell: _plant(&"cortaderia")}, _codex))
 	assert_true(_codex.is_known(&"cortaderia"))
+
+
+class _Journal extends FieldJournal:
+	var presented: Array[StringName] = []
+	func _init() -> void:
+		add_to_group(&"journal")
+	func _ready() -> void:
+		pass
+	func _process(_delta: float) -> void:
+		pass
+	func present(id: StringName, _delay: float = 0.0) -> void:
+		presented.append(id)
+
+
+func test_only_a_first_sighting_raises_the_journal() -> void:
+	var a := ActionInspect.new()
+	var cell := Vector2i(1, 1)
+	var journal := _Journal.new()
+	add_child_autofree(journal)
+	var ctx := _ctx(cell, {cell: _plant(&"cortaderia")}, _codex)
+	ctx.tile_interaction = TileInteractionController.new()
+	add_child_autofree(ctx.tile_interaction)
+	a.execute(ctx)
+	a.execute(ctx)
+	assert_eq(journal.presented, [&"cortaderia"] as Array[StringName])
+	var other := _ctx(cell, {cell: _plant(&"chusquea")}, _codex)
+	other.tile_interaction = ctx.tile_interaction
+	other.opens_journal = false
+	a.execute(other)
+	assert_eq(journal.presented.size(), 1, "the cinematic opens the book itself")
+
+
+# Records what the action asks of the plant; the look is test_spawn_flash.gd's.
+class _PhotoPlant extends Frailejon:
+	var photos: Array[bool] = []
+	func play_photo_flash(known: bool = false) -> void:
+		photos.append(known)
+
+
+func test_a_known_species_is_photographed_as_known() -> void:
+	var a := ActionInspect.new()
+	var cell := Vector2i(1, 1)
+	var plant := autofree(_PhotoPlant.new()) as _PhotoPlant
+	plant.data = ObjectRegistry.plant_for(&"cortaderia")
+	var ctx := _ctx(cell, {cell: plant}, _codex)
+	a.execute(ctx)
+	a.execute(ctx)
+	assert_eq(plant.photos, [false, true] as Array[bool])
 
 
 func test_grasses_are_recorded_even_though_the_page_has_no_room_for_them() -> void:
@@ -164,8 +212,8 @@ func test_every_plant_names_itself() -> void:
 	for kind: StringName in [&"frailejon", &"espeletia_barclayana",
 			&"espeletia_hartwegiana", &"hypericum", &"arcytophyllum",
 			&"calamagrostis", &"chusquea", &"cortaderia"]:
-		var data: WorldObjectData = ObjectPainter.data_for(kind)
-		assert_ne(String(data.name_key), "", "%s needs a name_key" % kind)
+		var data := ObjectRegistry.plant_for(kind)
+		assert_ne(String(data.species.name_key), "", "%s needs a name_key" % kind)
 	assert_eq(a.id, &"inspect")
 
 
@@ -230,7 +278,7 @@ func test_the_page_prints_everything_without_a_codex() -> void:
 	# What every preview tool and layout test renders — and what test_journal_*
 	# assert against, so this is the guard on their premise.
 	# Out of the group, not freed: `before_each` still owns it.
-	_codex.remove_from_group(FloraCodex.GROUP)
+	_codex.remove_from_group(SpeciesCodex.GROUP)
 	var h := _open_journal()
 	await get_tree().process_frame
 	assert_eq(h.flora.swatch_textures().size(), 5)
@@ -253,7 +301,7 @@ func test_the_bitacora_browses_only_discovered_species() -> void:
 
 
 func test_the_bitacora_browses_everything_without_a_codex() -> void:
-	_codex.remove_from_group(FloraCodex.GROUP)
+	_codex.remove_from_group(SpeciesCodex.GROUP)
 	var h := _open_journal()
 	await get_tree().process_frame
-	assert_eq((h.journal as FieldJournal).browsable_species().size(), 8)
+	assert_eq((h.journal as FieldJournal).browsable_species().size(), 9)

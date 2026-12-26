@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="CinematicShot" format=3 uid="uid://h4x7p7kp7f2d"]
+
+[ext_resource type="Script" uid="uid://bvay631hvg6ew" path="res://scripts/cinematics/cinematic_shot.gd" id="1_shot"]
+[ext_resource type="Resource" uid="uid://vswde4jt1aag" path="res://resources/cinematics/sets/hero_mountain.tres" id="2_set"]
+[ext_resource type="Script" uid="uid://bhvjedoixpkr5" path="res://scripts/cinematics/cinematic_beat.gd" id="3_beat"]
+
+[sub_resource type="Resource" id="b_hold"]
+script = ExtResource("3_beat")
+kind = 1
+seconds = 1.0
+
+[sub_resource type="Resource" id="b_walk_in"]
+script = ExtResource("3_beat")
+cell = Vector2i(24, 8)
+seconds = 0.3
+
+[sub_resource type="Resource" id="b_face"]
+script = ExtResource("3_beat")
+kind = 2
+seconds = 0.3
+facing = 3
+
+[sub_resource type="Resource" id="b_inspect"]
+script = ExtResource("3_beat")
+kind = 3
+cell = Vector2i(23, 8)
+seconds = 3.2
+
+[sub_resource type="Resource" id="b_walk_east"]
+script = ExtResource("3_beat")
+cell = Vector2i(26, 8)
+seconds = 0.6
+
+[sub_resource type="Resource" id="b_walk_down"]
+script = ExtResource("3_beat")
+cell = Vector2i(26, 10)
+
+[sub_resource type="Resource" id="b_walk_west"]
+script = ExtResource("3_beat")
+cell = Vector2i(24, 10)
+
+[sub_resource type="Resource" id="b_walk_home"]
+script = ExtResource("3_beat")
+cell = Vector2i(24, 12)
+
+[resource]
+script = ExtResource("1_shot")
+set_dressing = ExtResource("2_set")
+name = "day_frailejon"
+pixel_scale = 8
+time_of_day = 0.34
+rain = 0.6
+start_cell = Vector2i(24, 12)
+start_facing = 0
+beats = Array[ExtResource("3_beat")]([SubResource("b_hold"), SubResource("b_walk_in"), SubResource("b_face"), SubResource("b_inspect"), SubResource("b_walk_east"), SubResource("b_walk_down"), SubResource("b_walk_west"), SubResource("b_walk_home")])

@@ -1,10 +1,10 @@
-[gd_resource type="AudioStreamRandomizer" format=3]
+[gd_resource type="AudioStreamRandomizer" format=3 uid="uid://bq8sy5wuyiiui"]
 
-[ext_resource type="AudioStream" path="res://assets/audio/footsteps/snow/footstep_snow_000.wav" id="1_bvaue"]
-[ext_resource type="AudioStream" path="res://assets/audio/footsteps/snow/footstep_snow_001.wav" id="2_a6rb5"]
-[ext_resource type="AudioStream" path="res://assets/audio/footsteps/snow/footstep_snow_002.wav" id="3_d5u2m"]
-[ext_resource type="AudioStream" path="res://assets/audio/footsteps/snow/footstep_snow_003.wav" id="4_eevcx"]
-[ext_resource type="AudioStream" path="res://assets/audio/footsteps/snow/footstep_snow_004.wav" id="5_riglq"]
+[ext_resource type="AudioStream" uid="uid://dps3qncrm5b0x" path="res://assets/audio/footsteps/snow/footstep_snow_000.wav" id="1_bvaue"]
+[ext_resource type="AudioStream" uid="uid://16va0uvn25p3" path="res://assets/audio/footsteps/snow/footstep_snow_001.wav" id="2_a6rb5"]
+[ext_resource type="AudioStream" uid="uid://btnregboyy26l" path="res://assets/audio/footsteps/snow/footstep_snow_002.wav" id="3_d5u2m"]
+[ext_resource type="AudioStream" uid="uid://c8ngtrl6dpm2i" path="res://assets/audio/footsteps/snow/footstep_snow_003.wav" id="4_eevcx"]
+[ext_resource type="AudioStream" uid="uid://dailnji7lrwwj" path="res://assets/audio/footsteps/snow/footstep_snow_004.wav" id="5_riglq"]
 
 [resource]
 random_pitch = 1.15

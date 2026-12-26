@@ -17,19 +17,19 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/preview_page_warp.gd -- --out /tmp/pagewarp
 ##
 ## Args:
 ##   --out <dir>       output directory (default: user://)
 ##   --tol <px>        max allowed per-column deviation from the art (default 1)
-##   --rows <px>       row_block_px to apply to both pages, for A/B-ing the
-##                     line-quantised mode against the default per-pixel warp
+##   --rows <px>       row_block_px to apply to both pages (default: the shipped
+##                     blocks; 0 is the per-pixel warp)
 ##   --no-markers      skip the marker rules (and the numeric check) so the PNGs
 ##                     show only real page content
 
 # load()ed, NOT preload()ed: a preload resolves at script COMPILE time, i.e. before
-# _initialize() gets to hand-install the autoloads, and field_journal.gd then fails
+# the autoloads' names exist, and field_journal.gd then fails
 # to compile on `SeasonManager` and the scene quietly instantiates with no script.
 const JOURNAL_PATH := "res://scenes/ui/field_journal.tscn"
 const BOOK_TEX: Texture2D = preload("res://assets/sprites/UX/Panels/Book.png")
@@ -51,11 +51,11 @@ const MARKER := Color8(0x44, 0x70, 0x2D, 0xFF)
 const BG := Color8(0x14, 0x23, 0x3A, 0xFF)
 ## Body face for the type specimen this tool prints on the page (see _add_specimen).
 ## load()ed rather than preload()ed for the same autoload reason as JOURNAL_PATH.
-const _BODY_FONT := "res://assets/fonts/Tiny5-Regular.ttf"
+const _BODY_FONT := "res://assets/fonts/bitmap/tiny5_8.res"
 
 var _out_dir: String = "user://"
 var _tol: int = 1
-var _row_block: float = 0.0
+var _row_block: float = -1.0  # below 0: whatever the scene ships
 var _markers: bool = true
 var _vp: SubViewport
 var _journal: CanvasLayer
@@ -69,23 +69,11 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size():
-		match argv[i]:
-			"--out":
-				if i + 1 < argv.size():
-					_out_dir = argv[i + 1]
-			"--tol":
-				if i + 1 < argv.size():
-					_tol = int(argv[i + 1])
-			"--rows":
-				if i + 1 < argv.size():
-					_row_block = float(argv[i + 1])
-			"--no-markers":
-				_markers = false
-	if not _out_dir.ends_with("/"):
-		_out_dir += "/"
-	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_out_dir = ToolArgs.out_dir(_out_dir)
+	_tol = ToolArgs.value("--tol", _tol)
+	_row_block = ToolArgs.value("--rows", _row_block)
+	if ToolArgs.has("--no-markers"):
+		_markers = false
 
 	_vp = SubViewport.new()
 	_vp.size = VIEW_SIZE
@@ -102,12 +90,6 @@ func _initialize() -> void:
 	bg.color = BG
 	bg_layer.add_child(bg)
 
-	# Autoloads are NOT installed when the main loop is replaced via --script, and
-	# FieldJournal's _process reads SeasonManager/TimeManager — without these its
-	# script fails to COMPILE and the scene silently loads with no script at all.
-	# (Same hand-install as profile_scene.gd, in project.godot order.)
-	_install_autoloads()
-
 	var packed := load(JOURNAL_PATH) as PackedScene
 	if packed == null:
 		push_error("preview_page_warp: could not load %s" % JOURNAL_PATH)
@@ -119,39 +101,6 @@ func _initialize() -> void:
 	# during _initialize get their _ready on the first iteration, and FieldJournal's
 	# _ready parks the book below the screen and hides it — so anything we set now
 	# is overwritten and the capture comes back empty.
-
-
-func _install_autoloads() -> void:
-	var order: Array[Array] = [
-		["DisplayManager", "res://scripts/systems/display_manager.gd"],
-		["TimeManager", "res://scripts/systems/time_manager.gd"],
-		["Debug", "res://scripts/systems/debug.gd"],
-		["FireManager", "res://scripts/systems/fire_manager.gd"],
-		["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-		["SeasonManager", "res://scripts/systems/season_manager.gd"],
-	]
-	for entry in order:
-		var name_: String = entry[0]
-		if root.has_node(NodePath(name_)):
-			continue
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_warning("autoload %s: could not load %s" % [name_, entry[1]])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = name_
-		root.add_child(node)
-
-
-# The journal parks itself below the screen in _ready and only rises on open() via
-# a tween. We want the resting pose in one frame, and no scrim over the art.
-func _open_instantly(journal: CanvasLayer) -> void:
-	journal.visible = true
-	var book := journal.get_node("Book") as Control
-	book.offset_top = 0.0
-	book.offset_bottom = 0.0
-	(journal.get_node("Dim") as ColorRect).modulate.a = 0.0
 
 
 func _prepare_pages(journal: CanvasLayer) -> void:
@@ -168,8 +117,9 @@ func _prepare_pages(journal: CanvasLayer) -> void:
 		{"node": "PageRight", "x0": 265, "x1": 419},
 	]
 	for spec: Dictionary in specs:
-		var page := pages.get_node(spec["node"]) as SubViewportContainer
-		page.set(&"row_block_px", _row_block)
+		var page := pages.get_node(spec["node"]) as PageWarp
+		if _row_block >= 0.0:
+			page.row_block_px = _row_block
 		var content := page.get_node("SubViewport/Content") as Control
 		var origin_y: int = int(page.position.y)
 		var entry := {
@@ -241,7 +191,7 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 1:
 		# _ready has now run, so posing sticks.
-		_open_instantly(_journal)
+		ToolStage.open_journal(_journal)
 		_prepare_pages(_journal)
 		return false
 	# Then a couple of frames: one for the page SubViewports to render, one for the

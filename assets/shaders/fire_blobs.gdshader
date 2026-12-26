@@ -132,7 +132,7 @@ uniform vec3 col_char   : source_color = vec3(0.239, 0.200, 0.200); // P07 #3D33
 // The world clock, in seconds — replaces the TIME built-in in the wind-gust term
 // (the blob age clock is blob_phase, a CPU accumulator, and was never TIME). It
 // stops under get_tree().paused, so the gust freezes with the rest of the world.
-// Written by the WorldClock autoload; see scripts/systems/world_clock.gd.
+// Written by the WorldClock autoload; see scripts/systems/run/world_clock.gd.
 global uniform float world_time;
 
 uniform float cell_seed = 0.0;

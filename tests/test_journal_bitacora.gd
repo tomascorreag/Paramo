@@ -19,7 +19,8 @@ extends GutTest
 
 const JOURNAL_SCENE: PackedScene = preload("res://scenes/ui/field_journal.tscn")
 const LOCALES: Array[String] = ["en_GB", "es_CO"]
-const BLOCK: int = 18
+## The bitácora's warp block: one 8-row data line.
+const BLOCK: int = 8
 const PAGE_ROWS: int = 213
 
 var journal: FieldJournal
@@ -45,8 +46,16 @@ func after_each() -> void:
 
 func _species_ids() -> PackedStringArray:
 	var out := PackedStringArray()
-	for data: PlantObjectData in journal.bitacora_species:
+	for data: SpeciesPage in journal.bitacora_species:
 		out.append(String(data.id))
+	return out
+
+
+# The plants only: what is said of growth stages and herbarium sheets.
+func _plant_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for plant: PlantObjectData in ObjectRegistry.plants():
+		out.append(String(plant.id))
 	return out
 
 
@@ -64,7 +73,7 @@ func _assert_ink_is_clean(section: Control, context: String = "") -> void:
 	for run: Dictionary in section.call(&"ink_runs"):
 		var top: int = run["top"]
 		var h: int = run["height"]
-		assert_true(JournalBlocks.is_clean(top, h, BLOCK),
+		assert_true(JournalSpeciesPlate.run_is_clean(run, BLOCK),
 			"%s: %s inks %d rows at %d, spanning %d blocks where %d would do%s"
 				% [section.name, run["name"], h, top,
 					JournalBlocks.spans(top, h, BLOCK),
@@ -74,7 +83,7 @@ func _assert_ink_is_clean(section: Control, context: String = "") -> void:
 # Show `id` on the LEFT plate directly, whatever pair it would fall in, so a
 # layout check sees every species on both page widths.
 func _put(plate: JournalSpeciesPlate, id: String, fact: int = 0) -> void:
-	for data: PlantObjectData in journal.bitacora_species:
+	for data: SpeciesPage in journal.bitacora_species:
 		if String(data.id) == id:
 			plate.set_species(data, fact)
 			return
@@ -115,12 +124,13 @@ func test_every_page_section_carries_a_spread_tag() -> void:
 		assert_has(names, n, "%s must be a tagged section" % n)
 
 
-func test_the_bitacora_species_are_the_eight_plants() -> void:
-	assert_eq(journal.bitacora_species.size(), 8)
+func test_the_bitacora_species_are_the_plants_then_the_animals() -> void:
+	assert_eq(journal.bitacora_species.size(), 9)
 	var ids := _species_ids()
 	for id: String in ["frailejon", "espeletia_barclayana", "espeletia_hartwegiana",
 			"hypericum", "arcytophyllum", "calamagrostis", "chusquea", "cortaderia"]:
 		assert_has(ids, id)
+	assert_eq(ids[8], "conejo", "animals come after every plant")
 	assert_eq(journal.browsable_species(), ids,
 		"without a codex, everything is browsable, in authored order")
 
@@ -152,13 +162,13 @@ func test_next_and_prev_turn_in_pairs_and_wrap() -> void:
 	journal.prev_species()
 	assert_eq(journal.species(), StringName(ids[0]))
 	journal.prev_species()
-	assert_eq(journal.species(), StringName(ids[6]), "prev from the first pair wraps to the last")
+	assert_eq(journal.species(), StringName(ids[8]), "prev from the first pair wraps to the last")
 	journal.next_species()
 	assert_eq(journal.species(), StringName(ids[0]), "and next from the last wraps back")
 
 
 func test_an_odd_ring_leaves_the_last_right_page_blank() -> void:
-	var codex := FloraCodex.new()
+	var codex := SpeciesCodex.new()
 	add_child_autofree(codex)
 	var j := JOURNAL_SCENE.instantiate() as FieldJournal
 	add_child_autofree(j)
@@ -206,7 +216,7 @@ func test_the_field_note_rotates_per_showing() -> void:
 
 
 func test_the_bitacora_is_closed_until_something_is_identified() -> void:
-	var codex := FloraCodex.new()
+	var codex := SpeciesCodex.new()
 	add_child_autofree(codex)
 	var j := JOURNAL_SCENE.instantiate() as FieldJournal
 	add_child_autofree(j)
@@ -251,7 +261,7 @@ func test_the_bitacora_is_closed_until_something_is_identified() -> void:
 func test_the_book_turns_back_when_the_bitacora_empties_under_it() -> void:
 	# The codex clears at season 0; a book open on the bitácora then has
 	# nothing to show and goes back to the run spread.
-	var codex := FloraCodex.new()
+	var codex := SpeciesCodex.new()
 	add_child_autofree(codex)
 	var j := JOURNAL_SCENE.instantiate() as FieldJournal
 	add_child_autofree(j)
@@ -285,35 +295,69 @@ func test_every_species_inks_clean_on_both_pages_in_both_locales() -> void:
 					_assert_ink_is_clean(plate, " (%s, %s, fact %d)" % [id, locale, fact])
 
 
-func test_the_name_is_a_title_face_heading_in_its_own_block() -> void:
-	# The journal's title face, as on every other heading, set with
-	# JournalTitle's inset: a 17-row line box from row 1, one block.
+func test_the_name_is_workbench_and_inks_clean_from_its_top_row() -> void:
+	# Workbench at 16, baked at 16. The name is charged its MEASURED ink, read
+	# off the glyph images (the bake pads every glyph rect), and drawn so that
+	# ink starts on name_top_px: one block of paper above it.
 	assert_eq(left.active_name_font().resource_path,
-		"res://assets/fonts/FantasticBoogaloo-GDlq.ttf")
+		"res://assets/fonts/bitmap/workbench_16.res")
 	assert_eq(left.name_font_size, 16)
-	assert_eq(left.name_row_px(), BLOCK)
 	assert_eq(left.font_size % 8, 0, "Tiny5's native em is 8")
-	_put(left, "frailejon")
-	var run: Dictionary = left.ink_runs()[0]
-	assert_eq(run["name"], "name")
-	assert_eq(run["top"], JournalTitle.INK_INSET_PX)
-	assert_eq(run["height"], 17)
-	assert_eq(JournalBlocks.spans(run["top"], run["height"], BLOCK), 1)
+	assert_eq(left.name_top_px, BLOCK, "one block of top margin")
+	var ff := left.active_name_font() as FontFile
+	var key := Vector2i(16, 0)
+	for ch: String in ["F", "j", "ó"]:
+		var code: int = ch.unicode_at(0)
+		var rows := JournalType.glyph_ink_rows(ff, 16, code)
+		var off: float = ff.get_glyph_offset(0, key, code).y
+		var gs: float = ff.get_glyph_size(0, key, code).y
+		assert_lte(rows.x, rows.y, "'%s' has ink" % ch)
+		assert_between(float(rows.x), off, off + gs, "'%s': ink inside its padded rect" % ch)
+		assert_between(float(rows.y), off, off + gs)
+	for locale: String in LOCALES:
+		TranslationServer.set_locale(locale)
+		for id: String in _species_ids():
+			_put(left, id)
+			var run: Dictionary = left.ink_runs()[0]
+			assert_eq(run["name"], "name")
+			assert_eq(int(run["top"]), left.name_top_px)
+			assert_between(int(run["height"]), 12, 16, "%s/%s: measured, not the line box" % [id, locale])
+			assert_true(JournalBlocks.is_clean(run["top"], run["height"], BLOCK))
+			assert_lte(int(run["top"]) + int(run["height"]), left.subtitle_top_px,
+				"%s/%s: the name clears the binomial" % [id, locale])
 
 
-func test_two_data_lines_fill_one_block() -> void:
-	assert_eq(left.line_px(), 9, "Tiny5 at 8 is a 9-row line")
-	assert_eq(2 * left.line_px(), BLOCK)
+func test_one_data_line_fills_one_block() -> void:
+	assert_eq(left.line_px(), 8, "tiny5_8_tight is an 8-row line")
+	assert_eq(left.line_px(), BLOCK)
 	var f := left.active_font()
-	assert_eq(f.get_height(left.font_size), 9.0,
-		"draw_multiline_string advances by get_height, which must be the line box")
-	assert_eq(left.subtitle_top_px, BLOCK, "the binomial is block 1's first line")
-	assert_eq(left.stages_bottom_px, left.quadrants_top_px - 2,
-		"the stages stand two rows clear of the quadrants")
+	assert_eq(f.get_height(left.font_size), 8.0,
+		"the line box is the font's height")
+	assert_eq(left.subtitle_top_px, left.name_top_px + 2 * BLOCK, "the binomial is under the name's two blocks")
+	assert_eq(left.stage_band_top_px(), left.subtitle_top_px + left.line_px())
 	assert_eq(left.quadrants_top_px % BLOCK, 0, "the quadrants start on a block")
 	for q: int in 4:
 		assert_eq(left.text_top_px(q) % left.line_px(), 0,
-			"quadrant %d's text starts on the 9-row line grid" % q)
+			"quadrant %d's text starts on the line grid" % q)
+
+
+func test_the_page_warps_on_the_block_its_spread_asks_for() -> void:
+	# The run spread keeps 9-row lines in 18-row blocks; the bitácora's 8-row
+	# lines need 8. FieldJournal sets the page from the shown sections, and the
+	# polaroid floats copy the page's warp when the plate is shown.
+	var pages: Array[PageWarp] = [journal.get_node("Book/BookArt/Pages/PageLeft"),
+		journal.get_node("Book/BookArt/Pages/PageRight")]
+	for p: PageWarp in pages:
+		assert_eq(p.row_block_px, 18.0, "the run spread")
+	journal.show_species(&"frailejon")
+	for p: PageWarp in pages:
+		assert_eq(p.row_block_px, float(BLOCK), "the bitácora")
+	for f: JournalPhotoFloat in left.photo_floats() + left.frame_floats():
+		assert_eq((f.material as ShaderMaterial).get_shader_parameter(&"row_block_px"),
+			float(BLOCK), "a float bends on the page's blocks")
+	journal.show_spread(&"run")
+	for p: PageWarp in pages:
+		assert_eq(p.row_block_px, 18.0, "and back")
 
 
 # --- copy budgets ----------------------------------------------------------------
@@ -324,10 +368,10 @@ func test_species_names_draw_in_the_title_face_and_fit_the_page() -> void:
 	var f := left.active_name_font()
 	for locale: String in LOCALES:
 		TranslationServer.set_locale(locale)
-		for data: PlantObjectData in journal.bitacora_species:
+		for data: SpeciesPage in journal.bitacora_species:
 			_put(left, String(data.id))
 			var text: String = left.name_text()
-			assert_eq(text, JournalTitle.cased(tr(String(data.name_key))),
+			assert_eq(text, JournalTitle.cased(tr(String(data.species.name_key))),
 				"%s/%s: the name is cased like a heading" % [data.id, locale])
 			assert_ne(text, text.to_lower(), "%s/%s: a capital somewhere" % [data.id, locale])
 			for ch: String in text:
@@ -356,7 +400,7 @@ func test_every_centred_line_fits_the_page() -> void:
 
 func test_every_phrase_is_colon_free_and_the_facts_fit_their_quadrant() -> void:
 	# The facts are phrases ("suelo seco"), not "label: value" pairs. In a
-	# 72-px quadrant column a phrase may wrap; the six together must fit the
+	# 52-px fact column a phrase may wrap; the six together must fit the
 	# quadrant's eight lines, both locales, both page widths.
 	for locale: String in LOCALES:
 		TranslationServer.set_locale(locale)
@@ -364,12 +408,13 @@ func test_every_phrase_is_colon_free_and_the_facts_fit_their_quadrant() -> void:
 			for plate: JournalSpeciesPlate in [left, right]:
 				_put(plate, id)
 				var facts := plate.fact_lines()
-				assert_eq(facts.size(), 6,
-					"%s: height, altitude, water, feet, growth, where" % id)
+				assert_between(facts.size(), 5, 6, "%s: five or six facts" % id)
 				for text: String in facts:
 					assert_false(text.contains(":"), "%s/%s: '%s' has a colon" % [id, locale, text])
-				assert_true(facts[0].to_lower().begins_with(tr("JOURNAL_VAL_HEIGHT").substr(0, 5)),
-					"%s/%s: the height line says 'up to'" % [id, locale])
+				if _plant_ids().has(id):
+					assert_eq(facts.size(), 6, "%s: height, altitude, water, feet, growth, where" % id)
+					assert_true(facts[0].to_lower().begins_with(tr("JOURNAL_VAL_HEIGHT").substr(0, 5)),
+						"%s/%s: the height line says 'up to'" % [id, locale])
 				for text: String in facts:
 					var first := text.substr(0, 1)
 					assert_true(first == first.to_upper(),
@@ -390,7 +435,7 @@ func test_every_phrase_is_colon_free_and_the_facts_fit_their_quadrant() -> void:
 
 func test_every_field_note_fits_its_quadrant() -> void:
 	# Every fact of every species on BOTH page widths, both locales: the note
-	# wraps in a 72-px column and has eight lines to the quadrant's foot.
+	# wraps in its column and has eight lines to the quadrant's foot.
 	for locale: String in LOCALES:
 		TranslationServer.set_locale(locale)
 		for id: String in _species_ids():
@@ -409,16 +454,51 @@ func test_every_field_note_fits_its_quadrant() -> void:
 						"%s/%s: '%s' runs off the page" % [id, locale, text])
 
 
+func test_wrapping_never_splits_a_number_from_its_unit() -> void:
+	var unit_first := RegEx.create_from_string("^(m|cm|mm|km)\\b")
+	var number_last := RegEx.create_from_string("\\d$")
+	var glued := 0
+	for locale: String in LOCALES:
+		TranslationServer.set_locale(locale)
+		for id: String in _species_ids():
+			for plate: JournalSpeciesPlate in [left, right]:
+				_put(plate, id)
+				var nq: int = plate.quadrant_of(JournalSpeciesPlate.Kind.NOTE)
+				var fq: int = plate.quadrant_of(JournalSpeciesPlate.Kind.FACTS)
+				var jobs: Array = []
+				for text: String in plate.all_note_texts():
+					jobs.append([text, plate.note_width_px(nq)])
+				for text: String in plate.fact_lines():
+					jobs.append([text, plate.fact_width_px(fq)])
+				for job: Array in jobs:
+					var lines := plate.wrap_lines(job[0], job[1])
+					assert_eq(" ".join(lines), job[0], "%s/%s: no word lost" % [id, locale])
+					for i: int in lines.size():
+						assert_lte(plate.active_font().get_string_size(lines[i],
+							HORIZONTAL_ALIGNMENT_LEFT, -1, plate.font_size).x, float(job[1]),
+							"%s/%s: '%s' overflows its column" % [id, locale, lines[i]])
+						if i > 0 and unit_first.search(lines[i]) != null:
+							assert_null(number_last.search(lines[i - 1]),
+								"%s/%s: '%s' / '%s' splits a measurement" % [id, locale, lines[i - 1], lines[i]])
+						if RegEx.create_from_string("\\d (m|cm)\\b").search(lines[i]) != null:
+							glued += 1
+	assert_gt(glued, 0, "the copy has measurements to keep whole")
+
+
 func test_fact_keys_resolve() -> void:
-	for data: PlantObjectData in journal.bitacora_species:
-		for key: String in data.fact_keys:
+	for data: SpeciesPage in journal.bitacora_species:
+		for key: String in data.species.fact_keys:
 			assert_ne(tr(key), key, "%s: %s is not in the CSV" % [data.id, key])
 			assert_true(key.begins_with("NARRATIVE_"),
 				"%s: field notes are prose, and NARRATIVE_ is what exempts them from lowercase"
 					% key)
-		assert_false(data.scientific_name.is_empty(), "%s has no binomial" % data.id)
-		assert_false(data.family.is_empty(), "%s has no family" % data.id)
-		assert_gt(data.height_m, 0.0, "%s has no height" % data.id)
+		assert_false(data.species.scientific_name.is_empty(), "%s has no binomial" % data.id)
+		assert_false(data.species.family.is_empty(), "%s has no family" % data.id)
+	for plant: PlantObjectData in ObjectRegistry.plants():
+		assert_gt(plant.height_m, 0.0, "%s has no height" % plant.id)
+	for animal: AnimalData in AnimalRegistry.ALL:
+		assert_gt(animal.length_cm.x, 0, "%s has no length" % animal.id)
+		assert_lt(animal.length_cm.x, animal.length_cm.y)
 
 
 # --- the plate's art ------------------------------------------------------------
@@ -430,28 +510,27 @@ func test_the_polaroids_float_over_the_book_and_the_stages_are_ink() -> void:
 	# bent by the page's own warp, with a polaroid frame floating on top of
 	# it. The stages stay in the page, inked.
 	var book_art := journal.get_node("Book/BookArt") as Control
-	for id: String in _species_ids():
+	for id: String in _plant_ids():
 		_put(left, id)
 		var data := left.species()
-		assert_not_null(data.photo, "%s has no herbarium sheet" % id)
-		assert_not_null(data.photo_live, "%s has no field photo" % id)
-		for tex: Texture2D in [data.photo, data.photo_live]:
-			assert_eq(tex.get_size(), Vector2(216, 216), "%s: 4x the 54x54 window" % id)
-			assert_true(tex.resource_path.ends_with("_palette.png"),
-				"%s: the palette-snapped copy is the one shown" % id)
-		assert_true(data.photo_live.resource_path.ends_with("_live_palette.png"))
+		assert_not_null(data.species.sheet.texture, "%s has no herbarium sheet" % id)
+		assert_not_null(data.species.field.texture, "%s has no field photo" % id)
+		for tex: Texture2D in [data.species.sheet.texture, data.species.field.texture]:
+			assert_eq(tex.get_size(), Vector2(192, 192),
+				"%s: >= 4x the 44x44 window, a texel per pixel at 1080p" % id)
+		assert_true(data.species.field.texture.resource_path.ends_with("_live.png"))
 		var inked := 0
 		for child in left.get_children():
 			if not (child is TextureRect):
 				continue
 			var tr_ := child as TextureRect
-			assert_ne(tr_.texture, data.photo, "%s: the photo must not be drawn in the page" % id)
-			assert_ne(tr_.texture, data.photo_live)
+			assert_ne(tr_.texture, data.species.sheet.texture, "%s: the photo must not be drawn in the page" % id)
+			assert_ne(tr_.texture, data.species.field.texture)
 			inked += 1
 			var mat := tr_.material as ShaderMaterial
 			assert_not_null(mat, "%s: a growth stage must go through the ink" % id)
 			assert_same(mat.shader, left.ink_material.shader)
-		assert_eq(inked, data.variants.size(), "%s: four stages" % id)
+		assert_eq(inked, data.figures.size(), "%s: four stages" % id)
 		var photos := left.photo_floats()
 		var frames := left.frame_floats()
 		assert_eq(photos.size(), 2, "%s: two photographs float" % id)
@@ -468,15 +547,15 @@ func test_the_polaroids_float_over_the_book_and_the_stages_are_ink() -> void:
 			var fr := frames[i]
 			assert_same(f.get_parent(), book_art, "over the book, beside the tooltip and the tabs")
 			assert_gt(fr.get_index(), f.get_index(), "the frame draws over the photograph")
-			assert_same(f.texture, [data.photo, data.photo_live][i])
+			assert_same(f.texture, [data.species.sheet.texture, data.species.field.texture][i])
 			assert_same(fr.texture, left.frame_texture)
 			assert_eq(f.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR, "a photograph, not pixel art")
 			assert_eq(fr.texture_filter, CanvasItem.TEXTURE_FILTER_NEAREST, "the frame IS pixel art")
 			for fl: JournalPhotoFloat in [f, fr]:
 				assert_eq((fl.material as ShaderMaterial).shader.resource_path,
 					"res://assets/shaders/photo_warp.gdshader", "bent with the page")
-			assert_eq(prs[i].size, Vector2i(54, 54), "the window is what the page lays out")
-			assert_eq(frrs[i].size, Vector2i(68, 79), "the frame sprite at 1:1")
+			assert_eq(prs[i].size, Vector2i(44, 44), "the window is what the page lays out")
+			assert_eq(frrs[i].size, Vector2i(58, 67), "the frame sprite at 1:1")
 			assert_eq(prs[i].position, frrs[i].position + Vector2i(7, 7),
 				"the photo sits in the frame's window")
 			assert_eq(JournalBlocks.spans(frrs[i].position.y, frrs[i].size.y, BLOCK),
@@ -499,26 +578,31 @@ func test_the_photo_floats_follow_the_plate() -> void:
 
 
 func test_the_page_is_cut_in_four_and_each_quadrant_holds_one_thing() -> void:
-	# Four 78x79 quadrants from row 54: a polaroid fills its quadrant exactly,
-	# and the two rows reach row 212 of 213. The arrangement is drawn per
+	# Two columns on shared left edges, two 64-row rows with a blank block
+	# between them, ending on 200: a 13-row foot. The arrangement is drawn per
 	# species — stable for one, different between them — with the note always
 	# on the bottom row.
 	var seen: Dictionary = {}
 	for plate: JournalSpeciesPlate in [left, right]:
 		for id: String in _species_ids():
 			_put(plate, id)
-			var w: int = int(plate.size.x)
 			for q: int in 4:
 				var r := plate.quadrant_rect(q)
-				assert_eq(r.size.y, 79, "a quadrant row is the frame's height")
-				assert_eq(r.size.x, w / 2 if q % 2 == 0 else w - w / 2)
-				assert_eq(r.position.x, 0 if q % 2 == 0 else w / 2)
-				assert_eq(r.position.y, 54 + 79 * (q / 2))
-			assert_lte(plate.quadrant_rect(3).end.y, PAGE_ROWS, "the bottom row stays on the page")
+				assert_eq(r.size, Vector2i(60 if q % 2 == 0 else 56, 8 * BLOCK), "eight blocks")
+				var lefts := Vector2i(24, 88) if plate == left else Vector2i(20, 84)
+				assert_eq(r.position.x, lefts[q % 2])
+				assert_eq(r.position.y, 64 + 9 * BLOCK * (q / 2), "one blank block between rows")
+			assert_eq(plate.quadrant_rect(3).end.y, 200, "a 13-row foot margin")
+			assert_gte(int(plate.size.x) - plate.quadrant_rect(1).end.x, 13, "the margin right of the text")
+			assert_eq(plate.quadrant_rect(0).end.x + 4, plate.quadrant_rect(1).position.x,
+				"the left column stops 4 short of the right one")
 			var arr := plate.arrangement()
 			assert_eq(arr.size(), 4)
+			# An animal has no herbarium sheet; a second field note is there instead.
+			var plant: bool = _plant_ids().has(id)
 			for kind: JournalSpeciesPlate.Kind in [JournalSpeciesPlate.Kind.FACTS,
-					JournalSpeciesPlate.Kind.SHEET, JournalSpeciesPlate.Kind.FIELD,
+					JournalSpeciesPlate.Kind.SHEET if plant else JournalSpeciesPlate.Kind.NOTE_2,
+					JournalSpeciesPlate.Kind.FIELD,
 					JournalSpeciesPlate.Kind.NOTE]:
 				assert_eq(arr.count(kind), 1, "%s: %d appears once" % [id, kind])
 			seen[str(arr)] = true
@@ -526,15 +610,27 @@ func test_the_page_is_cut_in_four_and_each_quadrant_holds_one_thing() -> void:
 				"%s: the field note is on the bottom row" % id)
 			# The polaroids fill their quadrants; the text areas are the others.
 			var qs := plate.photo_quadrants()
-			assert_eq(qs, [plate.quadrant_of(JournalSpeciesPlate.Kind.SHEET),
-					plate.quadrant_of(JournalSpeciesPlate.Kind.FIELD)] as Array[int])
+			var expected: Array[int] = [plate.quadrant_of(JournalSpeciesPlate.Kind.FIELD)]
+			if plant:
+				expected.push_front(plate.quadrant_of(JournalSpeciesPlate.Kind.SHEET))
+			assert_eq(qs, expected)
 			var frrs := plate.frame_rects()
-			for i: int in 2:
+			for i: int in qs.size():
 				var cell := plate.quadrant_rect(qs[i])
-				assert_true(cell.encloses(frrs[i]), "%s: polaroid %d inside its quadrant" % [id, i])
-				assert_eq(frrs[i].position.y, cell.position.y, "flush with the quadrant's top")
-				assert_eq(frrs[i].position.x - cell.position.x,
-					cell.end.x - frrs[i].end.x - (cell.size.x - 68) % 2, "centred across it")
+				assert_eq(frrs[i].position.y, cell.position.y, "%s: polaroid %d tops its quadrant" % [id, i])
+				# Measured on the art: the first opaque column of a row with no
+				# tape in it is the paper's edge, and that is what aligns.
+				var img := plate.frame_texture.get_image()
+				var paper: int = 0
+				while img.get_pixel(paper, 30).a < 0.5:
+					paper += 1
+				assert_eq(frrs[i].position.x + paper, plate.text_left_px(qs[i]),
+					"%s: polaroid %d's paper starts on its column's text edge" % [id, i])
+				var foot: int = img.get_height()
+				while img.get_pixel(img.get_width() / 2, foot - 1).a < 0.5:
+					foot -= 1
+				assert_eq(frrs[i].position.y + foot + 8, cell.position.y + 9 * BLOCK,
+					"8 rows from the paper's foot to the next row's text")
 			for kind: JournalSpeciesPlate.Kind in [JournalSpeciesPlate.Kind.FACTS,
 					JournalSpeciesPlate.Kind.NOTE]:
 				var q: int = plate.quadrant_of(kind)
@@ -542,8 +638,12 @@ func test_the_page_is_cut_in_four_and_each_quadrant_holds_one_thing() -> void:
 				assert_gte(plate.text_top_px(q), cell.position.y)
 				assert_eq(plate.text_lines_max(q), 8, "%s: eight lines in quadrant %d" % [id, q])
 				assert_lte(plate.text_top_px(q) + 8 * plate.line_px(), cell.end.y + 1)
-				assert_eq(plate.text_left_px(q), cell.position.x + 4)
-				assert_eq(plate.text_width_px(q), cell.size.x - 6)
+				var tl: int = plate.text_left_px(q)
+				assert_eq(tl % plate.col_grid_px(), 0, "text starts on the warp's column grid")
+				assert_eq(tl, cell.position.x, "the column edge is already on the grid")
+				assert_eq(plate.text_width_px(q), cell.size.x)
+				assert_eq(plate.bullet_hang_px() % plate.col_grid_px(), 0,
+					"the text after a bullet starts on the grid too")
 	assert_gt(seen.size(), 1, "eight species are not all pasted up the same way")
 	# Stable: the same species on the same page twice.
 	_put(left, "frailejon")
@@ -553,36 +653,32 @@ func test_the_page_is_cut_in_four_and_each_quadrant_holds_one_thing() -> void:
 	assert_eq(left.arrangement(), a)
 
 
-func test_the_stages_stand_in_one_row_under_the_binomial() -> void:
-	# Packed by INK, 4 columns apart, centred, stood on row 52 as requested —
-	# except where a stage's ink cannot be clean there: E. barclayana's third
-	# stage is exactly 18 rows, legal only on a block, so its whole row stands
-	# on 54 (JournalBlocks.snap_top on the row). The tallest ink of any species
-	# clears the binomial's line box, and no row stands below the quadrants.
-	for id: String in _species_ids():
+func test_the_stages_are_centred_on_one_line_in_their_band() -> void:
+	# Packed by INK, 4 columns apart, centred across the page; down it, every
+	# stage is centred on one line, the tallest at least 5 rows clear of the
+	# quadrants. A stage may cross one seam more than its height forces.
+	for id: String in _plant_ids():
 		_put(left, id)
-		var bottoms: Array[int] = []
-		var tops: Array[int] = []
-		for run: Dictionary in left.ink_runs():
-			if String(run["name"]).begins_with("stage"):
-				bottoms.append(int(run["top"]) + int(run["height"]))
-				tops.append(int(run["top"]))
-		var stand: int = 54 if id == "espeletia_barclayana" else 52
-		assert_eq(bottoms, [stand, stand, stand, stand] as Array[int],
-			"%s: every stage stands on row %d" % [id, stand])
-		assert_eq(left.stage_stand_px(), stand)
-		assert_lte(stand, left.quadrants_top_px)
-		for t: int in tops:
-			assert_gte(t, left.subtitle_top_px + left.line_px(),
-				"%s: a stage reaches row %d, into the binomial's line" % [id, t])
+		var data := left.species()
+		var tops := left.stage_ink_tops()
+		assert_eq(tops.size(), 4)
+		var lo2: int = 1 << 20
+		var hi2: int = -(1 << 20)
+		for i: int in 4:
+			var h: int = int(JournalKnownSet.ink_rect(data.figures[i]).size.y)
+			assert_gte(tops[i], left.stage_band_top_px(), "%s: stage %d clears the binomial" % [id, i])
+			assert_lte(tops[i] + h, left.quadrants_top_px - 5, "%s: stage %d clears the quadrants" % [id, i])
+			assert_lte(JournalBlocks.spans(tops[i], h, BLOCK), JournalBlocks.min_spans(h, BLOCK) + 1)
+			lo2 = mini(lo2, 2 * tops[i] + h)
+			hi2 = maxi(hi2, 2 * tops[i] + h)
+		assert_lte(hi2 - lo2, 1, "%s: centred on one line, to the half row an odd height costs" % id)
 		var lefts := left.stage_ink_lefts()
 		assert_eq(lefts.size(), 4)
-		var data := left.species()
 		var total: int = 0
 		for i: int in 4:
-			var w: int = int(JournalKnownSet.ink_rect(data.variants[i]).size.x)
+			var w: int = int(JournalKnownSet.ink_rect(data.figures[i]).size.x)
 			if i > 0:
-				assert_eq(lefts[i], lefts[i - 1] + int(JournalKnownSet.ink_rect(data.variants[i - 1]).size.x) + 4,
+				assert_eq(lefts[i], lefts[i - 1] + int(JournalKnownSet.ink_rect(data.figures[i - 1]).size.x) + 4,
 					"%s: stage %d is 4 columns after stage %d's ink" % [id, i, i - 1])
 			total += w
 		total += 3 * 4
@@ -715,3 +811,81 @@ func test_the_tab_sprite_and_the_plates_are_authored_palette_colours() -> void:
 				continue
 			assert_true(Palette.COLORS.has(Color(px.r, px.g, px.b, 1.0)),
 				"BookTab.png (%d, %d) %s is off palette" % [x, y, px.to_html(false)])
+
+
+# --- an animal's page ------------------------------------------------------------
+
+func test_an_animals_page_prints_two_different_field_notes() -> void:
+	for locale: String in LOCALES:
+		TranslationServer.set_locale(locale)
+		for animal: AnimalData in AnimalRegistry.ALL:
+			for plate: JournalSpeciesPlate in [left, right]:
+				var facts: int = animal.species.fact_keys.size()
+				for fact: int in facts:
+					_put(plate, String(animal.id), fact)
+					var second := plate.note_text(JournalSpeciesPlate.Kind.NOTE_2)
+					assert_ne(second, "")
+					assert_ne(second, plate.note_text())
+					var at: int = plate.quadrant_of(JournalSpeciesPlate.Kind.NOTE_2)
+					assert_lte(plate.lines_of(second, plate.note_width_px(at)), plate.text_lines_max(at),
+						"%s: '%s' in the second quadrant" % [locale, second])
+	for id: String in _plant_ids():
+		_put(left, id)
+		assert_eq(left.note_text(JournalSpeciesPlate.Kind.NOTE_2), "", "a plant has its sheet there")
+
+
+func test_an_animals_poses_come_from_the_sheet_its_scene_plays() -> void:
+	for animal: AnimalData in AnimalRegistry.ALL:
+		var body := autofree(animal.scene.instantiate()) as Animal
+		assert_same(animal.sheet, body.sheet, "%s: the page shows another sheet" % animal.id)
+		assert_eq(animal.page_figures().size(), 4)
+
+
+# --- a find raises the book ------------------------------------------------------
+
+func test_present_raises_the_book_on_the_species() -> void:
+	journal.present(&"hypericum")
+	assert_true(journal.is_open())
+	assert_eq(journal.spread(), &"bitacora")
+	assert_true(journal.shows(&"hypericum"))
+	journal.present(&"conejo")
+	assert_true(journal.shows(&"conejo"), "already open: it turns the page")
+
+
+func test_present_waits_out_the_flash() -> void:
+	journal.present(&"hypericum", 0.05)
+	assert_false(journal.is_open())
+	assert_true(journal.is_up(), "the tutorial reads this to know the book is coming")
+	# Not wait_seconds: GUT's own clock stops with the tree, which the book pauses.
+	await get_tree().create_timer(0.15, true).timeout
+	assert_true(journal.is_open())
+	journal.close()
+	assert_false(journal.is_up())
+
+
+func test_present_ignores_what_has_no_page() -> void:
+	journal.present(&"rock")
+	assert_false(journal.is_open())
+
+
+# --- A find made while the book shows something else -----------------------------
+
+func test_turning_to_the_bitacora_pairs_the_species_again() -> void:
+	var codex := SpeciesCodex.new()
+	add_child_autofree(codex)
+	var j := JOURNAL_SCENE.instantiate() as FieldJournal
+	add_child_autofree(j)
+	await get_tree().process_frame
+	var ring: Array[StringName] = []
+	for data: SpeciesPage in j.bitacora_species:
+		ring.append(data.id)
+	var r := j.get_node("%SpeciesPlateRight") as JournalSpeciesPlate
+	codex.discover(ring[1])
+	j.show_spread(&"bitacora")
+	assert_true(r.is_empty(), "alone on its spread")
+	j.show_spread(&"run")
+	codex.discover(ring[0])
+	codex.discover(ring[2])
+	j.show_spread(&"bitacora")
+	assert_eq(j.species(), ring[0], "an earlier species moved it to the right page")
+	assert_false(r.is_empty(), "and the right page is written")

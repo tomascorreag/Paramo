@@ -31,6 +31,8 @@ extends Node
 ##
 ## CSV columns (run row, in RUN_COLUMNS order):
 ##   scenario          scenario name
+##   map               SimScenarios.MAPS entry. Rows from different maps are not
+##                     comparable; a runs.csv without the column is "legacy".
 ##   run_seed          the run's master seed (terrain seed; others derive)
 ##   days              in-game days completed when the run ended
 ##   tokens_final      ledger tokens at end
@@ -73,6 +75,16 @@ extends Node
 ## Day row (per --per-day, DAY_COLUMNS order): scenario, run_seed, day,
 ## season_index, tokens, water, avg_rain, dryness, charred, grass_frac,
 ## appeal, fires_active, ignitions, burned_out.
+##
+## Trace row (per --trace N: every N ticks, TRACE_COLUMNS order). Counters
+## are cumulative over the run so a reader can bin them at any width:
+##   t                 day_count + time_of_day (the run opens just after dawn)
+##   rain              rain intensity fire will read next tick
+##   burning           cells on fire
+##   ign_total / ign_spread  cumulative ignitions / the part spread from a neighbour
+##   burned_out / rain_out   cumulative burnouts / fires rain put out
+##   deficit / bare    RegrowthManager vegetation deficit (cells) / bare cells
+##   dryness, water, tokens, walked (cumulative visitor bodies spawned)
 
 const DT: float = 0.25  # real seconds per tick == fire's ignition tick
 
@@ -84,7 +96,7 @@ const SEED_XOR_REGROWTH: int = 0x0E600F02
 const SEED_XOR_BOT: int = 0xB07B07B0
 
 const RUN_COLUMNS: PackedStringArray = [
-	"scenario", "run_seed", "days", "tokens_final", "water_final",
+	"scenario", "map", "run_seed", "days", "tokens_final", "water_final",
 	"tokens_visitors", "water_rain", "water_fog", "water_douse",
 	"fires_ignited", "fires_burned_out", "fires_doused_rain",
 	"fires_active_end", "peak_fires",
@@ -102,19 +114,25 @@ const DAY_COLUMNS: PackedStringArray = [
 	"fires_active", "ignitions", "burned_out",
 ]
 
+const TRACE_COLUMNS: PackedStringArray = [
+	"scenario", "run_seed", "t", "rain", "burning", "ign_total", "ign_spread",
+	"burned_out", "rain_out", "deficit", "bare", "dryness", "water", "tokens",
+	"walked",
+]
+
 # Scene-scoped systems, in gameplay_base.tscn's child order (construction
 # order = signal connection order = deterministic dispatch). Names are the
 # targets for scenario balance overrides.
 const _SYSTEM_DEFS: Array = [
 	["SimWeatherHost", "res://scripts/tools/sim/sim_weather_host.gd"],
-	["WaterCycle", "res://scripts/systems/water_cycle.gd"],
-	["ClimateController", "res://scripts/systems/climate_controller.gd"],
-	["RegrowthManager", "res://scripts/systems/regrowth_manager.gd"],
-	["VisitorFlow", "res://scripts/systems/visitor_flow.gd"],
+	["WaterCycle", "res://scripts/systems/climate/water_cycle.gd"],
+	["ClimateController", "res://scripts/systems/climate/climate_controller.gd"],
+	["RegrowthManager", "res://scripts/systems/ecology/regrowth_manager.gd"],
+	["VisitorFlow", "res://scripts/systems/economy/visitor_flow.gd"],
 	# AFTER VisitorFlow: it connects to that node's visitors_arrived by group
 	# lookup in _ready, so the flow has to exist first.
-	["VisitorSpawner", "res://scripts/systems/visitor_spawner.gd"],
-	["UnlockState", "res://scripts/systems/unlock_state.gd"],
+	["VisitorSpawner", "res://scripts/systems/economy/visitor_spawner.gd"],
+	["UnlockState", "res://scripts/systems/economy/unlock_state.gd"],
 ]
 
 ## The headless world to run against. Assigned by the owner; reused across
@@ -125,29 +143,30 @@ var _burned_out_count: int = 0
 
 
 ## Run one full game (start_run -> RUN_OVER) at `run_seed` under `scenario`
-## ({terrain: {param: v}, balance: {NodeName: {prop: v}}, bot: {...}}).
+## ({map: name, terrain: {param: v}, balance: {NodeName: {prop: v}}, bot: {...}});
+## the map defaults to the one the game ships (SimScenarios.MAPS).
 ## Returns {"run": Dictionary, "days": Array}. Deterministic per
 ## (run_seed, scenario) — timing lives in the caller, not the row.
 func run_one(run_seed: int, scenario: Dictionary = {},
-		collect_days: bool = false) -> Dictionary:
+		collect_days: bool = false, trace_stride: int = 0) -> Dictionary:
 	assert(world != null, "SimRunner.world must be assigned")
 	var scenario_name: String = String(scenario.get("name", "defaults"))
 
 	# --- world ---------------------------------------------------------------
-	var params := TerrainGenerationParams.new()
+	var map: String = scenario.get("map", SimScenarios.MAP_LEVEL1)
+	assert(map in SimScenarios.MAPS, "SimRunner: unknown map '%s'" % map)
+	var params := SimScenarios.terrain(map, run_seed)
 	var terrain_overrides: Dictionary = scenario.get("terrain", {})
 	for k: String in terrain_overrides:
 		if not (k in params):
 			push_warning("SimRunner: unknown terrain param '%s' (typo?)" % k)
 			continue
 		params.set(k, terrain_overrides[k])
-	params.seed = run_seed
-	# The Pathfinder is reused across runs, and traversal edges + cell
-	# penalties deliberately SURVIVE rebuild (they track live structures in
-	# the game) — scrub last run's ladders or they leak.
-	world.pathfinder.clear_all_cell_penalties()
+	# The Pathfinder is reused across runs, and traversal edges deliberately
+	# SURVIVE rebuild (they track live structures in the game) — scrub last
+	# run's ladders or they leak.
 	world.pathfinder.clear_all_traversal_edges()
-	world.regenerate(params)
+	world.regenerate(params, SimScenarios.ecosystem(map))
 	var initial_grass: int = int(world.cell_census().get(0, 0))
 
 	# --- systems -------------------------------------------------------------
@@ -171,9 +190,20 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 			push_warning("SimRunner: no balance target '%s'" % target_name)
 			continue
 		for prop: String in balance[target_name]:
+			# "resource:prop" reaches into a resource the system holds. It is shared with
+			# everything else that loaded it, so this run gets its own copy.
+			var own: String = prop.get_slice(":", 0)
 			if is_autoload:
-				autoload_restore.append([target, prop, target.get(prop)])
-			target.set(prop, balance[target_name][prop])
+				autoload_restore.append([target, own, target.get(own)])
+			var holder: Object = target
+			if ":" in prop:
+				holder = (target.get(own) as Resource).duplicate()
+				target.set(own, holder)
+			var key: String = prop.get_slice(":", prop.get_slice_count(":") - 1)
+			if key not in holder:
+				push_warning("SimRunner: %s has no '%s'" % [target_name, prop])
+				continue
+			holder.set(key, balance[target_name][prop])
 
 	# Typed references for the per-tick loop below: ~8 dynamic call()/get()
 	# lookups per tick x ~23k ticks/run is real dispatch cost, and this script
@@ -188,7 +218,10 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 
 	# --- seeding + fire wiring ----------------------------------------------
 	host.rng.seed = run_seed ^ SEED_XOR_WEATHER
-	FireManager.rng.seed = run_seed ^ SEED_XOR_FIRE
+	# fire_seed_salt replays the same weather, terrain and crowd with different
+	# fire luck: replicates of one seed measure how much of a run is chance.
+	FireManager.rng.seed = run_seed ^ SEED_XOR_FIRE \
+			^ (int(scenario.get("fire_seed_salt", 0)) * 0x9E3779B1)
 	regrowth.rng.seed = run_seed ^ SEED_XOR_REGROWTH
 	# The crowd walks the real world: bodies parented into it, the derived entry
 	# anchored on the player's spawn (SimBot is RefCounted and cannot be found by
@@ -213,6 +246,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	# flush only after it ended.
 	FireManager.reset_to_world(world.pathfinder)
 	var base_ignitions: int = FireManager.stats_ignitions
+	var base_spread: int = FireManager.stats_spread_ignitions
 	var base_rain_ext: int = FireManager.stats_rain_extinguished
 
 	_burned_out_count = 0
@@ -237,7 +271,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 		bot.regrowth = regrowth
 		bot.cell = world.spawn_cell
 		if bot.cell.x < 0:
-			# _find_starting_cell can legitimately fail; an inert bot would
+			# SpawnPicker can legitimately fail; an inert bot would
 			# silently read as a no-bot baseline in the CSV.
 			push_warning("SimRunner: seed %d has no spawn cell — bot is inert"
 					% run_seed)
@@ -259,6 +293,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	SeasonManager.start_run()
 
 	var days: Array = []
+	var trace: Array = []
 	var last_day: int = 0
 	var ticks_total: int = 0
 	var rain_ticks: int = 0
@@ -316,6 +351,24 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 		var grass_frac: float = _grass_fraction(
 				initial_grass, burning, regrowth.vegetation_deficit())
 		grass_frac_min = minf(grass_frac_min, grass_frac)
+		if trace_stride > 0 and ticks_total % trace_stride == 0:
+			trace.append({
+				"scenario": scenario_name,
+				"run_seed": run_seed,
+				"t": "%.5f" % (TimeManager.day_count + TimeManager.time_of_day),
+				"rain": "%.4f" % rain,
+				"burning": burning,
+				"ign_total": FireManager.stats_ignitions - base_ignitions,
+				"ign_spread": FireManager.stats_spread_ignitions - base_spread,
+				"burned_out": _burned_out_count,
+				"rain_out": FireManager.stats_rain_extinguished - base_rain_ext,
+				"deficit": "%.3f" % regrowth.vegetation_deficit(),
+				"bare": charred,
+				"dryness": "%.4f" % climate.dryness,
+				"water": "%.3f" % ResourceLedger.get_amount(&"water"),
+				"tokens": ResourceLedger.get_amount(&"tokens"),
+				"walked": spawner.stats_spawned,
+			})
 
 		if TimeManager.day_count != last_day:
 			last_day = TimeManager.day_count
@@ -356,6 +409,7 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	var burning_end: int = FireManager.burning_count()
 	var run_row: Dictionary = {
 		"scenario": scenario_name,
+		"map": map,
 		"run_seed": run_seed,
 		"days": TimeManager.day_count,
 		"tokens_final": ResourceLedger.get_amount(&"tokens"),
@@ -410,12 +464,14 @@ func run_one(run_seed: int, scenario: Dictionary = {},
 	FireManager.spawn_vfx = true
 	for entry in proc_restore:
 		(entry[0] as Node).set_process(entry[1])
+	# Newest first: two knobs on one resource record the original, then this run's copy.
+	autoload_restore.reverse()
 	for restore in autoload_restore:
 		(restore[0] as Node).set(restore[1], restore[2])
 	for def in _SYSTEM_DEFS:
 		(systems[def[0]] as Node).free()
 
-	return {"run": run_row, "days": days}
+	return {"run": run_row, "days": days, "trace": trace}
 
 
 func _on_tile_burned(_cell: Vector2i, _coord: Vector2i,

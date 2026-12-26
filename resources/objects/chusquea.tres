@@ -1,24 +1,58 @@
-[gd_resource type="Resource" script_class="PlantObjectData" format=3]
+[gd_resource type="Resource" script_class="PlantObjectData" format=3 uid="uid://h2x4thxhghby"]
 
 [ext_resource type="Script" uid="uid://rpdc15ywvr5x" path="res://scripts/data/plant_object_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_0.tres" id="3"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/chusquea_3.tres" id="6"]
-[ext_resource type="Material" uid="uid://bwp1chusquea00" path="res://resources/materials/wind_chusquea.tres" id="wind"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/chusquea_palette.png" id="photo"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/chusquea_live_palette.png" id="photo_live"]
+[ext_resource type="Material" uid="uid://cmb472w7xj1fb" path="res://resources/materials/wind_chusquea.tres" id="wind"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="species_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="photo_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="credit_script"]
+
+[sub_resource type="Resource" id="credit_sheet"]
+script = ExtResource("credit_script")
+author = "Smithsonian NMNH"
+licence = "CC0 1.0"
+source = "GBIF"
+source_url = "https://www.gbif.org/occurrence/1317906058"
+
+[sub_resource type="Resource" id="credit_field"]
+script = ExtResource("credit_script")
+author = "Alfredo F. Fuentes Claros"
+licence = "CC0 1.0"
+source = "iNaturalist"
+source_url = "https://www.inaturalist.org/observations/250947154"
+
+[sub_resource type="Resource" id="sheet"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/chusquea.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/chusquea_live.png"
+credit = SubResource("credit_field")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("species_script")
+scientific_name = "Chusquea tessellata"
+family = "poaceae"
+fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CHUSQUEA_1", "NARRATIVE_FLORA_FACT_CHUSQUEA_2", "NARRATIVE_FLORA_FACT_CHUSQUEA_3")
+name_key = &"FLORA_CHUSQUEA"
+sheet = SubResource("sheet")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1")
+species = SubResource("species")
 growth_chance = 0.05
 water_affinity = 0.06
 casts_shadow = false
 trample_resistance = 1.2
 wind_material = ExtResource("wind")
+height_m = 1.5
 id = &"chusquea"
-name_key = &"FLORA_CHUSQUEA"
-name_gender = 0
 density_by_biome = {
 0: 1.46,
 1: 0.73,
@@ -27,15 +61,9 @@ density_by_biome = {
 }
 altitude_band = Vector2i(0, 20)
 patch_frequency = 0.05
-patch_cut = 0.20
+patch_cut = 0.2
 patch_edge = 0.08
-individuals_per_cell = Vector2i(2, 4)
 displaceable = true
 walk_penalty = 0.6
 variants = Array[Texture2D]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])
-scientific_name = "Chusquea tessellata"
-family = "poaceae"
-height_m = 1.5
-fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CHUSQUEA_1", "NARRATIVE_FLORA_FACT_CHUSQUEA_2", "NARRATIVE_FLORA_FACT_CHUSQUEA_3")
-photo = ExtResource("photo")
-photo_live = ExtResource("photo_live")
+individuals_per_cell = Vector2i(2, 4)

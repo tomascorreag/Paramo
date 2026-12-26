@@ -1,12 +1,14 @@
 @tool
 extends SceneTree
 
-# Sweeps a range of seeds and verifies every generated terrain has at least one
-# river cell on the south boundary (literal y == height-1 / x == width-1, or
-# adjacent to an EMPTY cell carved by the disc mask).
+# Sweeps a range of seeds of one map for the river_reaches_south invariant alone, by
+# the check verify_terrain_invariants.gd runs over all its scenarios.
 #
 # Usage:
 #   godot --headless --path . --script res://scripts/tools/verify_river_reaches_south.gd -- 200
+
+const Invariants := preload("res://scripts/tools/verify_terrain_invariants.gd")
+
 
 func _init() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
@@ -35,23 +37,7 @@ func _init() -> void:
 	for s in n:
 		params.seed = s
 		var grid: TerrainGrid = TerrainGenerator.generate(params)
-		var ok: bool = false
-		for y in grid.height:
-			if ok:
-				break
-			for x in grid.width:
-				var c: TerrainCell = grid.at(x, y)
-				if c.kind != TerrainCell.Kind.WATER and c.kind != TerrainCell.Kind.WATERFALL:
-					continue
-				if y >= grid.height - 1 or x >= grid.width - 1:
-					ok = true
-					break
-				var sw: TerrainCell = grid.at(x, y + 1)
-				var se: TerrainCell = grid.at(x + 1, y)
-				if sw.kind == TerrainCell.Kind.EMPTY or se.kind == TerrainCell.Kind.EMPTY:
-					ok = true
-					break
-		if not ok:
+		if not Invariants._check_river_reaches_south(grid, params).is_empty():
 			failures.append(s)
 
 	print("--- river-reaches-south sweep ---")

@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # Tests for Ladder pure helpers and validator. Tree-free; uses TileGrid
 # directly (same pattern as test_bridge.gd / test_tile_grid.gd).
 
@@ -9,14 +11,6 @@ var grid: TileGrid
 
 func before_each() -> void:
 	grid = TileGrid.new()
-
-
-func _inject_flat(cell: Vector2i, alt: int) -> void:
-	grid._test_put(cell, CellData.make_walkable(null, &"FLAT", Vector2i.ZERO, alt, alt))
-
-
-func _inject_ramp(cell: Vector2i, alt_low: int, alt_high: int, rise: Vector2i) -> void:
-	grid._test_put(cell, CellData.make_walkable(null, &"HALF_STAIR_NE", rise, alt_low, alt_high))
 
 
 # ===========================================================================
@@ -104,14 +98,14 @@ func test_plan_tiles_rejects_zero_or_negative_height() -> void:
 # ===========================================================================
 
 func test_validate_ok_ne_one_cube() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2)  # top-landing 1 cube higher
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)  # top-landing 1 cube higher
 	assert_eq(Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid), Ladder.Result.OK)
 
 
 func test_validate_ok_nw_two_cubes() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(-1, 0), 4)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(-1, 0), 4)
 	assert_eq(Ladder.validate(Vector2i(0, 0), Vector2i(-1, 0), grid), Ladder.Result.OK)
 
 
@@ -120,20 +114,20 @@ func test_validate_ok_nw_two_cubes() -> void:
 # claims, whatever its rise). A refusal on a tall wall is geometry — a ramp
 # endpoint, a non-adjacent landing, or an SE/SW face — not height or tokens.
 func test_validate_ok_three_cubes() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 6)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 6)
 	assert_eq(Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid), Ladder.Result.OK)
 
 
 func test_validate_ok_at_the_height_cap() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2 * Ladder.MAX_HEIGHT_CUBES)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2 * Ladder.MAX_HEIGHT_CUBES)
 	assert_eq(Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid), Ladder.Result.OK)
 
 
 func test_validate_rejects_one_cube_over_the_cap() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2 * (Ladder.MAX_HEIGHT_CUBES + 1))
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2 * (Ladder.MAX_HEIGHT_CUBES + 1))
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.BAD_HEIGHT
@@ -141,8 +135,8 @@ func test_validate_rejects_one_cube_over_the_cap() -> void:
 
 
 func test_validate_rejects_se_direction() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(1, 0), 2)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(1, 0), 2)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(1, 0), grid),
 		Ladder.Result.BAD_DIRECTION
@@ -150,8 +144,8 @@ func test_validate_rejects_se_direction() -> void:
 
 
 func test_validate_rejects_sw_direction() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, 1), 2)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 1), 2)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, 1), grid),
 		Ladder.Result.BAD_DIRECTION
@@ -159,8 +153,8 @@ func test_validate_rejects_sw_direction() -> void:
 
 
 func test_validate_rejects_same_altitude() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 0)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.BAD_HEIGHT
@@ -168,8 +162,8 @@ func test_validate_rejects_same_altitude() -> void:
 
 
 func test_validate_rejects_odd_altitude_delta() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 1)  # only 1 half-step (half cube)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 1)  # only 1 half-step (half cube)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.BAD_HEIGHT
@@ -181,8 +175,8 @@ func test_validate_rejects_odd_altitude_delta() -> void:
 # orient-then-check logic reports BAD_DIRECTION rather than BAD_HEIGHT — the
 # pair has a height delta, it just can't carry a ladder sprite.
 func test_validate_rejects_top_click_with_ne_lower() -> void:
-	_inject_flat(Vector2i(0, 0), 4)
-	_inject_flat(Vector2i(0, -1), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 4)
+	Grids.put_flat(grid, Vector2i(0, -1), 0)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.BAD_DIRECTION
@@ -192,8 +186,8 @@ func test_validate_rejects_top_click_with_ne_lower() -> void:
 # Top-down: first-click the UPPER floor, second-click a lower floor SW of it.
 # From the lower cell, dir to upper = NE → valid camera-facing wall.
 func test_validate_ok_top_down_sw_lower() -> void:
-	_inject_flat(Vector2i(0, 0), 4)   # upper (first click)
-	_inject_flat(Vector2i(0, 1), 0)   # lower, SW of upper
+	Grids.put_flat(grid, Vector2i(0, 0), 4)   # upper (first click)
+	Grids.put_flat(grid, Vector2i(0, 1), 0)   # lower, SW of upper
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, 1), grid),
 		Ladder.Result.OK
@@ -203,8 +197,8 @@ func test_validate_ok_top_down_sw_lower() -> void:
 # Top-down: first-click upper, second-click lower SE of it. From the lower
 # cell, dir to upper = NW → valid.
 func test_validate_ok_top_down_se_lower() -> void:
-	_inject_flat(Vector2i(0, 0), 4)
-	_inject_flat(Vector2i(1, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 4)
+	Grids.put_flat(grid, Vector2i(1, 0), 0)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(1, 0), grid),
 		Ladder.Result.OK
@@ -212,7 +206,7 @@ func test_validate_ok_top_down_se_lower() -> void:
 
 
 func test_validate_rejects_same_cell() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, 0), grid),
 		Ladder.Result.SAME_CELL
@@ -220,7 +214,7 @@ func test_validate_rejects_same_cell() -> void:
 
 
 func test_validate_rejects_non_walkable_origin() -> void:
-	_inject_flat(Vector2i(0, -1), 2)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.NOT_WALKABLE_ORIGIN
@@ -228,7 +222,7 @@ func test_validate_rejects_non_walkable_origin() -> void:
 
 
 func test_validate_rejects_non_walkable_top() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.NOT_WALKABLE_TOP
@@ -236,8 +230,8 @@ func test_validate_rejects_non_walkable_top() -> void:
 
 
 func test_validate_rejects_ramp_endpoint() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_ramp(Vector2i(0, -1), 2, 3, Vector2i(0, -1))
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_ramp(grid, Vector2i(0, -1), 2, 3, Vector2i(0, -1))
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid),
 		Ladder.Result.BAD_HEIGHT
@@ -245,8 +239,8 @@ func test_validate_rejects_ramp_endpoint() -> void:
 
 
 func test_validate_occupied_on_origin() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)
 	var blocked := {Vector2i(0, 0): true}
 	assert_eq(
 		Ladder.validate(Vector2i(0, 0), Vector2i(0, -1), grid, blocked),
@@ -259,9 +253,9 @@ func test_validate_occupied_on_origin() -> void:
 # ===========================================================================
 
 func test_find_candidates_returns_both_ne_nw_when_available() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2)  # NE
-	_inject_flat(Vector2i(-1, 0), 2)  # NW
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)  # NE
+	Grids.put_flat(grid, Vector2i(-1, 0), 2)  # NW
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid)
 	assert_eq(found.size(), 2)
 	assert_true(found.has(Vector2i(0, -1)))
@@ -272,9 +266,9 @@ func test_find_candidates_returns_both_ne_nw_when_available() -> void:
 # SW/SE neighbors that sit lower (from those cells' perspective, origin is
 # NE or NW — the valid wall-facing directions).
 func test_find_candidates_top_down_returns_sw_se_lowers() -> void:
-	_inject_flat(Vector2i(0, 0), 4)   # origin, upper
-	_inject_flat(Vector2i(1, 0), 0)   # SE, lower
-	_inject_flat(Vector2i(0, 1), 2)   # SW, lower
+	Grids.put_flat(grid, Vector2i(0, 0), 4)   # origin, upper
+	Grids.put_flat(grid, Vector2i(1, 0), 0)   # SE, lower
+	Grids.put_flat(grid, Vector2i(0, 1), 2)   # SW, lower
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid)
 	assert_eq(found.size(), 2)
 	assert_true(found.has(Vector2i(1, 0)))
@@ -284,9 +278,9 @@ func test_find_candidates_top_down_returns_sw_se_lowers() -> void:
 # Mixed: origin has a valid upper NE neighbor AND a valid lower SW neighbor.
 # Both should appear in the candidate set.
 func test_find_candidates_mixed_up_and_down() -> void:
-	_inject_flat(Vector2i(0, 0), 2)    # origin (mid-height)
-	_inject_flat(Vector2i(0, -1), 4)   # NE, higher (bottom-up build)
-	_inject_flat(Vector2i(0, 1), 0)    # SW, lower (top-down build)
+	Grids.put_flat(grid, Vector2i(0, 0), 2)    # origin (mid-height)
+	Grids.put_flat(grid, Vector2i(0, -1), 4)   # NE, higher (bottom-up build)
+	Grids.put_flat(grid, Vector2i(0, 1), 0)    # SW, lower (top-down build)
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid)
 	assert_eq(found.size(), 2)
 	assert_true(found.has(Vector2i(0, -1)))
@@ -294,32 +288,32 @@ func test_find_candidates_mixed_up_and_down() -> void:
 
 
 func test_find_candidates_returns_ne_only_when_nw_invalid() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)
 	# NW neighbor at same altitude → not a valid ladder target.
-	_inject_flat(Vector2i(-1, 0), 0)
+	Grids.put_flat(grid, Vector2i(-1, 0), 0)
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid)
 	assert_eq(found.size(), 1)
 	assert_true(found.has(Vector2i(0, -1)))
 
 
 func test_find_candidates_respects_max_height() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 10)  # 5 cubes up — exceeds default MAX=4
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 10)  # 5 cubes up — exceeds default MAX=4
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid, 4)
 	assert_eq(found.size(), 0)
 
 
 func test_find_candidates_returns_empty_on_ramp_origin() -> void:
-	_inject_ramp(Vector2i(0, 0), 0, 1, Vector2i(0, -1))
-	_inject_flat(Vector2i(0, -1), 2)
+	Grids.put_ramp(grid, Vector2i(0, 0), 0, 1, Vector2i(0, -1))
+	Grids.put_flat(grid, Vector2i(0, -1), 2)
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid)
 	assert_eq(found.size(), 0)
 
 
 func test_find_candidates_skips_occupied() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 2)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 2)
 	var blocked := {Vector2i(0, -1): true}
 	var found := Ladder.find_candidates(Vector2i(0, 0), grid, 4, blocked)
 	assert_eq(found.size(), 0)
@@ -330,8 +324,8 @@ func test_find_candidates_skips_occupied() -> void:
 # ===========================================================================
 
 func test_traversal_edge_allows_transition_across_altitude_jump() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 4)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 4)
 	# Without an edge the transition fails (altitude mismatch).
 	assert_false(grid.can_transition(Vector2i(0, 0), Vector2i(0, -1)))
 	grid.add_traversal_edge(Vector2i(0, 0), Vector2i(0, -1))
@@ -340,8 +334,8 @@ func test_traversal_edge_allows_transition_across_altitude_jump() -> void:
 
 
 func test_traversal_edge_removal() -> void:
-	_inject_flat(Vector2i(0, 0), 0)
-	_inject_flat(Vector2i(0, -1), 4)
+	Grids.put_flat(grid, Vector2i(0, 0), 0)
+	Grids.put_flat(grid, Vector2i(0, -1), 4)
 	grid.add_traversal_edge(Vector2i(0, 0), Vector2i(0, -1))
 	grid.remove_traversal_edge(Vector2i(0, 0), Vector2i(0, -1))
 	assert_false(grid.can_transition(Vector2i(0, 0), Vector2i(0, -1)))

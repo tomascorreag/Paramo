@@ -2,53 +2,49 @@
 
 [ext_resource type="TileSet" uid="uid://kyiktpi3leg1" path="res://resources/tiles/base_tileset.tres" id="1_tileset"]
 [ext_resource type="PackedScene" uid="uid://b6yjeuvgxs4" path="res://scenes/entities/player.tscn" id="2_player"]
-[ext_resource type="Script" uid="uid://dsgoe3t826dnu" path="res://scripts/systems/pathfinder.gd" id="3_pathfinder"]
-[ext_resource type="Script" uid="uid://b1gdukcvrdojy" path="res://scripts/systems/click_to_move_controller.gd" id="4_click"]
-[ext_resource type="Script" uid="uid://bx2jkwmncm5gq" path="res://scripts/systems/tile_debug_overlay.gd" id="5_tdovl"]
-[ext_resource type="Script" uid="uid://dj81k227gd1kx" path="res://scripts/systems/ux_overlay.gd" id="6_uxovr"]
+[ext_resource type="Script" uid="uid://dsgoe3t826dnu" path="res://scripts/systems/world/pathfinder.gd" id="3_pathfinder"]
+[ext_resource type="Script" uid="uid://b1gdukcvrdojy" path="res://scripts/systems/interaction/click_to_move_controller.gd" id="4_click"]
+[ext_resource type="Script" uid="uid://bx2jkwmncm5gq" path="res://scripts/systems/app/tile_debug_overlay.gd" id="5_tdovl"]
+[ext_resource type="Script" uid="uid://dj81k227gd1kx" path="res://scripts/systems/interaction/ux_overlay.gd" id="6_uxovr"]
 [ext_resource type="SpriteFrames" uid="uid://csu74l02k4moj" path="res://assets/sprites/UX/cursor/cursor_x.tres" id="7_curanx"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/cursor/circle.tres" id="8_curcir"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/cursor/square.tres" id="9_cursq"]
 [ext_resource type="Texture2D" path="res://assets/sprites/UX/cursor/cursor_x_frame_0.tres" id="10_curx0"]
-[ext_resource type="Script" uid="uid://b7tp23uig1lpt" path="res://scripts/systems/day_night_scene_controller.gd" id="11_dnctrl"]
+[ext_resource type="Script" uid="uid://b7tp23uig1lpt" path="res://scripts/systems/climate/day_night_scene_controller.gd" id="11_dnctrl"]
 [ext_resource type="Resource" uid="uid://cdvh4i7vqg362" path="res://resources/day_night/tileset_test_profile.tres" id="12_dnprof"]
 [ext_resource type="Shader" uid="uid://bfdxqyibbuy0x" path="res://assets/shaders/post_process.gdshader" id="13_ppshd"]
-[ext_resource type="Script" uid="uid://ctk6y3biaurur" path="res://scripts/systems/tile_interaction_controller.gd" id="14_tilei"]
+[ext_resource type="Script" uid="uid://ctk6y3biaurur" path="res://scripts/systems/interaction/tile_interaction_controller.gd" id="14_tilei"]
 [ext_resource type="Material" uid="uid://1amo6icgmdhh" path="res://resources/materials/wind_light.tres" id="15_wind1"]
 [ext_resource type="Material" uid="uid://cgvibl4w5t4r6" path="res://resources/materials/wind_medium.tres" id="16_wind2"]
 [ext_resource type="Material" uid="uid://d1tikc2puqx6j" path="res://resources/materials/wind_heavy.tres" id="17_wind3"]
-[ext_resource type="Material" uid="uid://bwp1hartweg000" path="res://resources/materials/wind_hartwegiana.tres" id="17_wp0"]
-[ext_resource type="Material" uid="uid://bwp1chusquea00" path="res://resources/materials/wind_chusquea.tres" id="17_wp1"]
-[ext_resource type="Material" uid="uid://bwp1cortader00" path="res://resources/materials/wind_cortaderia.tres" id="17_wp2"]
-[ext_resource type="Material" uid="uid://bwp1hyperic000" path="res://resources/materials/wind_hypericum.tres" id="17_wp3"]
-[ext_resource type="Material" uid="uid://bwp1arcyto0000" path="res://resources/materials/wind_arcytophyllum.tres" id="17_wp4"]
 [ext_resource type="Material" uid="uid://cngyo1chub5q8" path="res://resources/materials/water_still.tres" id="18_ws"]
 [ext_resource type="Material" uid="uid://c6mn6pv77d64n" path="res://resources/materials/water_flow_ne.tres" id="19_wne"]
 [ext_resource type="Material" uid="uid://dwhxjpbo62im4" path="res://resources/materials/water_flow_se.tres" id="20_wse"]
 [ext_resource type="Material" uid="uid://c435ruakfvt7g" path="res://resources/materials/water_flow_sw.tres" id="21_wsw"]
 [ext_resource type="Material" uid="uid://dbn2r0ot4j1gk" path="res://resources/materials/water_flow_nw.tres" id="22_wnw"]
-[ext_resource type="Script" uid="uid://c7dopy3rarct7" path="res://scripts/systems/structure_layer_manager.gd" id="23_slm"]
-[ext_resource type="Script" uid="uid://bxivfefcu5f78" path="res://scripts/systems/traversal_placement_controller.gd" id="24_tpc"]
-[ext_resource type="PackedScene" uid="uid://dq8bridge000" path="res://scenes/traversals/bridge.tscn" id="25_brscn"]
-[ext_resource type="PackedScene" uid="uid://dq8ladder000" path="res://scenes/traversals/ladder.tscn" id="26_ldscn"]
-[ext_resource type="Script" uid="uid://d116hvslo5lvy" path="res://scripts/tools/ground_layer_configurator.gd" id="27_glcfg"]
-[ext_resource type="Script" uid="uid://py1twn3iy3xb" path="res://scripts/systems/free_camera_controller.gd" id="28_fcam"]
-[ext_resource type="Script" uid="uid://chfvu4rhrlxnf" path="res://scripts/systems/altitude_fog_controller.gd" id="29_afog"]
+[ext_resource type="Script" uid="uid://c7dopy3rarct7" path="res://scripts/systems/world/structure_layer_manager.gd" id="23_slm"]
+[ext_resource type="Script" uid="uid://bxivfefcu5f78" path="res://scripts/systems/interaction/traversal_placement_controller.gd" id="24_tpc"]
+[ext_resource type="Script" uid="uid://d116hvslo5lvy" path="res://scripts/systems/world/ground_layer_configurator.gd" id="27_glcfg"]
+[ext_resource type="Script" uid="uid://py1twn3iy3xb" path="res://scripts/entities/player/free_camera_controller.gd" id="28_fcam"]
+[ext_resource type="Script" uid="uid://chfvu4rhrlxnf" path="res://scripts/systems/climate/altitude_fog_controller.gd" id="29_afog"]
 [ext_resource type="PackedScene" path="res://scenes/ui/title_intro.tscn" id="30_titleintro"]
 [ext_resource type="PackedScene" uid="uid://b0r4inv1xpara" path="res://scenes/vfx/rain.tscn" id="31_rain"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="32_hud"]
-[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="33_pause"]
-[ext_resource type="Script" path="res://scripts/vfx/fire_aura_overlay.gd" id="34_aura_scr"]
-[ext_resource type="Material" path="res://resources/materials/fire_aura.tres" id="35_aura_mat"]
-[ext_resource type="PackedScene" path="res://scenes/ui/field_journal.tscn" id="36_journal"]
-[ext_resource type="Script" path="res://scripts/systems/water_cycle.gd" id="37_water"]
-[ext_resource type="Script" path="res://scripts/systems/climate_controller.gd" id="38_climate"]
-[ext_resource type="Script" path="res://scripts/systems/regrowth_manager.gd" id="39_regrowth"]
-[ext_resource type="Script" path="res://scripts/systems/visitor_flow.gd" id="40_visitors"]
-[ext_resource type="Script" path="res://scripts/systems/unlock_state.gd" id="41_unlocks"]
-[ext_resource type="Script" path="res://scripts/systems/flora_codex.gd" id="42_codex"]
-[ext_resource type="Script" uid="uid://bt42lm88iefif" path="res://scripts/systems/visitor_spawner.gd" id="42_vspawn"]
-[ext_resource type="Script" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
+[ext_resource type="PackedScene" uid="uid://bpr62cb8hqunk" path="res://scenes/ui/pause_menu.tscn" id="33_pause"]
+[ext_resource type="Script" uid="uid://dfaaoqpm0lrwd" path="res://scripts/vfx/fire_aura_overlay.gd" id="34_aura_scr"]
+[ext_resource type="Material" uid="uid://b7poufbrdrajf" path="res://resources/materials/fire_aura.tres" id="35_aura_mat"]
+[ext_resource type="PackedScene" uid="uid://d3b5rp4i6iybc" path="res://scenes/ui/field_journal.tscn" id="36_journal"]
+[ext_resource type="Script" uid="uid://c1qm2dn5j20vv" path="res://scripts/systems/climate/water_cycle.gd" id="37_water"]
+[ext_resource type="Script" uid="uid://dbeggcusqg2mo" path="res://scripts/systems/climate/climate_controller.gd" id="38_climate"]
+[ext_resource type="Script" uid="uid://b3qm85jx32ou2" path="res://scripts/systems/ecology/regrowth_manager.gd" id="39_regrowth"]
+[ext_resource type="Script" uid="uid://35lhvoqa4app" path="res://scripts/systems/economy/visitor_flow.gd" id="40_visitors"]
+[ext_resource type="Script" uid="uid://dmshmwpcj31ro" path="res://scripts/systems/economy/unlock_state.gd" id="41_unlocks"]
+[ext_resource type="Script" uid="uid://23l2efryxnwu" path="res://scripts/systems/ecology/species_codex.gd" id="42_codex"]
+[ext_resource type="Script" uid="uid://bt42lm88iefif" path="res://scripts/systems/economy/visitor_spawner.gd" id="42_vspawn"]
+[ext_resource type="Script" uid="uid://eog6i2xvsh3i" path="res://scripts/ui/tutorial_controller.gd" id="43_tutorial"]
+[ext_resource type="Script" path="res://scripts/ui/camera_trap_viewer.gd" id="44_trap_viewer"]
+[ext_resource type="Script" uid="uid://cagmd7ssbcvfw" path="res://scripts/systems/voice/coordinator_voice.gd" id="44_voice"]
+[ext_resource type="Script" path="res://scripts/systems/ecology/fauna_spawner.gd" id="45_fauna"]
 
 [sub_resource type="ShaderMaterial" id="SubResource_pp_mat"]
 shader = ExtResource("13_ppshd")
@@ -187,8 +183,6 @@ pathfinder = NodePath("../Pathfinder")
 structure_layer_manager = NodePath("../StructureLayerManager")
 world = NodePath("../World")
 ux_overlay = NodePath("../UXOverlay")
-bridge_scene = ExtResource("25_brscn")
-ladder_scene = ExtResource("26_ldscn")
 
 [node name="TileDebugOverlay" type="Node2D" parent="." unique_id=1330998519 node_paths=PackedStringArray("pathfinder", "debug_label")]
 z_index = 100
@@ -229,7 +223,7 @@ profile = ExtResource("12_dnprof")
 canvas_modulate = NodePath("../AmbientModulate")
 post_process_rect = NodePath("../PostProcessLayer/PostProcessRect")
 background_rect = NodePath("../BackgroundLayer/BG")
-wind_materials = Array[ShaderMaterial]([ExtResource("15_wind1"), ExtResource("16_wind2"), ExtResource("17_wind3"), ExtResource("17_wp0"), ExtResource("17_wp1"), ExtResource("17_wp2"), ExtResource("17_wp3"), ExtResource("17_wp4")])
+ground_wind_materials = Array[ShaderMaterial]([ExtResource("15_wind1"), ExtResource("16_wind2"), ExtResource("17_wind3")])
 water_materials = Array[ShaderMaterial]([ExtResource("18_ws"), ExtResource("19_wne"), ExtResource("20_wse"), ExtResource("21_wsw"), ExtResource("22_wnw")])
 
 [node name="WaterCycle" type="Node" parent="." unique_id=480862932]
@@ -247,11 +241,18 @@ script = ExtResource("40_visitors")
 [node name="UnlockState" type="Node" parent="." unique_id=480862936]
 script = ExtResource("41_unlocks")
 
-[node name="FloraCodex" type="Node" parent="."]
+[node name="SpeciesCodex" type="Node" parent="." unique_id=340698501]
 script = ExtResource("42_codex")
+
+[node name="CoordinatorVoice" type="Node" parent="." unique_id=1245089764]
+script = ExtResource("44_voice")
 
 [node name="VisitorSpawner" type="Node" parent="." unique_id=480862937 node_paths=PackedStringArray("entity_parent")]
 script = ExtResource("42_vspawn")
+entity_parent = NodePath("../World")
+
+[node name="FaunaSpawner" type="Node" parent="." unique_id=480862938 node_paths=PackedStringArray("entity_parent")]
+script = ExtResource("45_fauna")
 entity_parent = NodePath("../World")
 
 [node name="PostProcessLayer" type="CanvasLayer" parent="." unique_id=156444878]
@@ -281,7 +282,7 @@ player = NodePath("../World/Player")
 max_darkness = 0.15
 falloff = 0.1
 
-[node name="RainLayer" parent="." instance=ExtResource("31_rain")]
+[node name="RainLayer" parent="." unique_id=290422834 instance=ExtResource("31_rain")]
 
 [node name="FireAuraLayer" type="CanvasLayer" parent="." unique_id=1055501001]
 layer = 105
@@ -297,12 +298,11 @@ mouse_filter = 2
 color = Color(0, 0, 0, 0)
 script = ExtResource("34_aura_scr")
 
-[node name="HUD" parent="." node_paths=PackedStringArray("pause_menu", "field_journal") instance=ExtResource("32_hud")]
+[node name="HUD" parent="." unique_id=529855714 node_paths=PackedStringArray("pause_menu", "field_journal") instance=ExtResource("32_hud")]
 pause_menu = NodePath("../PauseMenu")
 field_journal = NodePath("../FieldJournal")
 
 [node name="TitleIntro" parent="." unique_id=924306497 instance=ExtResource("30_titleintro")]
-color_a = Color(0.078431375, 0.13725491, 0.22745098, 1)
 color_b = Color(0.5882353, 0.6627451, 0.75686276, 1)
 static_hold = 0.33
 flash_duration = 0.1
@@ -314,13 +314,13 @@ curtain_fade_in = 4.0
 title_fade_in_delay = 3.5
 hold_duration = 3.0
 
-[node name="PauseMenu" parent="." instance=ExtResource("33_pause")]
+[node name="PauseMenu" parent="." unique_id=362185887 instance=ExtResource("33_pause")]
 
-[node name="FieldJournal" parent="." instance=ExtResource("36_journal")]
+[node name="FieldJournal" parent="." unique_id=744481239 instance=ExtResource("36_journal")]
 
-; FTUE hint strip. Empty node — the whole UI is built in code from the step
-; table in tutorial_controller.gd. Its `layer` is set in _ready (UILayers.TUTORIAL),
-; not authored, because nothing here is scene-authored. Uncheck `enabled` on a
-; map to ship it without the tutorial.
-[node name="Tutorial" type="CanvasLayer" parent="."]
+[node name="CameraTrapViewer" type="CanvasLayer" parent="."]
+layer = 145
+script = ExtResource("44_trap_viewer")
+
+[node name="Tutorial" type="CanvasLayer" parent="." unique_id=1463693502]
 script = ExtResource("43_tutorial")

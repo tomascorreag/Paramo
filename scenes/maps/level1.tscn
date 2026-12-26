@@ -1,7 +1,7 @@
 [gd_scene format=4 uid="uid://bf4q55ftkyndu"]
 
 [ext_resource type="PackedScene" uid="uid://cw67jb5hj0job" path="res://scenes/templates/procedural_base.tscn" id="1_base"]
-[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/procedural_test_1.tres" id="2_b7bw0"]
+[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/level1.tres" id="2_b7bw0"]
 [ext_resource type="Script" uid="uid://2hqa7efss7pk" path="res://scripts/debug/fire_shader_preview.gd" id="3_fpv"]
 
 [node name="Level1" unique_id=1427441111 instance=ExtResource("1_base")]
@@ -76,14 +76,14 @@ tile_map_data = PackedByteArray("AAAAAAAABAAAAAQAAAAAAAEABAAAAAIAAAAAAAIABAAAAAQ
 [node name="TileDebugOverlay" parent="." index="9" unique_id=1330998519]
 editor_show_tile_altitudes = false
 
-[node name="TitleIntro" parent="." index="18" unique_id=924306497]
-start_delay = 2.5
-
 [node name="FireShaderPreview" type="Node2D" parent="." index="19" unique_id=1622658602]
 position = Vector2(-128, 400)
 script = ExtResource("3_fpv")
 
-[node name="ProceduralWorld" parent="." index="20"]
+[node name="TitleIntro" parent="." index="28" unique_id=924306497]
+start_delay = 2.5
+
+[node name="ProceduralWorld" parent="." index="32"]
 generation_params = ExtResource("2_b7bw0")
 seed_override = 26
 ecosystem_override = &"chingaza"

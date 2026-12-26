@@ -25,7 +25,7 @@ extends SceneTree
 ## pixel would cover a block of screen pixels, making neighbouring fragments
 ## take identical branches — that artificial coherence would flatter the result.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_rain.gd \
 ##       -- --ref res://scripts/tools/rain_reference.gdshader
 
@@ -76,11 +76,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var ref_path := ""
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size() - 1:
-		if argv[i] == "--ref":
-			ref_path = argv[i + 1]
+	var ref_path: String = ToolArgs.value("--ref", "")
 
 	var candidate := load(SHADER_PATH) as Shader
 	if candidate == null:

@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://b0r4inv1xpara"]
 
 [ext_resource type="Shader" uid="uid://wij7cytm730t" path="res://assets/shaders/rain.gdshader" id="1_shader"]
-[ext_resource type="Script" uid="uid://bus2f5fie72d1" path="res://scripts/vfx/rain.gd" id="2_rainscript"]
+[ext_resource type="Script" uid="uid://bus2f5fie72d1" path="res://scripts/vfx/rain_layer.gd" id="2_rainscript"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_rain"]
 shader = ExtResource("1_shader")

@@ -82,10 +82,11 @@ func test_walk_penalty_and_displaceable_follow_data() -> void:
 	assert_true(plant.is_displaceable())
 	_stub_data.displaceable = false
 	assert_false(plant.is_displaceable())
+	assert_true(plant.is_displaceable(true), "building clears any plant")
 
 
 func test_shadow_is_dropped_when_data_opts_out() -> void:
-	var scene: PackedScene = load("res://scenes/tools/frailejon.tscn")
+	var scene: PackedScene = load("res://scenes/objects/frailejon.tscn")
 	var real_data: PlantObjectData = load("res://resources/objects/calamagrostis.tres")
 	assert_false(real_data.casts_shadow, "calamagrostis.tres must opt out of the shadow")
 	var inst: Frailejon = scene.instantiate()
@@ -97,7 +98,7 @@ func test_shadow_is_dropped_when_data_opts_out() -> void:
 
 
 func test_shadow_is_kept_by_default() -> void:
-	var scene: PackedScene = load("res://scenes/tools/frailejon.tscn")
+	var scene: PackedScene = load("res://scenes/objects/frailejon.tscn")
 	var inst: Frailejon = scene.instantiate()
 	# The scene's own data is the frailejón (casts_shadow = true). The shadow
 	# is reparented next to the plant, so look for it in the shadow group.
@@ -153,8 +154,8 @@ func test_the_still_species_carry_no_material_at_all() -> void:
 func test_exactly_the_authored_species_sway() -> void:
 	# Pins the set, so a retune cannot silently enrol or drop a species.
 	var swaying: Array[String] = []
-	for kind in ObjectPainter.kinds():
-		var d := ObjectPainter.data_for(kind) as PlantObjectData
+	for kind in ObjectRegistry.kinds():
+		var d := ObjectRegistry.plant_for(kind)
 		if d != null and d.wind_material != null:
 			swaying.append(String(d.id))
 	swaying.sort()
@@ -164,23 +165,26 @@ func test_exactly_the_authored_species_sway() -> void:
 	])
 
 
-func test_every_swaying_material_is_registered_for_the_day_wind_curve() -> void:
-	# DayNightSceneController drives wind_intensity on the materials in its
-	# wind_materials array. A sway material missing from it ignores the day's
-	# wind entirely while the ground gusts — which is how this shipped first.
-	var scene: PackedScene = load("res://scenes/templates/gameplay_base.tscn")
-	var state: SceneState = scene.get_state()
-	var registered: Array = []
+func test_the_day_wind_drives_the_ground_and_every_swaying_plant() -> void:
+	# A sway material the controller misses ignores the day's wind entirely while the
+	# ground gusts, which is how this shipped first.
+	var state: SceneState = (load("res://scenes/templates/gameplay_base.tscn") as PackedScene) \
+			.get_state()
+	var ground: Array = []
 	for i in state.get_node_count():
 		for j in state.get_node_property_count(i):
-			if state.get_node_property_name(i, j) == &"wind_materials":
-				registered = state.get_node_property_value(i, j)
-	assert_gt(registered.size(), 0, "gameplay_base must set wind_materials")
-	for kind in ObjectPainter.kinds():
-		var d := ObjectPainter.data_for(kind) as PlantObjectData
-		if d != null and d.wind_material != null:
-			assert_true(registered.has(d.wind_material),
-				"%s's sway material is not in wind_materials" % d.id)
+			if state.get_node_property_name(i, j) == &"ground_wind_materials":
+				ground = state.get_node_property_value(i, j)
+	assert_eq(ground.size(), 3, "gameplay_base must set ground_wind_materials")
+	var controller := DayNightSceneController.new()
+	controller.ground_wind_materials.assign(ground)
+	add_child_autofree(controller)
+	for mat: ShaderMaterial in ground:
+		assert_true(controller.wind_materials.has(mat), "%s ignores the wind" % mat.resource_path)
+	for d: PlantObjectData in ObjectRegistry.plants():
+		if d.wind_material != null:
+			assert_true(controller.wind_materials.has(d.wind_material), "%s ignores the wind" % d.id)
+	assert_eq(controller.ground_wind_materials.size(), 3, "the authored list is left alone")
 
 
 func test_burning_takes_the_sway_and_dousing_gives_it_back() -> void:
@@ -197,11 +201,6 @@ func test_burning_takes_the_sway_and_dousing_gives_it_back() -> void:
 # ===========================================================================
 # Trampling walks the plant back down its growth stages
 # ===========================================================================
-
-class ClockStub:
-	extends Node
-
-	var time_of_day: float = 0.0
 
 
 func test_damage_under_one_stage_costs_nothing_yet() -> void:
@@ -254,7 +253,7 @@ func test_zero_resistance_is_immune() -> void:
 
 
 func test_damage_heals_on_the_hourly_tick() -> void:
-	var clock := ClockStub.new()
+	var clock := Frailejon._Clock.new()
 	add_child_autofree(clock)
 	_stub_data.trample_resistance = 1.0
 	_stub_data.growth_chance = 0.0  # isolate healing from the growth roll
@@ -272,7 +271,7 @@ func test_a_mature_damaged_plant_keeps_processing_until_it_has_healed() -> void:
 	# The mature plant drops out of _process to keep idle dispatch off the
 	# frame; damage has to put it back, or a trampled frailejon would never
 	# recover and never resume growing.
-	var clock := ClockStub.new()
+	var clock := Frailejon._Clock.new()
 	add_child_autofree(clock)
 	_stub_data.trample_resistance = 1.0
 	_stub_data.growth_chance = 0.0
@@ -315,14 +314,14 @@ func test_highlight_mixes_toward_white_and_hands_the_material_back() -> void:
 func test_a_real_flash_outranks_the_highlight() -> void:
 	var inst := _instance_with("res://resources/objects/frailejon.tres")
 	inst.set_highlight(0.3)
-	inst.play_discovery_flash()
+	inst.play_photo_flash()
 	inst.set_highlight(0.0)
 	assert_true(inst.is_flashing(),
-			"turning the pulse off as the plant is identified must not cut the gold flash")
+			"turning the pulse off as the plant is identified must not cut the flash")
 
 
 func _instance_with(data_path: String) -> Frailejon:
-	var inst: Frailejon = load("res://scenes/tools/frailejon.tscn").instantiate()
+	var inst: Frailejon = load("res://scenes/objects/frailejon.tscn").instantiate()
 	inst.data = load(data_path)
 	add_child_autofree(inst)
 	return inst

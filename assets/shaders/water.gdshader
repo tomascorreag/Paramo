@@ -31,7 +31,7 @@ global uniform vec2 water_disp_scroll;
 global uniform vec2 water_disp_scale;
 
 // The world clock, in seconds — a drop-in replacement for the TIME built-in,
-// written by the WorldClock autoload (scripts/systems/world_clock.gd). It stops
+// written by the WorldClock autoload (scripts/systems/run/world_clock.gd). It stops
 // advancing while the SceneTree is paused, so the water freezes with the rest of
 // the world behind the pause menu / journal; TIME would not. Never use TIME in a
 // world shader.

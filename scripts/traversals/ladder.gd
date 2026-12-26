@@ -35,7 +35,6 @@ enum Result {
 	NOT_WALKABLE_TOP,
 	BAD_DIRECTION,
 	BAD_HEIGHT,
-	WALL_COLUMN_MISSING,
 	OCCUPIED,
 	SAME_CELL,
 }
@@ -63,10 +62,6 @@ const OCCUPIED_CELLS: int = 2
 @export var height_cubes: int = 1
 
 
-var _placer: StructurePlacer
-var _pathfinder: Pathfinder
-
-
 # ----------------------------------------------------------------------------
 # Configuration & build
 # ----------------------------------------------------------------------------
@@ -91,8 +86,7 @@ static func configure(
 ## no traversal edge is registered and the caller is responsible for freeing
 ## this node — the partial paint state has been rolled back.
 func build() -> bool:
-	if _placer == null or _pathfinder == null:
-		push_error("Ladder.build(): not configured — call Ladder.configure() first.")
+	if not _is_configured():
 		return false
 
 	var top_tile := _pathfinder.get_tile(top_cell)
@@ -110,55 +104,26 @@ func build() -> bool:
 		)
 		return false
 
-	var painted_ok: int = 0
-	for entry in plan:
-		if _placer.paint(entry["cell"], entry["kind"], entry["altitude"]):
-			_record(entry["cell"], entry["altitude"])
-			painted_ok += 1
-	if painted_ok != plan.size():
-		for rec in _painted:
-			_placer.erase(rec["cell"], rec["altitude"])
-		_painted.clear()
-		push_warning("Ladder.build(): partial paint failure — rolled back.")
+	if not _paint_plan(plan):
 		return false
-
-	# add_traversal_edge already mutates the live grid (Pathfinder delegates to
-	# TileGrid.add_traversal_edge on the current grid). The painted LADDER_*
-	# tiles are decorative (skipped by TileGrid ingest), so no rebuild needed.
+	# Both are live on the current grid, and the painted LADDER_* tiles are
+	# decorative (skipped by TileGrid ingest), so no rebuild is needed.
 	_pathfinder.add_traversal_edge(origin_cell, top_cell)
-	# Register as occupant on origin and top (both cells the ladder claims —
-	# see occupied_cells override). No pathfinder rebuild here, so we register
-	# on the existing grid; graph_changed (which add_traversal_edge emits)
-	# would also re-register us via the base handler — but only if connected
-	# first, so do an explicit registration.
-	_register_with_grid()
-
-	# Anchor at origin's altitude-lifted world pos (parity with Bridge).
-	var base_world := _pathfinder.cell_to_world(origin_cell)
-	global_position = base_world + Vector2(0.0, -base_altitude * Pathfinder.HALF_STEP_PX)
+	claim_cells()
+	_stand_at(origin_cell, base_altitude)
 	return true
 
 
-# Erase painted tiles AND unregister the traversal edge. Overrides the base
-# despawn so we clear both sides of the ladder's footprint. Occupant clears
-# happen inside super.despawn().
+# The edge is the ladder's own; the base takes care of tiles and claim.
 func despawn(placer: StructurePlacer) -> void:
 	if _pathfinder != null:
 		_pathfinder.remove_traversal_edge(origin_cell, top_cell)
 	super.despawn(placer)
 
 
-# Ladder paints only on the lower cell (the sprite hangs on the wall between
-# lower and upper). The top_cell is a functional endpoint — pathfinding
-# traverses to it via the registered edge — so the player standing there is
-# still "on" the ladder for the purposes of remove-stranding checks.
-func occupies_cell(cell: Vector2i) -> bool:
-	return cell == origin_cell or cell == top_cell
-
-
-# Cells the ladder claims on the occupant registry. Includes top_cell even
-# though no tile is painted there: a player or other structure must see the
-# top as occupied so a second ladder/structure can't root on the same landing.
+# Includes top_cell even though no tile is painted there (the sprite hangs on the
+# wall between the two): a second structure must not root on the same landing,
+# and a player standing on it is still "on" the ladder when it is removed.
 func occupied_cells() -> Array[Vector2i]:
 	return [origin_cell, top_cell]
 
@@ -183,31 +148,19 @@ func occupant_kind() -> StringName:
 static func plan_tiles(
 	a: Vector2i, b: Vector2i, alt_a: int, alt_b: int
 ) -> Array[Dictionary]:
+	if alt_a > alt_b:
+		return plan_tiles(b, a, alt_b, alt_a)
 	var out: Array[Dictionary] = []
-	var lower: Vector2i
-	var upper: Vector2i
-	var base_alt: int
-	var top_alt: int
-	if alt_a < alt_b:
-		lower = a; upper = b; base_alt = alt_a; top_alt = alt_b
-	elif alt_b < alt_a:
-		lower = b; upper = a; base_alt = alt_b; top_alt = alt_a
-	else:
-		return out  # equal altitudes → no ladder
-	var dir := _step_direction(lower, upper)
-	if dir == Vector2i.ZERO or not VALID_DIRS.has(dir):
+	var delta: int = alt_b - alt_a
+	if delta == 0 or delta % 2 != 0 or not VALID_DIRS.has(b - a):
 		return out
-	var delta: int = top_alt - base_alt
-	if delta % 2 != 0:
-		return out
-	var k: int = delta / 2  # full-cube count
 
-	var kind := _ladder_kind(dir)
-	for i in range(1, k + 1):
+	var kind := _ladder_kind(b - a)
+	for i in range(1, delta / 2 + 1):
 		out.append({
-			"cell": lower,
+			"cell": a,
 			"kind": kind,
-			"altitude": base_alt + 2 * i - 1,
+			"altitude": alt_a + 2 * i - 1,
 		})
 	return out
 
@@ -215,17 +168,6 @@ static func plan_tiles(
 # ----------------------------------------------------------------------------
 # Pure helpers
 # ----------------------------------------------------------------------------
-
-static func _step_direction(from: Vector2i, to: Vector2i) -> Vector2i:
-	var d := to - from
-	if d == Vector2i.ZERO:
-		return Vector2i.ZERO
-	if d.x != 0 and d.y != 0:
-		return Vector2i.ZERO
-	if absi(d.x) + absi(d.y) != 1:
-		return Vector2i.ZERO
-	return Vector2i(signi(d.x), signi(d.y))
-
 
 # dir is the step from origin to top. The ladder sprite hangs on the wall
 # face that is shared between origin and top — i.e. the face on `top`'s side
@@ -278,37 +220,16 @@ static func validate(
 	if ai.altitude_low != ai.altitude_high or bi.altitude_low != bi.altitude_high:
 		return Result.BAD_HEIGHT
 
-	# Orient to (lower, upper) by altitude. Equal altitudes → no height delta,
-	# no ladder.
-	var lower: Vector2i
-	var upper: Vector2i
-	var base_alt: int
-	var top_alt: int
-	if ai.altitude_low < bi.altitude_low:
-		lower = a; upper = b; base_alt = ai.altitude_low; top_alt = bi.altitude_low
-	elif bi.altitude_low < ai.altitude_low:
-		lower = b; upper = a; base_alt = bi.altitude_low; top_alt = ai.altitude_low
-	else:
+	# Equal altitudes: nothing to climb.
+	var delta: int = bi.altitude_low - ai.altitude_low
+	if delta == 0:
 		return Result.BAD_HEIGHT
-
-	var dir := _step_direction(lower, upper)
-	if dir == Vector2i.ZERO or not VALID_DIRS.has(dir):
+	# The wall has to face the camera as seen from the LOWER cell. Its column is
+	# the upper cell itself, whose tile was fetched above.
+	if not VALID_DIRS.has(b - a if delta > 0 else a - b):
 		return Result.BAD_DIRECTION
-
-	var delta: int = top_alt - base_alt
-	if delta % 2 != 0:
+	if delta % 2 != 0 or absi(delta) / 2 > max_height_cubes:
 		return Result.BAD_HEIGHT
-	if delta / 2 > max_height_cubes:
-		return Result.BAD_HEIGHT
-
-	# Wall column check: the column at `lower + dir` (which equals `upper`'s
-	# (x,y)) must exist. The upper cell's walkable entry already sits at
-	# top_alt, so a populated tile here implies the wall stack under it is
-	# present. Missing → out-of-bounds or empty cell.
-	var wall_cell := lower + dir
-	var wall_tile := grid.get_tile(wall_cell)
-	if wall_tile == null:
-		return Result.WALL_COLUMN_MISSING
 
 	if not blocked_cells.is_empty():
 		if blocked_cells.has(a) or blocked_cells.has(b):
@@ -362,13 +283,4 @@ func changes_terrain() -> bool:
 
 
 static func result_name(r: int) -> String:
-	match r:
-		Result.OK: return "OK"
-		Result.NOT_WALKABLE_ORIGIN: return "NOT_WALKABLE_ORIGIN"
-		Result.NOT_WALKABLE_TOP: return "NOT_WALKABLE_TOP"
-		Result.BAD_DIRECTION: return "BAD_DIRECTION"
-		Result.BAD_HEIGHT: return "BAD_HEIGHT"
-		Result.WALL_COLUMN_MISSING: return "WALL_COLUMN_MISSING"
-		Result.OCCUPIED: return "OCCUPIED"
-		Result.SAME_CELL: return "SAME_CELL"
-	return "UNKNOWN"
+	return _name_in(Result, r)

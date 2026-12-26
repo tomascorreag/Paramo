@@ -1,5 +1,7 @@
 extends GutTest
 
+const Grids := preload("res://tests/fixtures/grids.gd")
+
 # Guards the price of firefighting: 1 water per burning cell actually doused,
 # spent nearest-the-clicked-cell first, never charging for a cell that stayed
 # alight.
@@ -16,34 +18,14 @@ var _action: ActionExtinguishFire
 var _layer: TileMapLayer
 
 
-class GridStub:
-	extends RefCounted
-
-	var cells: Dictionary = {}
-
-	func get_tile(cell: Vector2i) -> Variant:
-		return cells.get(cell)
-
-
-class TileStub:
-	extends RefCounted
-
-	var rise_dir: Vector2i = Vector2i.ZERO
-	var altitude_low: int = 0
-	var altitude_high: int = 0
-	var layer: TileMapLayer = null
-	var occupant: Node2D = null
-	var tile_kind: StringName = &"FLAT"
-
-
-var _grid: GridStub
+var _grid: TileGrid
 
 
 func before_each() -> void:
 	_action = ActionExtinguishFire.new()
 	_layer = TileMapLayer.new()
 	add_child_autofree(_layer)
-	_grid = GridStub.new()
+	_grid = TileGrid.new()
 	FireManager._grid = _grid
 	FireManager._burning.clear()
 	ResourceLedger.reset()
@@ -61,19 +43,9 @@ func after_each() -> void:
 # guards it with is_instance_valid, so null is legal). Mirrors
 # test_fire_manager.gd's helper.
 func _add_burning(cell: Vector2i) -> void:
-	var tile := TileStub.new()
-	tile.layer = _layer
-	_grid.cells[cell] = tile
-	FireManager._burning[cell] = {
-		"vfx": null,
-		"age": 1.0,
-		"fuel": 0.5,
-		"fuel_max": 1.0,
-		"max_intensity": 1.0,
-		"frailejon": null,
-		"grass_coord": Vector2i(0, 0),
-		"grass_layer": _layer,
-	}
+	Grids.put_flat(_grid, cell, 0, _layer)
+	FireManager._burning[cell] = Grids.burn(_layer)
+
 
 
 func _ctx(cell: Vector2i) -> ActionContext:

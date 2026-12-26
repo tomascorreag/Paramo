@@ -1,5 +1,7 @@
 extends GutTest
 
+const RainStub := preload("res://tests/fixtures/rain_stub.gd")
+
 # Guards the dryness integrator (pure static), the gentle climate ramp, and the
 # two consumer hooks: the rain-start scale pushed into the day-night controller
 # and the ignition multiplier FireManager reads.
@@ -12,25 +14,7 @@ var _climate: ClimateController
 const DRY_PROFILE: SeasonProfile = preload("res://resources/seasons/dry.tres")
 
 
-# Stands in for DayNightSceneController: reports rain, records the climate
-# scale pushes. Joins the group the real controller registers under.
-class DayNightStub:
-	extends Node
-
-	var intensity: float = 0.0
-	var received_scale: float = -1.0
-
-	func _ready() -> void:
-		add_to_group(&"day_night_controller")
-
-	func get_rain_current_intensity() -> float:
-		return intensity
-
-	func set_rain_probability_scale(scale: float) -> void:
-		received_scale = scale
-
-
-var _day_night: DayNightStub
+var _day_night: RainStub
 var _phase_before: int
 var _paused_before: bool
 var _season_index_before: int
@@ -44,7 +28,7 @@ func before_each() -> void:
 	SeasonManager.phase = SeasonManager.Phase.ACTIVE
 	SeasonManager.season_index = 0
 
-	_day_night = DayNightStub.new()
+	_day_night = RainStub.new()
 	add_child_autofree(_day_night)
 	_climate = ClimateController.new()
 	add_child_autofree(_climate)

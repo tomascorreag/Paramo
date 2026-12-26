@@ -143,12 +143,13 @@ func test_drawn_swatches_do_not_collide() -> void:
 func test_entry_ids_align_with_swatches() -> void:
 	# The authored swatch order IS the id order — a misalignment here would
 	# sell the wrong thing.
-	assert_eq(buildings.swatch_textures().size(), 3,
+	assert_eq(buildings.swatch_textures().size(), 4,
 			"every building swatch must resolve from the atlas")
 	# Cost order, cheapest first — the page reads as a price ladder.
 	assert_eq(buildings.entry_id_at(0), &"ladder")
 	assert_eq(buildings.entry_id_at(1), &"bridge")
 	assert_eq(buildings.entry_id_at(2), &"fence")
+	assert_eq(buildings.entry_id_at(3), &"camera_trap")
 	var prices: Array[float] = []
 	for i in buildings.entry_ids.size():
 		prices.append(_unlocks.unlock_cost_for(buildings.entry_id_at(i)))
@@ -450,6 +451,11 @@ func test_a_cued_entry_bobs_and_the_others_stay() -> void:
 	flora.set_wiggle([&"frailejon"], 1)
 	assert_eq(flora._swatches[0].position, rest0 + Vector2(0, 1))
 	assert_eq(flora._swatches[1].position, rest1, "an entry nobody named stays put")
+	flora.set_entry_state(&"frailejon", true, 10, true)
+	var ink := flora._swatches[0].material as ShaderMaterial
+	assert_eq(ink.get_shader_parameter(&"dim"), JournalKnownSet.LOCKED_ALPHA)
+	flora.set_wiggle([&"frailejon"], -1)
+	assert_eq(ink.get_shader_parameter(&"dim"), 1.0, "for sale, it inks up at the top of the bob")
 	flora.set_wiggle([], 0)
 	assert_eq(flora._swatches[0].position, rest0)
 

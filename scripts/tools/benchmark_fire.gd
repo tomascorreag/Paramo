@@ -22,7 +22,7 @@ extends SceneTree
 ##
 ## Needs a rendering context — do NOT pass --headless.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/benchmark_fire.gd
 
 const COLUMN_SCRIPT: GDScript = preload("res://scripts/vfx/fire_blob_column.gd")

@@ -26,7 +26,7 @@ extends SceneTree
 
 
 func _init() -> void:
-	var args := _parse_args()
+	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
 		_print_usage()
 		quit(1)
@@ -128,15 +128,6 @@ func _copy_source(tile_set: TileSet, from: TileSetAtlasSource, to: TileSetAtlasS
 		copied += 1
 
 	print("  Source %d: copied %d tiles." % [to_id, copied])
-
-
-func _parse_args() -> Array[String]:
-	# Godot passes everything after "--" as user args.
-	var result: Array[String] = []
-	var raw := OS.get_cmdline_user_args()
-	for arg in raw:
-		result.append(arg)
-	return result
 
 
 func _print_usage() -> void:

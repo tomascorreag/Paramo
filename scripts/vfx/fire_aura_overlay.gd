@@ -29,6 +29,9 @@ extends ColorRect
 # group name and a duck-typed get_intensity(), so it stays decoupled from the
 # heavy VFX class (and its Debug-autoload dependency). MUST match
 # BurningCellVFX.FIRE_VFX_GROUP.
+# The DisplayManager autoload's type, by path: its name does not resolve in a --script tool.
+const _Display := preload("res://scripts/systems/app/display_manager.gd")
+
 const FIRE_VFX_GROUP: StringName = &"fire_vfx"
 
 # Angular resolution of the weight strip. 96 texels over 360° ≈ 3.75°/texel —
@@ -82,7 +85,7 @@ var _fires_dirty: bool = true
 # tool's bare viewport), cached so aspect/texel are pushed on change, not per frame.
 var _vp: Vector2 = Vector2.ZERO
 var _aspect: float = 1.0
-var _dm: Node = null
+var _dm: _Display = null
 
 
 func _ready() -> void:
@@ -96,7 +99,7 @@ func _ready() -> void:
 	_smoothed = PackedFloat32Array()
 	_smoothed.resize(BINS)
 
-	_img = Image.create(BINS, 1, false, Image.FORMAT_RF)
+	_img = Image.create_empty(BINS, 1, false, Image.FORMAT_RF)
 	_tex = ImageTexture.create_from_image(_img)
 	_mat.set_shader_parameter(&"aura_tex", _tex)
 
@@ -110,7 +113,7 @@ func _ready() -> void:
 	tree.node_removed.connect(_on_scene_tree_changed)
 
 	get_viewport().size_changed.connect(_update_screen_params)
-	_dm = get_node_or_null(^"/root/DisplayManager")
+	_dm = get_node_or_null(^"/root/DisplayManager") as _Display
 	if _dm != null:
 		_dm.scale_changed.connect(_on_scale_changed)
 	_update_screen_params()
@@ -143,7 +146,7 @@ func _update_screen_params() -> void:
 	# DisplayManager autoload is absent (e.g. the preview tool's bare viewport).
 	var scale_n: int = 1
 	if _dm != null:
-		scale_n = maxi(1, int(_dm.current_scale))
+		scale_n = maxi(1, _dm.current_scale)
 	_mat.set_shader_parameter(&"texel", Vector2(scale_n, scale_n) / _vp)
 
 
@@ -228,10 +231,10 @@ func _build_target() -> void:
 		# normally be hit — this guards a same-frame free() only.
 		if not is_instance_valid(node):
 			continue
-		if not (node is Node2D) or not node.has_method(&"get_intensity"):
-			continue
+		# By name, not `as BurningCellVFX`: that script names the Debug autoload, which would
+		# keep this one from compiling in preview_fire_aura.
 		var vfx := node as Node2D
-		var intensity: float = float(vfx.call(&"get_intensity"))
+		var intensity: float = vfx.call(&"get_intensity")
 		if intensity <= MIN_INTENSITY:
 			continue
 

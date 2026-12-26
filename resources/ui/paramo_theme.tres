@@ -1,11 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://dwg1b0tio8ymu"]
 
-[ext_resource type="FontFile" uid="uid://vgqs6kp2kuxg" path="res://assets/fonts/Tiny5-Regular.ttf" id="1_tiny5"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_panel.tres" id="2_panel"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_surface.tres" id="3_surface"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_hover.tres" id="4_hover"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_accent_soft.tres" id="5_accsoft"]
-[ext_resource type="StyleBox" path="res://resources/ui/styleboxes/solid_progress.tres" id="6_progress"]
+[ext_resource type="FontFile" uid="uid://irshmab5opei" path="res://assets/fonts/bitmap/tiny5_8.res" id="1_tiny5"]
+[ext_resource type="StyleBox" uid="uid://cku66blssyxlg" path="res://resources/ui/styleboxes/solid_panel.tres" id="2_panel"]
+[ext_resource type="StyleBox" uid="uid://c0jnuq8a11a8i" path="res://resources/ui/styleboxes/solid_surface.tres" id="3_surface"]
+[ext_resource type="StyleBox" uid="uid://cq7e44nu7iwkj" path="res://resources/ui/styleboxes/solid_hover.tres" id="4_hover"]
+[ext_resource type="StyleBox" uid="uid://7h7iou0et3mf" path="res://resources/ui/styleboxes/solid_accent_soft.tres" id="5_accsoft"]
+[ext_resource type="StyleBox" uid="uid://j8njfhs3upt" path="res://resources/ui/styleboxes/solid_progress.tres" id="6_progress"]
 [ext_resource type="Texture2D" path="res://resources/ui/styleboxes/grabber.tres" id="7_grabber"]
 
 [resource]
@@ -25,6 +25,13 @@ HSlider/styles/grabber_area_highlight = ExtResource("6_progress")
 HSlider/styles/slider = ExtResource("3_surface")
 Label/colors/font_color = Color(0.945098, 0.964706, 0.941176, 1)
 Panel/styles/panel = ExtResource("2_panel")
+LinkButton/colors/font_color = Color(0.99215686, 0.81960785, 0.4745098, 1)
+LinkButton/colors/font_hover_color = Color(0.945098, 0.964706, 0.941176, 1)
+LinkButton/colors/font_pressed_color = Color(0.945098, 0.964706, 0.941176, 1)
 PanelContainer/styles/panel = ExtResource("2_panel")
 ProgressBar/styles/background = ExtResource("3_surface")
 ProgressBar/styles/fill = ExtResource("6_progress")
+VScrollBar/styles/grabber = ExtResource("5_accsoft")
+VScrollBar/styles/grabber_highlight = ExtResource("5_accsoft")
+VScrollBar/styles/grabber_pressed = ExtResource("5_accsoft")
+VScrollBar/styles/scroll = ExtResource("3_surface")

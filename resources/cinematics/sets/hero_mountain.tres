@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CinematicSet" format=3 uid="uid://vswde4jt1aag"]
+
+[ext_resource type="Script" uid="uid://dkt7wah8xpi0j" path="res://scripts/cinematics/cinematic_set.gd" id="1_set"]
+[ext_resource type="Resource" uid="uid://bs1o6ut6818eh" path="res://resources/terrain/level1.tres" id="2_params"]
+
+[resource]
+script = ExtResource("1_set")
+placements = Dictionary[Vector2i, StringName]({
+Vector2i(16, 30): &"hypericum",
+Vector2i(17, 24): &"frailejon",
+Vector2i(19, 23): &"frailejon",
+Vector2i(20, 30): &"arcytophyllum",
+Vector2i(23, 8): &"frailejon",
+Vector2i(23, 27): &"frailejon",
+Vector2i(23, 29): &"arcytophyllum",
+Vector2i(25, 7): &"arcytophyllum",
+Vector2i(27, 9): &"hypericum"
+})
+mature_rects = Array[Rect2i]([Rect2i(14, 18, 12, 16), Rect2i(22, 0, 14, 12)])

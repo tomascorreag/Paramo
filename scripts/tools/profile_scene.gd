@@ -27,7 +27,7 @@ extends SceneTree
 ## is hardware-independent and is usually the number that matters on web. To
 ## attribute cost to a system, A/B it: disable it and re-run.
 ##
-##   "../Godot_v4.6.1-stable_win64.exe/Godot_v4.6.1-stable_win64_console.exe" \
+##   $G \
 ##       --path . --script res://scripts/tools/profile_scene.gd \
 ##       -- --scene res://scenes/maps/level1.tscn --frames 600
 
@@ -43,7 +43,7 @@ var _last_usec: int = 0
 var _samples: Dictionary = {}
 
 # Monitors sampled every frame. Names verified against this project's existing
-# usage (scripts/systems/tile_debug_overlay.gd:234-235).
+# usage (scripts/systems/app/tile_debug_overlay.gd:234-235).
 const MONITORS := {
 	"fps": Performance.TIME_FPS,
 	"process_ms": Performance.TIME_PROCESS,
@@ -64,26 +64,15 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var argv := OS.get_cmdline_user_args()
-	for i in argv.size() - 1:
-		if argv[i] == "--scene":
-			_scene_path = argv[i + 1]
-		elif argv[i] == "--frames":
-			_frames = int(argv[i + 1])
-		elif argv[i] == "--settle":
-			_settle = int(argv[i + 1])
+	_scene_path = ToolArgs.value("--scene", _scene_path)
+	_frames = ToolArgs.value("--frames", _frames)
+	_settle = ToolArgs.value("--settle", _settle)
 
 	var packed := load(_scene_path) as PackedScene
 	if packed == null:
 		push_error("Could not load scene at %s" % _scene_path)
 		quit(1)
 		return
-
-	# Autoloads are NOT installed when the main loop is replaced via --script,
-	# so any scene touching TimeManager/FireManager/etc would crash on _ready.
-	# Install them by hand, in the project.godot order (later ones may reference
-	# earlier ones). Verified present/absent at runtime rather than assumed.
-	_install_autoloads()
 
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -104,29 +93,6 @@ func _initialize() -> void:
 	print("  window:  %s" % str(DisplayServer.window_get_size()))
 	print("  settle:  %d frames, then %d timed frames" % [_settle, _frames])
 	print("")
-
-
-func _install_autoloads() -> void:
-	var order: Array[Array] = [
-		["DisplayManager", "res://scripts/systems/display_manager.gd"],
-		["TimeManager", "res://scripts/systems/time_manager.gd"],
-		["Debug", "res://scripts/systems/debug.gd"],
-		["FireManager", "res://scripts/systems/fire_manager.gd"],
-		["ResourceLedger", "res://scripts/systems/resource_ledger.gd"],
-		["SeasonManager", "res://scripts/systems/season_manager.gd"],
-	]
-	for entry in order:
-		var name_: String = entry[0]
-		if root.has_node(NodePath(name_)):
-			continue  # already installed by the engine — don't double-add
-		var scr := load(entry[1]) as Script
-		if scr == null:
-			push_warning("autoload %s: could not load %s" % [name_, entry[1]])
-			continue
-		var node := Node.new()
-		node.set_script(scr)
-		node.name = name_
-		root.add_child(node)
 
 
 func _process(_delta: float) -> bool:

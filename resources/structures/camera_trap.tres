@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="StructureData" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/structure_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/UX/icons/camera_trap.tres" id="icon"]
+
+[resource]
+script = ExtResource("1")
+id = &"camera_trap"
+icon = ExtResource("icon")
+unlock_price = 30.0
+build_hint_key = &"TUTORIAL_BUILD_CAMERA_TRAP"

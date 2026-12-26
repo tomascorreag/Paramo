@@ -2,6 +2,9 @@ class_name RadialMenuItem
 extends Control
 
 signal clicked
+## The wheel is small enough that a right-click in it usually lands on an item, and STOP
+## keeps that click from reaching the menu, so the item reports it.
+signal right_clicked
 
 const HOVER_SCALE: float = 1.12
 const NORMAL_SCALE: float = 1.0
@@ -87,4 +90,7 @@ func _gui_input(event: InputEvent) -> void:
 			# they just don't act on it.
 			if enabled:
 				clicked.emit()
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			right_clicked.emit()
 			accept_event()

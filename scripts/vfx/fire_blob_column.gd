@@ -7,7 +7,7 @@ extends Sprite2D
 #
 # This node is nearly dumb. Its ONLY per-frame work is advancing blob_phase, the
 # blob-age clock (see _advance). It does NOT push a camera_offset like
-# scripts/vfx/rain.gd — the quad is world-parented, so panning is free — and every
+# scripts/vfx/rain_layer.gd — the quad is world-parented, so panning is free — and every
 # OTHER uniform changes only when the cell's intensity actually changes.
 #
 # Why the age clock is a CPU accumulator and not the shader's TIME: age used to be
@@ -247,7 +247,7 @@ func editor_refresh(ceiling: float) -> void:
 static func _shared_quad_texture() -> ImageTexture:
 	if _quad_tex != null:
 		return _quad_tex
-	var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
 	_quad_tex = ImageTexture.create_from_image(img)
 	return _quad_tex

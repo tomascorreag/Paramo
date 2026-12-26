@@ -1,24 +1,59 @@
-[gd_resource type="Resource" script_class="PlantObjectData" format=3]
+[gd_resource type="Resource" script_class="PlantObjectData" format=3 uid="uid://bbumcc0yoyv7o"]
 
 [ext_resource type="Script" uid="uid://rpdc15ywvr5x" path="res://scripts/data/plant_object_data.gd" id="1"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_0.tres" id="3"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_1.tres" id="4"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_2.tres" id="5"]
 [ext_resource type="Texture2D" path="res://resources/objects/variants/cortaderia_3.tres" id="6"]
-[ext_resource type="Material" uid="uid://bwp1cortader00" path="res://resources/materials/wind_cortaderia.tres" id="wind"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/cortaderia_palette.png" id="photo"]
-[ext_resource type="Texture2D" path="res://assets/sprites/flora/photos/cortaderia_live_palette.png" id="photo_live"]
+[ext_resource type="Material" uid="uid://cmb5fyxqgkjfb" path="res://resources/materials/wind_cortaderia.tres" id="wind"]
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="species_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_data.gd" id="photo_script"]
+[ext_resource type="Script" path="res://scripts/data/photo_credit.gd" id="credit_script"]
+
+[sub_resource type="Resource" id="credit_sheet"]
+script = ExtResource("credit_script")
+author = "Smithsonian NMNH"
+licence = "CC0 1.0"
+source = "GBIF"
+source_url = "https://www.gbif.org/occurrence/3062057526"
+
+[sub_resource type="Resource" id="credit_field"]
+script = ExtResource("credit_script")
+author = "Quentin Groom"
+licence = "CC0 1.0"
+source = "iNaturalist"
+source_url = "https://www.inaturalist.org/observations/323052902"
+
+[sub_resource type="Resource" id="sheet"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/cortaderia.png"
+credit = SubResource("credit_sheet")
+
+[sub_resource type="Resource" id="field"]
+script = ExtResource("photo_script")
+file = "res://assets/sprites/flora/photos/cortaderia_live.png"
+credit = SubResource("credit_field")
+
+[sub_resource type="Resource" id="species"]
+script = ExtResource("species_script")
+scientific_name = "Cortaderia nitida"
+family = "poaceae"
+fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CORTADERIA_1", "NARRATIVE_FLORA_FACT_CORTADERIA_2", "NARRATIVE_FLORA_FACT_CORTADERIA_3")
+name_key = &"FLORA_CORTADERIA"
+name_gender = 1
+sheet = SubResource("sheet")
+field = SubResource("field")
 
 [resource]
 script = ExtResource("1")
+species = SubResource("species")
 growth_chance = 0.06
 water_affinity = 0.5
 casts_shadow = false
 trample_resistance = 0.8
 wind_material = ExtResource("wind")
+height_m = 1.0
 id = &"cortaderia"
-name_key = &"FLORA_CORTADERIA"
-name_gender = 1
 density_by_biome = {
 0: 0.35,
 1: 0.175,
@@ -26,15 +61,7 @@ density_by_biome = {
 3: 0.0
 }
 altitude_band = Vector2i(4, 24)
-patch_frequency = 0.0
-individuals_per_cell = Vector2i(1, 2)
-patch_cut = 0.0
 displaceable = true
 walk_penalty = 0.1
 variants = Array[Texture2D]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6")])
-scientific_name = "Cortaderia nitida"
-family = "poaceae"
-height_m = 1.0
-fact_keys = PackedStringArray("NARRATIVE_FLORA_FACT_CORTADERIA_1", "NARRATIVE_FLORA_FACT_CORTADERIA_2", "NARRATIVE_FLORA_FACT_CORTADERIA_3")
-photo = ExtResource("photo")
-photo_live = ExtResource("photo_live")
+individuals_per_cell = Vector2i(1, 2)
