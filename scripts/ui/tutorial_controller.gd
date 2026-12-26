@@ -15,7 +15,7 @@ extends CanvasLayer
 ## step always has something on screen to point at.
 ##
 ## The fire arc is the one part of this that acts on the world rather than
-## describing it: a fire lit off-screen the moment the last find is made, that the
+## describing it: a fire lit off-screen once the last find's page is shut, that the
 ## player follows the screen-edge aura (FireAuraOverlay) to, then the douse. See
 ## dev-notes/ftue.md.
 ##
@@ -57,6 +57,9 @@ extends CanvasLayer
 ## the far edge, draining back if released. `pressed` is never connected.
 
 const GROUP: StringName = &"tutorial"
+
+## The fire's glow is up this long before the line about it.
+const _GLOW_LEAD: float = 0.4
 
 ## Clear air between a caption (a plant being named) and the top of the strip.
 const _CAPTION_GAP: float = 3.0
@@ -109,9 +112,6 @@ const _DWELL_CEILING: float = 7.0
 #
 # "finds" on a discover step narrows what counts; without it, any species the
 # codex has not seen before does.
-#
-# "then_world": the find raises the book, and the next line is about the mountain
-# behind it, so that line waits for the book to be shut (_tick_hand_off).
 const _FRAILEJON: StringName = &"@frailejon"
 
 const _STEPS: Array[Dictionary] = [
@@ -152,7 +152,7 @@ const _STEPS: Array[Dictionary] = [
 	# has been identified. Any new species counts, grasses included.
 	{
 		"id": &"discover_more", "kind": &"discover",
-		"key": "TUTORIAL_DISCOVER_MORE", "click": &"right", "then_world": true,
+		"key": "TUTORIAL_DISCOVER_MORE", "click": &"right",
 	},
 	# The ladder half is "disabled" (2026-09-14): stepped over, and its "sells"
 	# and "grants" never reach the gate. Delete the flag to bring it back.
@@ -178,8 +178,8 @@ const _STEPS: Array[Dictionary] = [
 		"id": &"build_endpoint", "key": "TUTORIAL_ENDPOINT",
 		"placement_only": true, "click": &"left",
 	},
-	# The fire is already burning when this line appears (lit on the way out of the
-	# step before, so the screen-edge aura is up before the copy explains it). Both
+	# The fire is already burning when this line appears (_tick_hand_off lights it
+	# _GLOW_LEAD ahead, so the screen-edge aura is up before the copy explains it). Both
 	# fire steps are "fire_only": if no cell could be lit, the whole arc is
 	# stepped over rather than pointing at a fire that isn't there.
 	{"id": &"fire_follow", "key": "TUTORIAL_FIRE_FOLLOW", "fire_only": true, "click": &"left"},
@@ -700,12 +700,6 @@ func _advance() -> void:
 	_advancing = true
 	_hand_off = TutorialStrip.FADE + _ADVANCE_DELAY
 	_strip.fade_to(0.0)
-	# Light the fire on the way OUT of the step before it rather than on the way into
-	# the step that talks about it, so the glow is already on the edge of the screen
-	# when the line explaining it appears. The other order has the player reading about
-	# a fire that starts a moment later, which reads as the tutorial causing it.
-	if _fire_is_next():
-		_fire.light(_pathfinder, _player)
 
 
 ## Whether the fire arc comes after the current step, once the steps that don't apply
@@ -722,15 +716,24 @@ func _fire_is_next() -> bool:
 
 
 ## A find raises the book once its flash is over. The next line is about what is in it
-## and waits for it to open, or about the world ("then_world") and waits for it to shut.
+## and waits for it to open, or about the fire and waits for it to be shut.
 func _tick_hand_off(delta: float) -> void:
 	_hand_off -= delta
 	if _hand_off > 0.0:
 		return
-	if _book_is_up() and bool(_STEPS[_step].get("then_world", false)):
+	if _fire_is_next():
 		_strip.leave()
-	elif not _book_is_up() or _journal.is_open():
-		_show_step(_step + 1)
+		# The world stays paused until the book has dropped out of sight.
+		if _book_is_up() or get_tree().paused:
+			return
+		if not _fire.is_lit():
+			_fire.light(_pathfinder, _player)
+			if _fire.is_lit():
+				_hand_off = _GLOW_LEAD
+				return
+	elif _book_is_up() and not _journal.is_open():
+		return
+	_show_step(_step + 1)
 
 
 func _finish() -> void:

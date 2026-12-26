@@ -53,7 +53,7 @@ func test_ground_is_marked_where_something_can_be_planted() -> void:
 	_point(TutorialPointer.OPEN_GROUND)
 	var first := _pointer.cell()
 	assert_true(_free_cells().has(first), "an open tile a short walk away: %s" % first)
-	var outline := _pointer._outline
+	var outline := _pointer._ring
 	assert_true(is_instance_valid(outline) and outline.visible)
 	assert_eq(outline.color, Palette.ACCENT)
 	_plant(&"frailejon", first)
@@ -64,6 +64,19 @@ func test_ground_is_marked_where_something_can_be_planted() -> void:
 	await wait_frames(2)
 	assert_eq(_pointer.cell(), Pathfinder.NO_CELL)
 	assert_false(is_instance_valid(outline), "nothing is left on the ground")
+
+
+func test_the_mark_is_a_circle_lying_on_the_tile() -> void:
+	var ring := CellOutline.ring_pixels(Vector2i(100, 50))
+	var bounds := Rect2i(ring.keys()[0] as Vector2i, Vector2i.ONE)
+	for p: Vector2i in ring:
+		bounds = bounds.merge(Rect2i(p, Vector2i.ONE))
+		assert_true(ring.has(Vector2i(199 - p.x, p.y)) and ring.has(Vector2i(p.x, 99 - p.y)),
+				"the same on both sides of the middle: %s" % p)
+	assert_eq(bounds, Rect2i(84, 42, 32, 16), "as wide and as high as a tile")
+	assert_false(ring.has(Vector2i(100, 50)), "hollow")
+	# A tile's outline has its corners on the bounds' middles and its sides halfway in.
+	assert_false(ring.has(Vector2i(92, 46)), "not the tile's own shape")
 
 
 func test_the_walk_mark_is_a_real_walk() -> void:

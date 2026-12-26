@@ -1,8 +1,9 @@
 class_name CellOutline
 extends Node2D
 
-## A line around a set of cells, along the edges of their tiles, fading out on both
-## sides. It follows the ground: ramps tilt it, and a terrace step gets an upright.
+## A line on the ground, fading out on both sides: around a set of cells along the edges
+## of their tiles (show_cells), or a ring on one (show_ring). Round cells it follows the
+## ground: ramps tilt it, and a terrace step gets an upright.
 ## Drawn once into a texture of art pixels, so however long the line it is one canvas item.
 
 const _FADE_IN: float = 0.15
@@ -19,8 +20,10 @@ const _SIDES: Array[Array] = [
 	[Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)],
 ]
 const _NEXT_TO: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+## Half the ring's width and height: a circle lying on a tile, touching its four sides.
+const _RING_HALF := Vector2i(16, 8)
 
-## The line's colour and the opacity of the whole thing. Set before show_cells.
+## The line's colour and the opacity of the whole thing. Set before showing it.
 var color: Color = Palette.TEXT
 var strength: float = _STRENGTH
 
@@ -36,8 +39,16 @@ func _init() -> void:
 
 
 func show_cells(cells: Array[Vector2i], pathfinder: Pathfinder) -> void:
+	_show(border_pixels(cells, pathfinder))
+
+
+## Flat on a ramp too, like the reticle's circle.
+func show_ring(cell: Vector2i, pathfinder: Pathfinder) -> void:
+	_show(ring_pixels(Vector2i(pathfinder.cell_visual_center(cell).round())))
+
+
+func _show(line: Dictionary[Vector2i, bool]) -> void:
 	clear()
-	var line := border_pixels(cells, pathfinder)
 	if line.is_empty():
 		return
 	# The pixels are in world space, and the overlay this hangs from is not at its origin.
@@ -87,6 +98,21 @@ static func border_pixels(cells: Array[Vector2i], pathfinder: Pathfinder) -> Dic
 				joints[joint] = at
 			_edge(out, ends[0], ends[1])
 	return out
+
+
+## The world pixels of a ring round `centre`, as a set.
+static func ring_pixels(centre: Vector2i) -> Dictionary[Vector2i, bool]:
+	var out: Dictionary[Vector2i, bool] = {}
+	for y: int in range(-_RING_HALF.y, _RING_HALF.y):
+		for x: int in range(-_RING_HALF.x, _RING_HALF.x):
+			var at := Vector2i(x, y)
+			if _in_ring(at) and _NEXT_TO.any(func(step: Vector2i) -> bool: return not _in_ring(at + step)):
+				out[centre + at] = true
+	return out
+
+
+static func _in_ring(at: Vector2i) -> bool:
+	return ((Vector2(at) + Vector2(0.5, 0.5)) / Vector2(_RING_HALF)).length_squared() <= 1.0
 
 
 static func _edge(out: Dictionary[Vector2i, bool], a: Vector2i, b: Vector2i) -> void:

@@ -184,7 +184,7 @@ func test_the_fire_arc_is_follow_then_douse() -> void:
 	assert_eq(ids[follow + 2], &"closing", "the sign-off closes the fire arc too")
 
 
-func test_the_fire_is_lit_as_the_last_find_is_made() -> void:
+func test_the_fire_comes_after_the_last_thing_taught() -> void:
 	var ctl: TutorialController = autofree(TutorialController.new())
 	var codex := autofree(SpeciesCodex.new()) as SpeciesCodex
 	ctl._codex = codex
@@ -456,25 +456,58 @@ func test_the_skip_button_shows_only_around_the_strip() -> void:
 	TutorialGate.release()
 
 
-func test_the_fire_line_waits_for_the_book_to_be_shut_and_not_a_moment_longer() -> void:
+# There is no mountain in these tests to light a real one on.
+class FakeFire extends TutorialFire:
+	var takes: bool = true
+
+	func light(_with: Pathfinder, _for: Player) -> void:
+		if takes:
+			cell = Vector2i.ZERO
+
+
+func test_the_fire_waits_for_the_book_to_come_up_and_go_down() -> void:
 	var ctl := _live_tutorial()
+	ctl._fire = FakeFire.new()
 	var journal := autofree(FieldJournal.new()) as FieldJournal
 	ctl._journal = journal
 	ctl._show_step(_index_of(&"discover_more"))
 	_pass_time(ctl, 1.5)
 	journal._presenting = 1
 	ctl._complete_step()
-	# There is no mountain here to light one on.
-	ctl._fire.cell = Vector2i.ZERO
 	_pass_time(ctl, 1.0)
 	assert_eq(ctl._current_id(), &"discover_more", "the find's page is on its way up")
+	assert_false(ctl._fire.is_lit(), "and nothing burns during the find's flash")
 	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_IGNORE,
 			"an invisible panel would eat clicks on the page under it")
 	assert_eq(ctl.caption_floor(), 0.0, "and push captions up for nothing")
 	journal._presenting = 0
+	journal._open = true
+	_pass_time(ctl, 1.0)
+	assert_false(ctl._fire.is_lit(), "nor behind the open page")
+	journal._open = false
+	get_tree().paused = true
 	ctl._process(0.05)
-	assert_eq(ctl._current_id(), &"fire_follow", "at once")
+	get_tree().paused = false
+	assert_false(ctl._fire.is_lit(), "nor while the book is dropping")
+	ctl._process(0.05)
+	assert_true(ctl._fire.is_lit())
+	assert_eq(ctl._current_id(), &"discover_more", "the glow is up before the line about it")
+	_pass_time(ctl, TutorialController._GLOW_LEAD + 0.05)
+	assert_eq(ctl._current_id(), &"fire_follow")
 	assert_eq(ctl._strip._panel.mouse_filter, Control.MOUSE_FILTER_STOP)
+	TutorialGate.release()
+
+
+func test_with_nowhere_to_light_a_fire_the_tutorial_goes_on_without_it() -> void:
+	var ctl := _live_tutorial()
+	var fire := FakeFire.new()
+	fire.takes = false
+	ctl._fire = fire
+	ctl._show_step(_index_of(&"discover_more"))
+	_pass_time(ctl, 1.5)
+	ctl._complete_step()
+	_pass_time(ctl, 0.5)
+	assert_eq(ctl._current_id(), &"closing")
 	TutorialGate.release()
 
 
