@@ -1,7 +1,7 @@
 class_name TutorialPointer
 extends RefCounted
 
-## Marks where the current FTUE step wants the player to act: a pulsing outline on
+## Marks where the current FTUE step wants the player to act: a pulsing circle on
 ## one tile of ground, the plant on it pulsing toward white, or the HUD's journal
 ## button bobbing. What a step points at is TutorialController's (_pointer_for); this
 ## finds the actual tile and draws the mark. See dev-notes/ftue.md.
@@ -18,8 +18,8 @@ const JOURNAL_BUTTON: StringName = &"journal_button"
 ## which would read as the build flash.
 const PULSE_MAX: float = 0.35
 const PULSE_PERIOD: float = 1.6
-## The outline's opacity at the bottom of the pulse, as a share of its full one.
-const _OUTLINE_LOW: float = 0.5
+## The circle's opacity at the bottom of the pulse, as a share of its full one.
+const _RING_LOW: float = 0.5
 ## The journal button's bob, in logical pixels.
 const _BOB_PX: int = 2
 ## A click on the card answers with one stronger beat this long.
@@ -46,7 +46,7 @@ var overlay: UXOverlay
 var _target: StringName = &""
 var _cell: Vector2i = Pathfinder.NO_CELL
 var _plant: Frailejon = null
-var _outline: CellOutline = null
+var _ring: CellOutline = null
 var _time: float = 0.0
 var _nudge: float = 0.0
 var _retry: float = 0.0
@@ -98,9 +98,9 @@ func _drop_mark() -> void:
 		_plant.set_highlight(0.0)
 	_plant = null
 	_cell = Pathfinder.NO_CELL
-	if _outline != null and is_instance_valid(_outline):
-		_outline.queue_free()
-	_outline = null
+	if _ring != null and is_instance_valid(_ring):
+		_ring.queue_free()
+	_ring = null
 
 
 func _draw_mark() -> void:
@@ -108,8 +108,8 @@ func _draw_mark() -> void:
 	var wave: float = 0.5 - 0.5 * cos(_time / PULSE_PERIOD * TAU)
 	if _plant != null and is_instance_valid(_plant):
 		_plant.set_highlight(maxf(PULSE_MAX * wave, _NUDGE_PULSE * _nudge))
-	if _outline != null and is_instance_valid(_outline):
-		_outline.self_modulate.a = maxf(lerpf(_OUTLINE_LOW, 1.0, wave), _nudge)
+	if _ring != null and is_instance_valid(_ring):
+		_ring.self_modulate.a = maxf(lerpf(_RING_LOW, 1.0, wave), _nudge)
 
 
 # Whether the mark still stands on what the step asks for.
@@ -147,11 +147,11 @@ func _aim(fire: Vector2i, covered: Rect2) -> void:
 	_cell = found
 	_plant = _grid().occupant_at(found) as Frailejon if _target in [FRAILEJON, NEW_PLANT] else null
 	if overlay != null and is_instance_valid(overlay):
-		_outline = CellOutline.new()
-		_outline.color = Palette.ACCENT
-		_outline.strength = 1.0
-		overlay.add_child(_outline)
-		_outline.show_cells([found], pathfinder)
+		_ring = CellOutline.new()
+		_ring.color = Palette.ACCENT
+		_ring.strength = 1.0
+		overlay.add_child(_ring)
+		_ring.show_ring(found, pathfinder)
 
 
 ## A short walk away and as near the frailejón as that gets: the next step is about it.
