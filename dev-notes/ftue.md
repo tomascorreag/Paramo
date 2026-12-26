@@ -186,10 +186,16 @@ run ever introduces. The arc is one scripted meeting with it.
 
 ### When it is lit
 
-As soon as the step before it is done: normally the second find, or the planting when
-that find came early (`_fire_is_next`). The glow is up during the find's flash, the
-find's page rises over it, and the line shows as the book is shut (`"then_world"` on
-`discover_more`): it is about the edge of a screen the book covers.
+Once the step before it is over: normally the second find, or the planting when that
+find came early (`_fire_is_next`). A find is over when its page has come up and the
+player has shut it, so `_tick_hand_off` lights nothing during the flash, behind the
+open book or while the book drops (the tree is still paused). The glow is up
+`_GLOW_LEAD` (0.4 s) before the line about it, or the line reads as the cause of the
+fire. **MEASURED 2026-12-26**, level1 seeds 6 and 26, the find made by script and the
+book shut after 1.5 s: fire 0.12 s after the close, line 0.4 s after that.
+
+Until 2026-12-26 it was lit as the find was made, so the glow came up during the
+flash and the page then rose over it: two events at once, one of them hidden.
 
 **A quiet beat stood here until 2026-12-24** (`roam`: no strip and nothing asked, 12 s
 and then 6), so the player would stop watching the strip before the glow had to catch
@@ -223,7 +229,7 @@ existed.
 logical): the pick took 2.9 ms plus a **27 ms cold `reachable_from`**. That flood
 fill is not new — `tile_interaction_controller.gd:250` pays the same one on every
 right-click from a cell it hasn't cached, so this is the hitch normal play
-already has, moved into a fade where nothing is expected of the player. It lands
+already has, at a moment when nothing is expected of the player. It lands
 once.
 
 ### Two concessions in FireManager
@@ -423,7 +429,7 @@ TraversalPlacementController). `test_tutorial.gd` asserts those signals still
 exist by name, because a rename would leave a step that silently never
 completes.
 
-**Pointing at the world, 2026-12-24.** Every step that asks for something marks where. `TutorialController._pointer_for` says what, and `TutorialPointer` finds it and draws a gold tile outline (`CellOutline`, pulsing):
+**Pointing at the world, 2026-12-24.** Every step that asks for something marks where. `TutorialController._pointer_for` says what, and `TutorialPointer` finds it and draws a gold circle on it (`CellOutline.show_ring`, pulsing). The circle lies on the ground, 32×16 like the walking reticle's; until 2026-12-26 it was the tile's own diamond:
 
 | Step | Mark |
 |---|---|
