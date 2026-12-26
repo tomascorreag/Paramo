@@ -59,6 +59,28 @@ func test_the_profiling_preset_matches_the_shipping_one() -> void:
 	assert_eq(profile, web)
 
 
+# Phones are sent to docs/phone/ from the page head, and the deploy copies that
+# folder by hand. Losing either half shows up only on a phone: a 404, or the game.
+func test_a_touch_only_device_is_sent_to_the_phone_page() -> void:
+	var redirected := 0
+	for section in _presets.get_sections():
+		var head: String = _presets.get_value(section, "html/head_include", "")
+		if head.is_empty():
+			continue
+		redirected += 1
+		var first := head.get_slice("</script>", 0)
+		assert_string_contains(first, "location.replace('phone/')")
+		assert_string_contains(first, "catch(e){}", "a browser that cannot answer must get the game")
+	assert_eq(redirected, 2, "both web presets carry the redirect")
+
+	var page := FileAccess.get_file_as_string("res://docs/phone/index.html")
+	assert_string_contains(page, "href=\"../?play\"", "the way past the notice")
+	for file in RegEx.create_from_string("(?:src=\"|poster=\"|url\\()([\\w.]+)").search_all(page):
+		assert_true(FileAccess.file_exists("res://docs/phone/" + file.get_string(1)), file.get_string(1))
+	assert_string_contains(
+			FileAccess.get_file_as_string("res://.github/workflows/deploy.yml"), "cp docs/phone/*")
+
+
 # ResourceLoader.get_dependencies entries look like "uid://…::Type::res://path"
 # or "res://path::Type"; the res:// part is what the pck stores.
 func _dep_path(entry: String) -> String:

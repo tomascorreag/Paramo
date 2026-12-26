@@ -34,6 +34,9 @@ var _world: ProceduralWorld
 var _player: Player
 var _pathfinder: Pathfinder
 var _journal: FieldJournal
+## The shot's scripted animal, or null; `_animal_busy` while its beats run.
+var _animal: Animal
+var _animal_busy: bool = false
 var _scout: bool = false
 var _once: bool = false
 ## Every cell the shot's walks cross, planned at scatter time (start included).
@@ -74,6 +77,8 @@ func _enter_tree() -> void:
 	var spawner := get_parent().get_node_or_null(^"VisitorSpawner")
 	if spawner != null:
 		spawner.set(&"enabled", shot.visitors)
+	if shot.animal != null:
+		(get_parent().get_node(^"FaunaSpawner") as FaunaSpawner).enabled = false
 	TranslationServer.set_locale(shot.locale)
 	seed(shot.rng_seed)
 	DisplayManager.force_scale(1 if _scout else shot.pixel_scale)
@@ -184,6 +189,7 @@ func _on_generated() -> void:
 	_stage_world()
 	_build_ladders()
 	_check_route()
+	_spawn_animal()
 	if _scout:
 		await _render_scout()
 		get_tree().quit()
@@ -205,6 +211,9 @@ func _on_generated() -> void:
 # lantern fade and anything else still moving, so the shot opens on a still
 # frame (the pre-start frames are cut by the render script).
 func _stage_player() -> void:
+	if _animal != null:
+		_animal.place_at(shot.animal_start_cell)
+		_animal.face(shot.animal_start_facing)
 	_player.teleport(shot.start_cell, shot.start_facing)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -238,6 +247,7 @@ func _play_once() -> void:
 	_edge_frames = 0
 	_edge_first = -1
 	_watching_edges = true
+	_run_animal()   # not awaited: it plays beside the player's beats
 	for beat: CinematicBeat in shot.beats:
 		await _run(beat)
 		print("CinematicDirector: %s done at frame %d, player %s facing %d" % [
@@ -249,6 +259,8 @@ func _play_once() -> void:
 	# The follow camera trails the last step; a crossfade over a moving view
 	# would ghost the whole frame, so the loop point waits for it to land.
 	await _settle_camera(0.0)
+	while _animal_busy:
+		await get_tree().process_frame
 	_mark(&"loop")
 	await _hold(shot.crossfade_seconds)
 	_mark(&"end")
@@ -385,6 +397,59 @@ func _walk_to(cell: Vector2i) -> void:
 	path.remove_at(0)
 	_player.follow_path(path)
 	await _player.arrived
+
+
+# --- Scripted animal ------------------------------------------------------------
+
+# FaunaSpawner.spawn_plan for one animal, minus its brain: nothing calls
+# Animal.tick, so it neither wanders, hides from the hour and the rain, nor
+# flees. Its own _process moves it along the paths the beats give it.
+func _spawn_animal() -> void:
+	if shot.animal == null:
+		return
+	if not _pathfinder.is_walkable(shot.animal_start_cell):
+		push_error("CinematicDirector: the animal cannot stand on %s." % shot.animal_start_cell)
+		return
+	_animal = shot.animal.scene.instantiate() as Animal
+	_player.get_parent().add_child(_animal)
+	var stream := RandomNumberGenerator.new()
+	stream.seed = shot.rng_seed
+	_animal.setup(shot.animal, _pathfinder, stream, shot.animal_start_cell)
+	_animal.set_process(true)
+
+
+func _run_animal() -> void:
+	if _animal == null:
+		return
+	_animal_busy = true
+	var base_fps: float = _animal.walk_fps
+	for beat: CinematicBeat in shot.animal_beats:
+		match beat.kind:
+			CinematicBeat.Kind.WALK_TO:
+				_animal.walk_fps = base_fps * (shot.animal.flee_fps_scale if beat.flee else 1.0)
+				var path := _pathfinder.find_path(_animal.current_cell, beat.cell)
+				if path.size() < 2:
+					push_error("CinematicDirector: no animal path %s -> %s." % [_animal.current_cell, beat.cell])
+					continue
+				path.remove_at(0)
+				_animal.follow_path(path)
+				while _animal.is_moving():
+					await get_tree().process_frame
+			CinematicBeat.Kind.FACE:
+				_animal.face(beat.facing)
+			CinematicBeat.Kind.WAIT:
+				pass
+			_:
+				push_warning("CinematicDirector: %s is not an animal beat." % CinematicBeat.Kind.keys()[beat.kind])
+		await _hold(beat.seconds)
+		print("CinematicDirector: animal %s done at frame %d on %s facing %d, player on %s" % [
+			CinematicBeat.Kind.keys()[beat.kind], Engine.get_process_frames(),
+			_animal.current_cell, _animal.facing(), _player.current_cell])
+	_animal.walk_fps = base_fps
+	if _animal.current_cell != shot.animal_start_cell or _animal.facing() != shot.animal_start_facing:
+		push_warning("CinematicDirector: the animal ends on %s facing %d, starts on %s facing %d; it will not loop."
+				% [_animal.current_cell, _animal.facing(), shot.animal_start_cell, shot.animal_start_facing])
+	_animal_busy = false
 
 
 # The inspect verb as TileInteractionController runs it, minus the menu: the

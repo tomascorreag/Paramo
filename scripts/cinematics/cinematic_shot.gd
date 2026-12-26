@@ -52,6 +52,20 @@ extends Resource
 ## Remove every plant and rock on the cells the WALK_TO beats will cross, so
 ## the player never shares a cell (and a sort position) with vegetation.
 @export var clear_walk_route: bool = true
+
+@export_group("Animal")
+## One scripted animal, running `animal_beats` beside the player's `beats`.
+## Null = none. With one, the wild fauna stays off: its wandering is random, so
+## it would not be where it started when the shot loops.
+@export var animal: AnimalData
+@export var animal_start_cell: Vector2i = Vector2i.ZERO
+@export_enum("SW", "SE", "NE", "NW") var animal_start_facing: int = 1
+## WALK_TO (with `flee`), WAIT and FACE only. Scripted, so the player does not
+## scare it: keep it more than AnimalData.flee_distance away, or have it bolt.
+## Loops when it ends on `animal_start_cell` facing `animal_start_facing`.
+@export var animal_beats: Array[CinematicBeat] = []
+
+@export_group("Loop")
 ## Extra seconds rendered after the last beat and blended over the opening by
 ## the render script, so the loop point has no shader-phase pop. 0 = hard cut.
 @export var crossfade_seconds: float = 1.0

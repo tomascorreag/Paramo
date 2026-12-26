@@ -248,6 +248,30 @@ in both languages, that reloads it. The run is lost either way.
 Rejected: `skipWaiting()` in the new worker. It would take over mid-load, after the
 page has its `index.js` and before the wasm arrives, which is this bug again.
 
+## Phones: a notice, before the download
+
+Every verb is a right-click, which a touchscreen does not send. The first script in both
+presets' `head_include` sends a device with a touchscreen and no mouse or trackpad to
+`docs/phone/`, a static page which `deploy.yml` copies beside the export: gameplay art to the
+edges, one line of pitch, one button to send the link, in the phone's language with a switch.
+Its loop is the `lake_night_portrait` shot ([cinematics](cinematics.md)). The test is `(any-pointer: coarse)` without `(any-pointer: fine)`, not the
+user agent: an iPad with a trackpad can play, and iPads call themselves Macs. A touchscreen
+laptop has both and gets the game, and so does a browser that cannot answer. `?play`, the page's
+"try it here anyway" link, skips the test. `document.write('<plaintext hidden>')` after the
+redirect turns the rest of the page into text, so the engine cannot start downloading while
+the navigation is in flight. The phone page sends a device that fails the same test back to
+the game, so a link shared from a phone works on a computer.
+
+MEASURED 2026-12-25, exports before and after, headless Chrome: every exported file is
+byte-identical except that one script in `index.html` and the service worker's build stamp; a
+desktop makes the same requests in the same order and boots in 4.2 / 4.3 s. An emulated phone
+fetches `index.js` and `index.png` (the preload scanner) but never the wasm or the pck.
+Not checked: what real phones answer, above all ones with a stylus, which may report a fine
+pointer and so get the game.
+
+Rejected: an overlay on the canvas (the game still downloads behind it); a custom HTML shell
+(a copy of Godot's to re-check on every upgrade).
+
 ## Not done, measured
 
 - Brotli. Pages only gzips. Brotli-11 would take the engine to ≈2.95 MB and, with

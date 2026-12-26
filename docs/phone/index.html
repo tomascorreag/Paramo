@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14233A">
+<title>Páramo</title>
+<!-- Where a touch-only device lands instead of the game: the redirect is the first
+     script in both web presets' html/head_include (export_presets.cfg).
+     Colours are assets/palettes/palette2.txt. Notes: dev-notes/web-engine.md. -->
+<script>
+// A phone's link opened on a computer goes straight to the game. This is the exact
+// opposite of the redirect's test, so the two pages can never bounce a visitor.
+if (!(matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches))
+	location.replace('../');
+// Every text is in the page in both languages; the root's lang picks which one shows.
+if (/^es/i.test(navigator.language)) document.documentElement.lang = 'es';
+</script>
+<style>
+@font-face { font-family: Tiny5; src: url(tiny5.woff2) format('woff2'); }
+* { box-sizing: border-box; }
+:root[lang=en] [lang=es], :root[lang=es] [lang=en] { display: none; }
+html { background: #14233A; }
+body {
+	margin: 0; min-height: 100vh; min-height: 100svh;
+	display: flex; flex-direction: column;
+	color: #F1F6F0; font: 16px/1.4 Tiny5, sans-serif; text-align: center;
+}
+button { border: 0; font: inherit; cursor: pointer; }
+
+/* The art takes whatever height the text leaves and fades into the background. */
+.hero { position: relative; flex: 1 1 0; min-height: 240px; overflow: hidden; }
+.hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero::after {
+	content: ''; position: absolute; inset: 0;
+	background: linear-gradient(#14233A99, #14233A00 25%, #14233A00 55%, #14233A 94%);
+}
+.hero h1 { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; margin: 0; line-height: 0; }
+.hero img { width: 256px; height: 64px; image-rendering: pixelated; }
+#language {
+	position: absolute; z-index: 2; top: env(safe-area-inset-top); right: env(safe-area-inset-right);
+	padding: 16px; background: none; color: #F1F6F0;
+}
+
+main { width: 100%; max-width: 432px; margin: 0 auto; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); }
+p { margin: 0; color: #BBC3D0; text-wrap: balance; }
+h2 { margin: 24px 0 4px; font: inherit; font-size: 24px; line-height: 1.2; }
+#send { width: 100%; min-height: 56px; margin-top: 20px; background: #FDD179; color: #14233A; font-size: 24px; }
+a { display: inline-block; padding: 14px; color: #96A9C1; }
+
+@media (orientation: landscape) {
+	body { flex-direction: row; }
+	main { flex: 1 1 0; margin: auto; }
+	.hero h1 { bottom: 16px; }
+	.hero::after {
+		background: linear-gradient(90deg, #14233A00 60%, #14233A), linear-gradient(#14233A00 50%, #14233A);
+	}
+}
+</style>
+</head>
+<body>
+<div class="hero">
+	<video src="lake.mp4" poster="lake.jpg" autoplay muted loop playsinline aria-hidden="true"></video>
+	<h1><img src="title.png" alt="Páramo"></h1>
+	<button id="language"><span lang="en">Español</span><span lang="es">English</span></button>
+</div>
+<main>
+	<p><span lang="en">Look after a Colombian mountain</span><span lang="es">Cuida una montaña colombiana</span></p>
+	<h2><span lang="en">Play it on a computer</span><span lang="es">Juégalo en un computador</span></h2>
+	<p><span lang="en">Free, for computer browsers</span><span lang="es">Gratis, para navegadores de computador</span></p>
+	<button id="send" hidden><span lang="en">Send me the link</span><span lang="es">Enviarme el enlace</span></button>
+	<a href="../?play"><span lang="en">Try it here anyway</span><span lang="es">Probar aquí de todos modos</span></a>
+</main>
+<script>
+(function () {
+	var root = document.documentElement;
+	document.getElementById('language').onclick = function () {
+		root.lang = root.lang === 'es' ? 'en' : 'es';
+	};
+
+	if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		var video = document.querySelector('video');
+		video.autoplay = false;
+		video.pause();
+	}
+
+	var send = document.getElementById('send');
+	var url = new URL('../', location.href).href;
+	if (navigator.share) {
+		send.onclick = function () {
+			// Rejects when the player closes the share sheet, which is not an error.
+			navigator.share({ title: 'Páramo', url: url }).catch(function () {});
+		};
+	} else if (navigator.clipboard) {
+		send.onclick = function () {
+			navigator.clipboard.writeText(url).then(function () {
+				send.innerHTML = '<span lang="en">Link copied</span><span lang="es">Enlace copiado</span>';
+			}, function () {});
+		};
+	} else {
+		return;
+	}
+	send.hidden = false;
+})();
+</script>
+</body>
+</html>
